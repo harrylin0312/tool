@@ -1,0 +1,187 @@
+import {execFileSync} from 'node:child_process';
+import {linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, closeSync, fsyncSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {isDeepStrictEqual} from 'node:util';
+import {applyBatch, check, consume, decimal, encode, encryptSegment, freshness, projection, random, sealManifest, MAX_MANIFEST} from './protocol.mjs';
+import {decide, settings} from './policy.mjs';
+
+function syncDirectory(path) {
+  const fd = openSync(path, 'r');
+  try { fsyncSync(fd); } finally { closeSync(fd); }
+}
+
+export function atomic(path, name, bytes, {exclusive = false, mode = 0o600} = {}) {
+  const temporary = join(path, '.tmp-' + random(16));
+  const target = join(path, name);
+  const fd = openSync(temporary, 'wx', mode);
+  try {
+    try { writeFileSync(fd, bytes); fsyncSync(fd); } finally { closeSync(fd); }
+    if (exclusive) linkSync(temporary, target);
+    else renameSync(temporary, target);
+    syncDirectory(path);
+  } finally {
+    rmSync(temporary, {force: true});
+  }
+}
+
+function readFile(path, limit, optional = false) {
+  try {
+    check(statSync(path).size <= limit, 'File exceeds protocol limit');
+    const bytes = readFileSync(path);
+    check(bytes.length <= limit, 'File exceeds protocol limit');
+    return bytes;
+  } catch (err) {
+    if (optional && err.code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+export function destination(path) {
+  const blocks = join(path, 'blocks');
+  return {
+    readHead: () => readFile(join(path, 'manifest.json'), MAX_MANIFEST, true),
+    readBlock: (hash, size) => readFile(join(blocks, hash), size),
+    putBlock: (hash, bytes) => {
+      try { atomic(blocks, hash, bytes, {exclusive: true, mode: 0o644}); }
+      catch (err) {
+        if (err.code !== 'EEXIST') throw err;
+        check(readFile(join(blocks, hash), bytes.length).equals(Buffer.from(bytes)), 'Immutable block conflict');
+      }
+    },
+    commit: bytes => atomic(path, 'manifest.json', bytes, {mode: 0o644}),
+  };
+}
+
+export function initialize(work, dest, repo, witness, policy) {
+  const config = {dataset: random(16), dest, repo, witness, policy: settings(policy)};
+  // A new destination is mandatory. It cannot be a current Pages output directory.
+  mkdirSync(dest, {mode: 0o700});
+  mkdirSync(join(dest, 'blocks'), {mode: 0o755});
+  mkdirSync(work, {mode: 0o700});
+  atomic(work, 'config.json', encode(config), {exclusive: true});
+  return {dataset: config.dataset};
+}
+
+export function readSource(config, generation, after) {
+  const adapter = fileURLToPath(new URL('./p2.py', import.meta.url));
+  try {
+    return JSON.parse(execFileSync('python3', [adapter, config.repo, config.witness || '', generation, after],
+      {encoding: 'utf8', maxBuffer: 512 * 1048576, stdio: ['ignore', 'pipe', 'pipe']}));
+  } catch {
+    throw new Error('Could not read a stable P2 projection. Check the Repository and retry.');
+  }
+}
+
+function sameProjection(actual, expected) {
+  for (const key of Object.keys(expected)) {
+    const a = actual[key], b = expected[key];
+    if (Array.isArray(b)) {
+      check(Array.isArray(a), 'Missing projection section');
+      const keyOf = row => JSON.stringify([row.id, row.child, row.message, row.locale, row.source_ref,
+        row.legacy_id, row.object_id]);
+      const sorted = rows => rows.map(row => [keyOf(row), row]).sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0);
+      check(isDeepStrictEqual(sorted(a), sorted(b)), 'Rebuilt projection differs from P2 snapshot');
+    } else {
+      check(a === b, 'Rebuilt projection watermark differs from P2 snapshot');
+    }
+  }
+}
+
+const manifestFile = (work, name) => readFile(join(work, name), MAX_MANIFEST, true);
+const matches = (a, b) => a === b || (a !== null && b !== null && a.equals(b));
+const materialize = (dest, bytes, secret, config) => consume(bytes, secret, config.dataset, dest.readBlock);
+const statusFields = state => state ? {generation: state.generation, revision: state.revision, end: state.end,
+  publishedAt: state.publishedAt} : null;
+
+// CLI operations enter under the private workspace's process lock.
+export async function run(work, config, secret, {command, trigger = 'auto', draft = false,
+  now = Date.now(), source = readSource, dest = destination(config.dest)} = {}) {
+  const cfg = settings(config.policy);
+  const last = manifestFile(work, 'verified.json');
+  const pending = manifestFile(work, 'pending.json');
+  const head = dest.readHead();
+  const old = last ? await materialize(dest, last, secret, config) : null;
+  if (command === 'verify' || command === 'rebuild') {
+    check(head, 'Destination has no release');
+    const result = await materialize(dest, head, secret, config);
+    if (old) freshness(old.manifest, result.manifest, old.digest, result.digest);
+    return command === 'verify' ? statusFields(result.manifest) : projection(result.view);
+  }
+  const writable = !draft && ['publish', 'checkpoint', 'delta'].includes(command);
+  if (pending) {
+    check(matches(head, last) || matches(head, pending), 'Destination changed outside this publisher');
+    if (!writable) return {last: statusFields(old?.manifest), pending: true, due: true, reason: 'interrupted-publication'};
+    // Reconstruct again before completing an interrupted publish.
+    return finish(work, config, secret, dest, pending, old, head);
+  }
+  check(matches(head, last), 'Destination changed outside this publisher');
+  const previous = old?.manifest;
+  let {batch, snapshot} = await source(config, previous?.generation ?? 'bootstrap', previous?.end ?? '0');
+  const changed = !previous || batch.generation !== previous.generation || batch.end !== previous.end;
+  if (previous && batch.generation === previous.generation) {
+    check(decimal(batch.end) >= decimal(previous.end), 'P2 watermark regressed');
+    if (!changed) sameProjection(projection(old.view), snapshot);
+  }
+  const newMessages = changed ? batch.records.filter(row => row.section === 'object' && row.value.object.kind === 'message' &&
+    !old?.view.bundles.has(row.value.object.id)).length : 0;
+  const decision = decide({changed, newMessages, previousAt: previous?.publishedAt, now, trigger}, cfg);
+  if (command === 'status') return {last: statusFields(previous), pending: changed, newMessages, ...decision};
+  if (!decision.due) return {...decision, last: statusFields(previous), pending: changed};
+  const deltaBytes = previous?.deltas.flatMap(s => s.blocks).reduce((n, b) => n + b.bytes, 0) ?? 0;
+  let checkpoint = command === 'checkpoint' || batch.mode === 'snapshot' ||
+    previous.deltas.length >= cfg.maxDeltas;
+  const staged = new Map();
+  const store = (id, bytes) => staged.set(id, bytes);
+  let segment;
+  if (!checkpoint) {
+    segment = await encryptSegment(batch, config.dataset, secret, cfg.blockBytes, store);
+    checkpoint = deltaBytes + segment.blocks.reduce((n, b) => n + b.bytes, 0) >= cfg.maxDeltaBytes;
+  }
+  if (checkpoint && command === 'delta') throw new Error('A checkpoint is required by the current state or policy');
+  if (checkpoint) {
+    staged.clear();
+    if (batch.mode !== 'snapshot') ({batch, snapshot} = await source(config, 'bootstrap', '0'));
+    check(batch.mode === 'snapshot', 'P2 did not supply a complete checkpoint');
+    if (previous?.generation === batch.generation) {
+      check(decimal(batch.end) >= decimal(previous.end), 'P2 watermark regressed during checkpoint');
+    }
+    sameProjection(projection(applyBatch(null, batch)), snapshot);
+    segment = await encryptSegment(batch, config.dataset, secret, cfg.blockBytes, store);
+  }
+  const revision = String(decimal(previous?.revision ?? '0') + 1n);
+  const transitions = [...(previous?.transitions ?? [])];
+  if (previous?.generation !== batch.generation) transitions.push({generation: batch.generation, revision});
+  const manifest = {
+    protocol: 1, dataset: config.dataset, generation: batch.generation, revision, end: batch.end,
+    publishedAt: new Date(now).toISOString(), transitions,
+    checkpoint: checkpoint ? segment : previous.checkpoint,
+    deltas: checkpoint ? [] : [...previous.deltas, segment],
+  };
+  const bytes = Buffer.from(await sealManifest(manifest, secret));
+  const read = (id, size) => staged.get(id) ?? dest.readBlock(id, size);
+  const verified = await consume(bytes, secret, config.dataset, read, old);
+  // Also reconstruct from the checkpoint, without the previous in-memory projection.
+  const complete = await consume(bytes, secret, config.dataset, read);
+  sameProjection(projection(verified.view), snapshot);
+  sameProjection(projection(complete.view), snapshot);
+  if (!writable) return {...statusFields(manifest), dryRun: true, kind: segment.kind,
+    blocks: staged.size, cipherBytes: segment.blocks.reduce((n, b) => n + b.bytes, 0)};
+  for (const [id, data] of staged) dest.putBlock(id, data);
+  atomic(work, 'pending.json', bytes);
+  return finish(work, config, secret, dest, bytes, old, head);
+}
+
+async function finish(work, config, secret, dest, bytes, old, head) {
+  const verified = await materialize(dest, bytes, secret, config);
+  if (old) freshness(old.manifest, verified.manifest, old.digest, verified.digest);
+  check(matches(dest.readHead(), head), 'Destination changed during publication');
+  if (!matches(head, bytes)) dest.commit(bytes);
+  const actual = dest.readHead();
+  check(matches(actual, bytes), 'Destination did not serve the committed Manifest');
+  await materialize(dest, actual, secret, config);
+  atomic(work, 'verified.json', bytes);
+  rmSync(join(work, 'pending.json'));
+  syncDirectory(work);
+  return {published: true, ...statusFields(verified.manifest)};
+}
