@@ -1,0 +1,154 @@
+import {check, consume, openManifest, freshness, sha, MAX_MANIFEST} from '../snapshot-v2/protocol.mjs';
+
+// A bounded, ciphertext-only offline cache. Each dataset commits one complete record.
+// Deliberately no key, decoded projection, plaintext search index or message body in IDB.
+const MAX_CACHE = 64 * 1024 * 1024;
+const validDataset = s => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s);
+const validSecret = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
+const isBytes = b => b instanceof Uint8Array;
+function descriptors(m) {
+  const all = [m.checkpoint, ...m.deltas].flatMap(s => s.blocks);
+  check(all.reduce((n,b) => n+b.bytes, 0) <= MAX_CACHE, 'Cache capacity exceeded');
+  return all;
+}
+function boundedRecord(record) {
+  check(record && isBytes(record.envelope) && record.envelope.length <= MAX_MANIFEST &&
+    typeof record.digest === 'string' && record.blocks instanceof Map, 'Invalid cache record');
+  let size=0;
+  for (const [hash,bytes] of record.blocks) {
+    check(typeof hash==='string' && /^[a-f0-9]{64}$/.test(hash) && isBytes(bytes), 'Invalid cached block');
+    size += bytes.byteLength;
+    check(size <= MAX_CACHE, 'Cache capacity exceeded');
+  }
+  return record;
+}
+
+export class IndexedCipherCache {
+  constructor(name='kakao-reader-v2-cipher-cache') { this.name=name; }
+  open() {
+    return new Promise((resolve,reject)=>{
+      const r=indexedDB.open(this.name,1);
+      let blocked=false;
+      r.onupgradeneeded=()=>r.result.createObjectStore('datasets');
+      r.onblocked=()=>{blocked=true;reject(Error('Cache database blocked'));};
+      r.onerror=()=>reject(Error('Cache database unavailable'));
+      r.onsuccess=()=>{if(blocked){r.result.close();return;}r.result.onversionchange=()=>r.result.close();resolve(r.result);};
+    });
+  }
+  async load(dataset) {
+    check(validDataset(dataset),'Invalid dataset');
+    const db=await this.open();
+    try {
+      return await new Promise((resolve,reject)=>{
+        const tx=db.transaction('datasets','readonly'),r=tx.objectStore('datasets').get(dataset);
+        tx.oncomplete=()=>resolve(r.result??null);
+        tx.onabort=()=>reject(Error('Cache read failed'));
+        tx.onerror=()=>reject(Error('Cache read failed'));
+      });
+    } finally {db.close();}
+  }
+  async commit(dataset,expectedDigest,record) {
+    check(validDataset(dataset),'Invalid dataset');boundedRecord(record);
+    const db=await this.open();
+    try {
+      return await new Promise((resolve,reject)=>{
+        const tx=db.transaction('datasets','readwrite'),store=tx.objectStore('datasets'),r=store.get(dataset);
+        let conflict=false;
+        r.onsuccess=()=>{
+          if((r.result?.digest??null)!==expectedDigest){conflict=true;tx.abort();return;}
+          store.put(record,dataset);
+        };
+        tx.oncomplete=()=>resolve();
+        tx.onabort=()=>reject(Error(conflict?'Cache changed concurrently':'Cache commit failed'));
+        tx.onerror=()=>reject(Error('Cache commit failed'));
+      });
+    } finally {db.close();}
+  }
+}
+
+export async function fetchBytes(url,max) {
+  const response=await fetch(url,{cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+  check(response.ok&&response.body,'Snapshot unavailable');
+  const r=response.body.getReader(),parts=[];let size=0;
+  try {
+    for(;;){const {done,value}=await r.read();if(done)break;size+=value.length;check(size<=max,'Response too large');parts.push(value);}
+  } finally {await r.cancel();r.releaseLock();}
+  const bytes=new Uint8Array(size);let offset=0;
+  for(const p of parts){bytes.set(p,offset);offset+=p.length;}
+  return bytes;
+}
+export function sameOriginSource(base='./data/',fetcher=fetchBytes) {
+  const url=new URL(base,location.href);
+  check(url.origin===location.origin&&url.protocol==='https:'&&url.pathname.endsWith('/')&&!url.search&&!url.hash&&!url.username&&!url.password,'Invalid snapshot base');
+  return {manifest:()=>fetcher(new URL('manifest.json',url),MAX_MANIFEST),
+    block:(hash,length)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid hash');return fetcher(new URL('blocks/'+hash,url),length);}};
+}
+
+export class ReaderSession {
+  #secret; #dataset; #cache; #source; #current=null; #queue=Promise.resolve();
+  constructor({dataset,secret,cache,source}) {
+    check(validDataset(dataset)&&validSecret(secret),'Missing dataset or key');
+    this.#dataset=dataset;this.#secret=secret;this.#cache=cache;this.#source=source;
+  }
+  refresh({offline=false}={}) {
+    const next=this.#queue.then(()=>this.#refresh(offline));
+    this.#queue=next.catch(()=>{});
+    return next;
+  }
+  async #refresh(offline) {
+    let cached=null,baseline=null,cachedView=null;
+    try {
+      const record=await this.#cache.load(this.#dataset);
+      if(record!==null){
+        cached=boundedRecord(record);
+        const manifest=await openManifest(cached.envelope,this.#secret,this.#dataset);
+        const digest=await sha(cached.envelope);
+        check(digest===cached.digest,'Cache manifest digest mismatch');
+        descriptors(manifest);
+        baseline={manifest,digest};
+        // A valid cached manifest remains the rollback floor even if its blocks are missing.
+        if(this.#current) {
+          const prior=this.#current;
+          if(BigInt(baseline.manifest.revision)>=BigInt(prior.manifest.revision))
+            freshness(prior.manifest,baseline.manifest,prior.digest,baseline.digest);
+          else freshness(baseline.manifest,prior.manifest,baseline.digest,prior.digest);
+        }
+        try {
+          cachedView=await consume(cached.envelope,this.#secret,this.#dataset,async(hash,length)=>{
+            const b=cached.blocks.get(hash);check(isBytes(b)&&b.length===length,'Missing cached block');return b;
+          });
+          if(!this.#current||BigInt(cachedView.manifest.revision)>=BigInt(this.#current.manifest.revision))this.#current=cachedView;
+        } catch {cachedView=null;}
+      }
+      if(offline){
+        check(this.#current,'No verified offline snapshot');
+        return {state:'cache',snapshot:this.#current};
+      }
+      const envelope=await this.#source.manifest();
+      check(isBytes(envelope)&&envelope.length<=MAX_MANIFEST,'Invalid manifest response');
+      const manifest=await openManifest(envelope,this.#secret,this.#dataset),digest=await sha(envelope);
+      if(baseline)freshness(baseline.manifest,manifest,baseline.digest,digest);
+      if(this.#current)freshness(this.#current.manifest,manifest,this.#current.digest,digest);
+      const required=descriptors(manifest),blocks=new Map();
+      // All copied blocks have been authenticated by a complete cached consume.
+      if(cachedView)for(const b of required)if(cached.blocks.has(b.hash)){
+        const bytes=cached.blocks.get(b.hash);
+        if(bytes.length===b.bytes&&await sha(bytes)===b.hash)blocks.set(b.hash,bytes);
+      }
+      const snapshot=await consume(envelope,this.#secret,this.#dataset,async(hash,length)=>{
+        let bytes=blocks.get(hash)??cached?.blocks.get(hash);
+        if(!isBytes(bytes)||bytes.length!==length||await sha(bytes)!==hash)bytes=await this.#source.block(hash,length);
+        check(isBytes(bytes)&&bytes.length===length&&await sha(bytes)===hash,'Block integrity check failed');
+        blocks.set(hash,bytes);return bytes;
+      },cachedView);
+      for(const b of required)check(blocks.has(b.hash),'Incomplete cache candidate');
+      await this.#cache.commit(this.#dataset,baseline?.digest??null,{digest,envelope,blocks});
+      this.#current=snapshot;
+      return {state:'network',snapshot};
+    } catch(error) {
+      if(this.#current)return {state:'retained',snapshot:this.#current};
+      // Never overwrite an unauthenticated baseline or silently display an unverified release.
+      throw Error('No verified snapshot available',{cause:error});
+    }
+  }
+}
