@@ -1,5 +1,8 @@
 """Private adapter to the frozen P2 Repository contract."""
+import hashlib
 import json
+import os
+import tempfile
 from pathlib import Path
 import sys
 
@@ -30,7 +33,49 @@ def read(repo, generation, after):
     raise RuntimeError("P2 advanced between reads. Retry the operation.")
 
 
-if __name__ == "__main__":
-    path, witness, generation, after = sys.argv[1:]
+def commit(repo, generation, destination, expected, payload):
+    """Keep the P2 witness lock through the public visibility boundary."""
+    staged = None
+    try:
+        if payload:
+            with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".tmp-", delete=False) as handle:
+                staged = Path(handle.name)
+                os.fchmod(handle.fileno(), 0o644)
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+        with repo.transaction():
+            if repo.generation != generation:
+                raise RuntimeError("P2 generation changed")
+            try:
+                actual = hashlib.sha256(destination.read_bytes()).hexdigest()
+            except FileNotFoundError:
+                actual = "-"
+            if expected != actual:
+                raise RuntimeError("Destination changed during publication")
+            if staged is not None:
+                os.replace(staged, destination)
+                fd = os.open(destination.parent, os.O_RDONLY)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+    finally:
+        if staged is not None:
+            staged.unlink(missing_ok=True)
+
+
+def main(args):
+    mode, path, witness, generation, *options = args
     with Repository(path, witness=witness or None) as repository:
-        print(json.dumps(read(repository, generation, int(after)), ensure_ascii=True))
+        if mode == "read":
+            print(json.dumps(read(repository, generation, int(options[0])), ensure_ascii=True))
+        elif mode == "commit":
+            destination, expected = options
+            commit(repository, generation, Path(destination), expected, sys.stdin.buffer.read())
+        else:
+            raise ValueError("Unknown adapter mode")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

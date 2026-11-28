@@ -1,9 +1,10 @@
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, closeSync, fsyncSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
-import {applyBatch, check, consume, decimal, encode, encryptSegment, freshness, projection, random, sealManifest, MAX_MANIFEST} from './protocol.mjs';
+import {applyBatch, check, consume, decimal, encode, encryptSegment, freshness, projection, random, openManifest, sealManifest, MAX_MANIFEST} from './protocol.mjs';
 import {decide, settings} from './policy.mjs';
 
 function syncDirectory(path) {
@@ -49,7 +50,8 @@ export function destination(path) {
         check(readFile(join(blocks, hash), bytes.length).equals(Buffer.from(bytes)), 'Immutable block conflict');
       }
     },
-    commit: bytes => atomic(path, 'manifest.json', bytes, {mode: 0o644}),
+    commit: (bytes, config, generation, head) => guardedCommit(path, bytes, config, generation, head),
+    confirm: (config, generation, head) => guardedCommit(path, null, config, generation, head),
   };
 }
 
@@ -63,13 +65,26 @@ export function initialize(work, dest, repo, witness, policy) {
   return {dataset: config.dataset};
 }
 
+const adapter = fileURLToPath(new URL('./p2.py', import.meta.url));
+
 export function readSource(config, generation, after) {
-  const adapter = fileURLToPath(new URL('./p2.py', import.meta.url));
   try {
-    return JSON.parse(execFileSync('python3', [adapter, config.repo, config.witness || '', generation, after],
+    return JSON.parse(execFileSync('python3', [adapter, 'read', config.repo, config.witness || '', generation, after],
       {encoding: 'utf8', maxBuffer: 512 * 1048576, stdio: ['ignore', 'pipe', 'pipe']}));
   } catch {
     throw new Error('Could not read a stable P2 projection. Check the Repository and retry.');
+  }
+}
+
+function guardedCommit(path, bytes, config, generation, head) {
+  const expected = head === null ? '-' : createHash('sha256').update(head).digest('hex');
+  // Keep the CLI locks alive in the process owning the rename, even if Node exits.
+  const locks = process.env.KAKAO_P3_LOCK_FDS?.split(',').map(Number) ?? [];
+  try {
+    execFileSync('python3', [adapter, 'commit', config.repo, config.witness || '', generation,
+      join(path, 'manifest.json'), expected], {input: bytes ?? '', stdio: ['pipe', 'pipe', 'pipe', ...locks]});
+  } catch {
+    throw new Error('Could not complete the guarded Manifest operation. Check P2 generation, witness and destination, then retry.');
   }
 }
 
@@ -101,7 +116,8 @@ export async function run(work, config, secret, {command, trigger = 'auto', draf
   const last = manifestFile(work, 'verified.json');
   const pending = manifestFile(work, 'pending.json');
   const head = dest.readHead();
-  const old = last ? await materialize(dest, last, secret, config) : null;
+  check(matches(head, last) || (pending && matches(head, pending)), 'Destination changed outside this publisher');
+  let old = last ? await materialize(dest, last, secret, config) : null;
   if (command === 'verify' || command === 'rebuild') {
     check(head, 'Destination has no release');
     const result = await materialize(dest, head, secret, config);
@@ -109,15 +125,39 @@ export async function run(work, config, secret, {command, trigger = 'auto', draf
     return command === 'verify' ? statusFields(result.manifest) : projection(result.view);
   }
   const writable = !draft && ['publish', 'checkpoint', 'delta'].includes(command);
+  const readCurrent = () => source(config, old?.manifest.generation ?? 'bootstrap', old?.manifest.end ?? '0');
+  let {batch, snapshot} = await readCurrent();
   if (pending) {
-    check(matches(head, last) || matches(head, pending), 'Destination changed outside this publisher');
-    if (!writable) return {last: statusFields(old?.manifest), pending: true, due: true, reason: 'interrupted-publication'};
-    // Reconstruct again before completing an interrupted publish.
-    return finish(work, config, secret, dest, pending, old, head);
+    const candidate = await openManifest(pending, secret, config.dataset);
+    const exposed = matches(head, pending);
+    const obsolete = candidate.generation !== batch.generation;
+    if (!writable) return {last: statusFields(old?.manifest), pending: true, due: true,
+      reason: obsolete ? 'generation-recovery' : 'interrupted-publication'};
+    if (!obsolete) return finish(work, config, secret, dest, pending, old, head);
+    try {
+      if (exposed) {
+        // Record an already visible revision without changing the public head.
+        await finish(work, config, secret, dest, pending, old, head, {acknowledge: true});
+        old = await materialize(dest, pending, secret, config);
+      } else {
+        check(matches(dest.readHead(), head), 'Destination changed during recovery');
+        clearPending(work);
+      }
+      ({batch, snapshot} = await readCurrent());
+      return await publishBatch(work, config, secret, {command, trigger, now, source, dest,
+        old, head, batch, snapshot, writable, cfg, recovering: true});
+    } catch (error) {
+      throw new Error('Generation recovery incomplete. Retry publication. ' + error.message);
+    }
   }
-  check(matches(head, last), 'Destination changed outside this publisher');
+  return publishBatch(work, config, secret, {command, trigger, now, source, dest,
+    old, head, batch, snapshot, writable, cfg, recovering: false});
+}
+
+async function publishBatch(work, config, secret, {command, trigger, now, source, dest,
+  old, head, batch, snapshot, writable, cfg, recovering}) {
   const previous = old?.manifest;
-  let {batch, snapshot} = await source(config, previous?.generation ?? 'bootstrap', previous?.end ?? '0');
+  const generationChanged = Boolean(previous && previous.generation !== batch.generation);
   const changed = !previous || batch.generation !== previous.generation || batch.end !== previous.end;
   if (previous && batch.generation === previous.generation) {
     check(decimal(batch.end) >= decimal(previous.end), 'P2 watermark regressed');
@@ -125,7 +165,8 @@ export async function run(work, config, secret, {command, trigger = 'auto', draf
   }
   const newMessages = changed ? batch.records.filter(row => row.section === 'object' && row.value.object.kind === 'message' &&
     !old?.view.bundles.has(row.value.object.id)).length : 0;
-  const decision = decide({changed, newMessages, previousAt: previous?.publishedAt, now, trigger}, cfg);
+  const decision = generationChanged || recovering ? {due: true, reason: 'generation-recovery'} :
+    decide({changed, newMessages, previousAt: previous?.publishedAt, now, trigger}, cfg);
   if (command === 'status') return {last: statusFields(previous), pending: changed, newMessages, ...decision};
   if (!decision.due) return {...decision, last: statusFields(previous), pending: changed};
   const deltaBytes = previous?.deltas.flatMap(s => s.blocks).reduce((n, b) => n + b.bytes, 0) ?? 0;
@@ -138,7 +179,7 @@ export async function run(work, config, secret, {command, trigger = 'auto', draf
     segment = await encryptSegment(batch, config.dataset, secret, cfg.blockBytes, store);
     checkpoint = deltaBytes + segment.blocks.reduce((n, b) => n + b.bytes, 0) >= cfg.maxDeltaBytes;
   }
-  if (checkpoint && command === 'delta') throw new Error('A checkpoint is required by the current state or policy');
+  if (checkpoint && command === 'delta' && !generationChanged && !recovering) throw new Error('A checkpoint is required by the current state or policy');
   if (checkpoint) {
     staged.clear();
     if (batch.mode !== 'snapshot') ({batch, snapshot} = await source(config, 'bootstrap', '0'));
@@ -172,16 +213,22 @@ export async function run(work, config, secret, {command, trigger = 'auto', draf
   return finish(work, config, secret, dest, bytes, old, head);
 }
 
-async function finish(work, config, secret, dest, bytes, old, head) {
+function clearPending(work) {
+  rmSync(join(work, 'pending.json'));
+  syncDirectory(work);
+}
+
+async function finish(work, config, secret, dest, bytes, old, head, {acknowledge = false} = {}) {
   const verified = await materialize(dest, bytes, secret, config);
   if (old) freshness(old.manifest, verified.manifest, old.digest, verified.digest);
   check(matches(dest.readHead(), head), 'Destination changed during publication');
-  if (!matches(head, bytes)) dest.commit(bytes);
+  if (acknowledge) check(matches(head, bytes), 'Cannot acknowledge a hidden Manifest');
+  else if (matches(head, bytes)) dest.confirm(config, verified.manifest.generation, head);
+  else dest.commit(bytes, config, verified.manifest.generation, head);
   const actual = dest.readHead();
   check(matches(actual, bytes), 'Destination did not serve the committed Manifest');
   await materialize(dest, actual, secret, config);
   atomic(work, 'verified.json', bytes);
-  rmSync(join(work, 'pending.json'));
-  syncDirectory(work);
+  clearPending(work);
   return {published: true, ...statusFields(verified.manifest)};
 }

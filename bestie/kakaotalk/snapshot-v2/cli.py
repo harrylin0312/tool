@@ -34,6 +34,7 @@ def main():
     # Inherited open descriptions keep both locks until Node exits or is killed.
     for lock in (fd, dest_lock):
         os.set_inheritable(lock, True)
+    os.environ["KAKAO_P3_LOCK_FDS"] = f"{fd},{dest_lock}"
     os.execvp("node", ["node", str(script), args.command, str(work), *options])
 
 

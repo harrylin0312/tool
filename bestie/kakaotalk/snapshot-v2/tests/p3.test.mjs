@@ -176,8 +176,8 @@ test('failed publication keeps local watermark and resumes exact pending manifes
   const pending = readFileSync(join(f.work, 'pending.json'));
   assert.equal(existsSync(join(f.work, 'verified.json')), false);
   // Simulate interruption after replacing the destination head but before local success.
-  await assert.rejects(f.release({dest: {...f.dest, commit: bytes => {
-    f.dest.commit(bytes);
+  await assert.rejects(f.release({dest: {...f.dest, commit: (...args) => {
+    f.dest.commit(...args);
     throw Error('interrupted');
   }}}), /interrupted/);
   assert.deepEqual(f.dest.readHead(), pending);
@@ -190,8 +190,8 @@ test('failed publication keeps local watermark and resumes exact pending manifes
 test('readback failures leave pending state and verify retry', async t => {
   const f = setup(t);
   let committed = false;
-  await assert.rejects(f.release({dest: {...f.dest, commit: bytes => {
-    f.dest.commit(bytes);
+  await assert.rejects(f.release({dest: {...f.dest, commit: (...args) => {
+    f.dest.commit(...args);
     committed = true;
   }, readBlock: (...args) => {
     if (committed) throw Error('missing served block');
@@ -356,3 +356,165 @@ test('actual Chromium Web Crypto retains the visible release during a partial up
     await click();
     await waitForStatus('已驗證版本 2');
   });
+
+function backupP2(f) {
+  const path = join(f.root, 'backup');
+  execFileSync('python3', ['-m', 'core', 'backup', '--repo', f.repo, '--output', path], {cwd: repoCore});
+  return () => JSON.parse(execFileSync('python3',
+    ['-m', 'core', 'restore', '--repo', f.repo, '--backup', path], {cwd: repoCore})).generation;
+}
+
+const interrupted = (f, exposed, ...rest) => f.release({dest: {...f.dest, commit: (...args) => {
+  if (exposed) f.dest.commit(...args);
+  throw Error('interrupted');
+}}, ...rest});
+
+for (const exposed of [false, true]) {
+  test(`old pending ${exposed ? 'already exposed' : 'never exposed'} recovers in one publish`, async t => {
+    const f = setup(t);
+    const restore = backupP2(f);
+    await f.release();
+    const first = await f.get();
+    f.update('B');
+    await assert.rejects(interrupted(f, exposed), /interrupted/);
+    const previous = await f.get();
+    const generation = restore();
+    const result = await f.release({trigger: 'auto'});
+    assert.equal(result.generation, generation);
+    assert.equal(result.revision, exposed ? '3' : '2');
+    const {manifest, view} = await f.get(f.dest.readHead(), previous);
+    assert.equal(manifest.deltas.length, 0);
+    assert.equal(manifest.transitions[0].generation, first.manifest.generation);
+    assert.equal(view.event_seq, '0');
+    assert.equal(projection(view).objects.find(row => row.native_id === BIG).data.body, '原文 A');
+  });
+}
+
+test('an unexposed first pending is replaced with current generation revision 1', async t => {
+  const f = setup(t);
+  const restore = backupP2(f);
+  await assert.rejects(interrupted(f, false), /interrupted/);
+  const obsolete = await openManifest(readFileSync(join(f.work, 'pending.json')), f.key, f.config.dataset);
+  const generation = restore();
+  const plan = await f.release({command: 'status'});
+  assert.equal(plan.reason, 'generation-recovery');
+  assert.equal(f.dest.readHead(), null);
+  const result = await f.release({trigger: 'auto'});
+  assert.equal(result.generation, generation);
+  assert.equal(result.revision, '1');
+  assert.notEqual(result.generation, obsolete.generation);
+  assert.deepEqual((await f.get()).manifest.transitions, [{generation, revision: '1'}]);
+});
+
+test('verified-equals-pending cleanup is idempotent and read-only commands preserve pending', async t => {
+  const f = setup(t);
+  const restore = backupP2(f);
+  await f.release();
+  const path = join(f.work, 'pending.json');
+  const verified = f.dest.readHead();
+  const {writeFileSync} = await import('node:fs');
+  writeFileSync(path, verified);
+  assert.equal((await f.release()).revision, '1');
+  assert.equal(existsSync(path), false);
+  writeFileSync(path, verified);
+  const generation = restore();
+  for (const command of ['status', 'publish', 'verify', 'rebuild']) {
+    await f.release({command, draft: command === 'publish'});
+    assert.deepEqual(f.dest.readHead(), verified);
+    assert.deepEqual(readFileSync(path), verified);
+  }
+  assert.equal((await f.release({trigger: 'auto'})).generation, generation);
+  assert.equal((await f.get()).manifest.revision, '2');
+});
+
+test('interrupted recovery retains exposed history through another restore', async t => {
+  const f = setup(t);
+  const restore = backupP2(f);
+  await f.release();
+  f.update('B');
+  await assert.rejects(interrupted(f, true), /interrupted/);
+  const exposed = await f.get();
+  const middle = restore();
+  await assert.rejects(interrupted(f, true), /Generation recovery incomplete/);
+  const partial = await f.get();
+  assert.equal(partial.manifest.revision, '3');
+  assert.equal(partial.manifest.generation, middle);
+  const latest = restore();
+  const result = await f.release({trigger: 'auto'});
+  assert.equal(result.revision, '4');
+  assert.equal(result.generation, latest);
+  const newest = await f.get(f.dest.readHead(), exposed);
+  assert.deepEqual(newest.manifest.transitions.map(x => x.revision), ['1', '3', '4']);
+});
+
+test('failed P2 witness verification and unknown destination preserve pending and verified', async t => {
+  const f = setup(t);
+  const {renameSync, writeFileSync} = await import('node:fs');
+  await f.release();
+  const first = f.dest.readHead();
+  f.update('B');
+  await assert.rejects(interrupted(f, false), /interrupted/);
+  const pendingPath = join(f.work, 'pending.json');
+  const pending = readFileSync(pendingPath);
+  const witness = f.repo + '.witness';
+  renameSync(witness, witness + '.moved');
+  await assert.rejects(f.release(), /Could not read a stable P2 projection/);
+  assert.deepEqual(f.dest.readHead(), first);
+  assert.deepEqual(readFileSync(pendingPath), pending);
+  renameSync(witness + '.moved', witness);
+  const manifest = (await f.get()).manifest;
+  manifest.publishedAt = new Date(0).toISOString();
+  const unknown = await sealManifest(manifest, f.key);
+  writeFileSync(join(f.data, 'manifest.json'), unknown);
+  await assert.rejects(f.release(), /Destination changed/);
+  assert.deepEqual(f.dest.readHead(), Buffer.from(unknown));
+  assert.deepEqual(readFileSync(pendingPath), pending);
+  assert.deepEqual(readFileSync(join(f.work, 'verified.json')), first);
+});
+
+test('restore between source read and public commit rejects old pending without exposing it', async t => {
+  const f = setup(t);
+  const restore = backupP2(f);
+  await f.release();
+  const first = f.dest.readHead();
+  f.update('B');
+  let generation;
+  const dest = {...f.dest, commit: (...args) => {
+    generation = restore();
+    f.dest.commit(...args);
+  }};
+  await assert.rejects(f.release({dest}), /guarded Manifest/);
+  assert.deepEqual(f.dest.readHead(), first);
+  assert.equal((await f.release({trigger: 'auto'})).generation, generation);
+  assert.equal((await f.get()).manifest.revision, '2');
+});
+
+test('real restore process is refused while the guarded atomic replace holds the P2 witness', async t => {
+  const f = setup(t);
+  const restore = backupP2(f);
+  const adapter = fileURLToPath(new URL('../p2.py', import.meta.url));
+  // Pause the real adapter at its rename and start a separate Repository.restore process.
+  const probe = `
+import os, runpy, subprocess, sys
+from pathlib import Path
+script, repo, head, backup, core, generation = sys.argv[1:]
+replace = os.replace
+def pause(src, dest):
+    if Path(dest) == Path(head):
+        result = subprocess.run([sys.executable, "-m", "core", "restore", "--repo", repo, "--backup", backup],
+                                cwd=core, capture_output=True, text=True)
+        assert result.returncode and "witness is busy" in result.stderr, result
+    replace(src, dest)
+os.replace = pause
+sys.argv = [script, "commit", repo, "", generation, head, "-"]
+runpy.run_path(script, run_name="__main__")
+`;
+  const dest = {...f.dest, commit: (bytes, config, generation) => {
+    execFileSync('python3', ['-c', probe, adapter, config.repo, join(f.data, 'manifest.json'),
+      join(f.root, 'backup'), repoCore, generation], {input: bytes});
+  }};
+  const first = await f.release({dest});
+  assert.equal(first.revision, '1');
+  assert.notEqual(restore(), first.generation);
+  assert.equal((await f.release({trigger: 'auto'})).revision, '2');
+});
