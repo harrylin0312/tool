@@ -8,7 +8,7 @@
 
 ## V2 開發分支
 
-P2.1 已依獨立 QA 修正事件世代、來源信任、可發布歷史、翻譯輸入版本與一致性投影，第二輪 QA 提出的兩項缺陷已修正，待獨立複驗。見 [P2.2 修正](docs/research/P2.2-REMEDIATION.md)。P2 候選基準為 `1071dd72474564cab85bc32b5f49cd49ceb24f5a`。在 `dev/kakaotalk-native-v2` 驗收，正式原文與發布流程仍採 main 的既有版本。新三層架構、CLI 與驗收證據見下表。
+P2.3 已通過第四輪獨立 QA，52／52 項測試通過，八項已知缺陷均修正。P2 核心契約凍結於 `aefb5e8170490c8edca7797d5470e79e89e75506`，穩定分支為 `dev/kakaotalk-native-v2`。P3 分支 `dev/kakaotalk-native-v2-p3` 以最終 QA `40f9d211bfb83780eda9a433834597065c29b5c7` 為基準，已交付隔離加密 Checkpoint／Delta、驗證工具及發布 CLI，待 Work 獨立驗收。Mac 長期運行、休眠補抓、App 並行擷取、真正斷電及 Safari 實機仍待驗。 [第四輪 QA](docs/research/P2-QA-REPORT-ROUND4.md) · [P3 實作](docs/research/P3-IMPLEMENTATION-REPORT.md)
 
 ## 現況（以實際正式快照與 QA 區分）
 
@@ -34,6 +34,7 @@ P2.1 已依獨立 QA 修正事件世代、來源信任、可發布歷史、翻�
 | [V2 資料模型](docs/architecture/DATA-MODEL.md)／[事件協定](docs/architecture/EVENT-PROTOCOL.md) | Repository、穩定 ID、可重播事件與世代。 |
 | [P2 原獨立 QA](docs/research/P2-QA-REPORT.md)／[P2.1 修正](docs/research/P2-QA-REMEDIATION.md) | 五項修正、永久回歸測試、真實副本驗證及剩餘限制。 |
 | [V2 本機操作](native-v2/README.md)／[P2 驗收報告](docs/research/P2-IMPLEMENTATION-REPORT.md) | CLI、測試指令、實機副本量測及後續驗收範圍。 |
+| [P3 本機操作](snapshot-v2/README.md)／[快照協定](docs/architecture/SNAPSHOT-PROTOCOL.md)／[加密設計](docs/architecture/ENCRYPTION-DESIGN.md)／[發布政策](docs/architecture/PUBLISHING-POLICY.md) | 隔離發布、跨環境解密、版本切換與自適應排程。 |
 | [docs/WORKFLOW.md](docs/WORKFLOW.md) | 現行擷取、回覆審核、原文及翻譯發布、加密、驗證與回退操作。 |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | 本機資料庫擷取研究、候選工具、驗證方法與備援。 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 依序開發的里程碑、阻礙、驗收條件、代理分工。 |
