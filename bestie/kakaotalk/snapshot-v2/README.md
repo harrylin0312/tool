@@ -16,7 +16,7 @@ python3 cli.py rebuild --work "$WORK" --output "$PRIVATE_EXPORT" < "$KEY"
 
 `publish` 預設遵循自動政策。`--trigger manual` 或 `--trigger shutdown` 立即嘗試待更新資料。`checkpoint` 與 `delta` 手動生成對應版本，`delta` 遇到需要新完整基準時安全拒絕，改用 `publish` 會自動切換。無變更時不發布。`status` 顯示最近成功版本及待發布狀態。每個發布命令可使用 `--dry-run` 在記憶體生成並核對版本。`rebuild` 產生 0600 的明文投影，只允許寫出至發布目錄外的新檔。避免存入 Git、共享資料夾或 HTTP 文件根目錄。
 
-以 `init --policy PATH` 讀取 JSON 配置。可用欄位為 `intervalMinutes`、`minimumMinutes`、`messageThreshold`、`blockBytes`、`maxDeltas`、`maxDeltaBytes`。數值均為正整數。自動間隔單位為分鐘，大小門檻為位元組。保留私人 WORK，特別是已驗證版本及待發布狀態。若更新中斷，重跑發布命令確認待發布版本，然後重新檢查來源進度。
+以 `init --policy PATH` 讀取 JSON 配置。可用欄位為 `intervalMinutes`、`minimumMinutes`、`messageThreshold`、`blockBytes`、`maxDeltas`、`maxDeltaBytes`。數值均為正整數。自動間隔單位為分鐘，大小門檻為位元組。保留私人 WORK，特別是已驗證版本及待發布狀態。若更新中斷，重跑發布命令。若 P2 已還原，發布器會取消尚未曝光的舊 pending，或保留已曝光 revision，再續發新世代 Checkpoint。若回報恢復未完成，檢查 P2 見證及目的地後重試。請勿手動清除 pending 或覆蓋 Manifest。 [恢復與鎖定規則](../docs/architecture/PUBLISHING-POLICY.md)
 
 ## 瀏覽器驗證
 
