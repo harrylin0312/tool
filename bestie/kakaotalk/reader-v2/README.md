@@ -1,0 +1,7 @@
+# P4-B — isolated first increment
+
+Base P3 independent QA: fbea21083d049f0188eff3932bba891562adbbb1. Accepted P4-A UI: 99273d8992b49b16114f96f48ab197738c411883 (main). No main or P2/P3 edits.
+
+This increment implements the pure P2 projection adapter only. It is not a complete reader and does not publish data. The adapter accepts the exact P3 projection() shape and keeps stable IDs as strings. Scope 2/3 interpretation follows the native audit, provisionally. Type 1 text and type 0 system classification are provisional; all other types are conservative placeholders. Feed type codes have not been validated; no join/leave labels are invented. No real artist author ID is assumed; configure a reviewed native author ID privately. Unknown timestamps are blank; legacy views and mappings remain separate for later display and bookmark migration. Not-observed is not a proven deletion; formal withdrawal display requires validation. Raw system payload is not displayed. The adapter retains the current reply target and original preview separately. Time zone Asia/Taipei.
+
+Tests: `node reader-v2/tests/adapter.test.mjs` from bestie/kakaotalk. Twelve equivalent synthetic assertions ran successfully in the JS authoring environment. Actual Node/browser/SQLCipher regressions are pending. Next: encrypted persistent cache with atomic revision commits and rollback checks, UI binding from the approved baseline, offline shell, real data semantics and mobile QA. No plaintext messages or keys persisted by this adapter.
