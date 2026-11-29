@@ -5,6 +5,7 @@ import {check, consume, openManifest, freshness, sha, MAX_MANIFEST} from '../sna
 const MAX_CACHE = 64 * 1024 * 1024;
 const validDataset = s => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s);
 const validSecret = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
+class CacheConflict extends Error {}
 const isBytes = b => b instanceof Uint8Array;
 function descriptors(m) {
   const all = [m.checkpoint, ...m.deltas].flatMap(s => s.blocks);
@@ -59,7 +60,7 @@ export class IndexedCipherCache {
           store.put(record,dataset);
         };
         tx.oncomplete=()=>resolve();
-        tx.onabort=()=>reject(Error(conflict?'Cache changed concurrently':'Cache commit failed'));
+        tx.onabort=()=>reject(conflict?new CacheConflict('Cache changed concurrently'):Error('Cache commit failed'));
         tx.onerror=()=>reject(Error('Cache commit failed'));
       });
     } finally {db.close();}
@@ -67,7 +68,7 @@ export class IndexedCipherCache {
 }
 
 export async function fetchBytes(url,max) {
-  const response=await fetch(url,{cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+  const response=await fetch(url,{cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});
   check(response.ok&&response.body,'Snapshot unavailable');
   const r=response.body.getReader(),parts=[];let size=0;
   try {
@@ -100,7 +101,7 @@ export class ReaderSession {
     this.#queue=next.catch(()=>{});
     return next;
   }
-  async #refresh(offline) {
+  async #refresh(offline,retry=true) {
     let cached=null,baseline=null,cachedView=null;
     try {
       const record=await this.#cache.load(this.#dataset);
@@ -124,10 +125,10 @@ export class ReaderSession {
           else freshness(baseline.manifest,prior.manifest,baseline.digest,prior.digest);
         }
         try {
-          cachedView=await consume(cached.envelope,this.#secret,this.#dataset,async(hash,length)=>{
+          cachedView=this.#current?.digest===digest?this.#current:await consume(cached.envelope,this.#secret,this.#dataset,async(hash,length)=>{
             const b=cached.blocks.get(hash);check(isBytes(b)&&b.length===length,'Missing cached block');return b;
           });
-          await this.#validate(cachedView);
+          if(cachedView!==this.#current)await this.#validate(cachedView);
           if(!this.#current||BigInt(cachedView.manifest.revision)>=BigInt(this.#current.manifest.revision))this.#current=cachedView;
         } catch {cachedView=null;}
       }
@@ -147,19 +148,23 @@ export class ReaderSession {
         const bytes=cached.blocks.get(b.hash);
         if(bytes.length===b.bytes&&await sha(bytes)===b.hash)blocks.set(b.hash,bytes);
       }
+      const completeBase=cachedView&&descriptors(cachedView.manifest).every(b=>blocks.has(b.hash));
+      performance.mark('reader-verify-start');
       const snapshot=await consume(envelope,this.#secret,this.#dataset,async(hash,length)=>{
         let bytes=blocks.get(hash)??cached?.blocks.get(hash);
         if(!isBytes(bytes)||bytes.length!==length||await sha(bytes)!==hash)bytes=await this.#source.block(hash,length);
         check(isBytes(bytes)&&bytes.length===length&&await sha(bytes)===hash,'Block integrity check failed');
         blocks.set(hash,bytes);return bytes;
-      },cachedView);
+      },completeBase?cachedView:null);
+      performance.measure('reader-verify','reader-verify-start');
       for(const b of required)check(blocks.has(b.hash),'Incomplete cache candidate');
-      await this.#validate(snapshot);
-      if(!cachedView||cachedView.digest!==digest)await this.#cache.commit(this.#dataset,baseline?.digest??null,{digest,envelope,blocks});
+      if(snapshot!==this.#current)await this.#validate(snapshot);
+      if(!completeBase||cachedView.digest!==digest)await this.#cache.commit(this.#dataset,baseline?.digest??null,{digest,envelope,blocks});
       this.#floor={manifest,digest};
       this.#current=snapshot;
       return {state:'network',snapshot};
     } catch(error) {
+      if(retry&&error instanceof CacheConflict)return this.#refresh(offline,false);
       if(this.#current)return {state:'retained',snapshot:this.#current};
       // Never overwrite an unauthenticated baseline or silently display an unverified release.
       throw Error('No verified snapshot available',{cause:error});

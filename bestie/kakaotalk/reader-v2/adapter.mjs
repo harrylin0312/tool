@@ -25,17 +25,20 @@ export function adapt(p,options={}){
     const type=d.type==="0"?"system":d.type==="1"?"text":"unknown";
     let body=type==="unknown"?"其他訊息":str(d.body),feedType=null;
     if(type==="system"){try{const f=JSON.parse(body);if(Number.isSafeInteger(f?.feedType))feedType=f.feedType}catch{}body="群組系統通知（事件類型尚未驗證）";}
-    const main=d.scope!=="2"||!root;
+    const main=d.scope!=="2"||!root||root===o.id;
     if(threadNative&&!root)diagnostics.push({id:o.id,issue:"missing-thread-root"});
     if(d.scope==="2"&&!root)diagnostics.push({id:o.id,issue:"unresolved-thread-only"});
     if(o.presence!=="observed")diagnostics.push({id:o.id,issue:"presence-unverified"});
-    messages.push({id:o.id,nativeId:o.native_id,a,...time(d.sent_at),o:body,t:type==="text"?translations.get(o.id)?.text??"":"",type,feedType,rawType:d.type??null,scope:d.scope??null,presence:o.presence,main,thread:root,threadNative:threadNative??null,reply,replyPreview:str(r?.preview),replyNative:r?.target_native??null,root:false});
+    messages.push({id:o.id,nativeId:o.native_id,a,...time(d.sent_at),o:body,t:type==="text"?translations.get(o.id)?.text??"":"",type,feedType,rawType:d.type??null,scope:d.scope??null,presence:o.presence,main,thread:root===o.id?null:root,threadNative:threadNative??null,reply,replyPreview:str(r?.preview),replyNative:r?.target_native??null,root:false});
   }
   const roots=new Set(messages.map(m=>m.thread).filter(Boolean));
   for(const m of messages)m.root=roots.has(m.id);
   // P2 already selects visible legacy views. Do not duplicate, infer or suppress them here.
   const legacy=p.legacy.map(l=>{check(typeof l.id==="string"&&l.data&&typeof l.data==="object","Invalid legacy record");return {id:l.id,data:l.data,version:l.version};});
-  for(const l of legacy){const d=l.data;check(/^history_[a-f0-9]{64}$/.test(l.id)&&typeof d.body==="string"&&typeof d.author==="string"&&["second","minute","unknown"].includes(d.precision),"Invalid reviewed history");const epoch=d.precision==="unknown"?null:Date.parse(d.timestamp)/1000;check(epoch===null||Number.isSafeInteger(epoch),"Invalid historical time");messages.push({id:l.id,nativeId:null,a:null,legacyAuthor:d.author,...time(epoch===null?null:String(epoch)),o:d.body,t:"",type:"text",historical:true,precision:d.precision,main:true,thread:null,reply:null,root:false});}
+  for(const l of legacy){const d=l.data;check(/^history_[a-f0-9]{64}$/.test(l.id)&&typeof d.body==="string"&&typeof d.author==="string"&&["second","minute","unknown"].includes(d.precision),"Invalid reviewed history");check(d.confidence==='reviewed','Unreviewed historical record');const epoch=d.precision==="unknown"?null:Date.parse(d.timestamp)/1000;check(epoch===null||Number.isSafeInteger(epoch),"Invalid historical time");messages.push({id:l.id,nativeId:null,a:null,legacyAuthor:d.author,...time(epoch===null?null:String(epoch)),o:d.body,t:"",type:"text",historical:true,precision:d.precision,main:true,thread:null,reply:null,root:false});}
   messages.sort((a,b)=>{if(a.epoch===null&&b.epoch!==null)return -1;if(b.epoch===null&&a.epoch!==null)return 1;return (a.epoch??0)-(b.epoch??0)||(a.nativeId&&b.nativeId?(BigInt(a.nativeId)<BigInt(b.nativeId)?-1:BigInt(a.nativeId)>BigInt(b.nativeId)?1:0):a.id.localeCompare(b.id))});
+  for(const row of p.legacy_assertions)
+    check(typeof row.legacy_id==='string'&&typeof row.source_ref==='string'&&/^[a-f0-9]{64}$/.test(row.source_ref)
+      &&objects.get(row.object_id)?.kind==='message','Invalid legacy mapping');
   return {messages,authors,specialAuthor,legacy,mappings:p.legacy_assertions,diagnostics};
 }
