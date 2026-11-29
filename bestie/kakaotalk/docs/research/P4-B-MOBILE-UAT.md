@@ -10,6 +10,26 @@
 | GitHub Pages `main` 日常版修訂 2 | `babab4e53d00fa30e5469f295089d410f35543e3` |
 | Service Worker 殼層 | `p4-b-mobile-uat-1` |
 
+## UAT.1 更新狀態
+
+| 項目 | 版本或狀態 |
+| --- | --- |
+| 固定產品候選 | `eab52bae63e0518679f5aa5dae69c727033c1840` |
+| 獨立複驗 | P4B-UAT-QA-01 通過 |
+| Pages 待發布提交 | `6a0d4b431f42b82efaa5e3f44435971f62dfd944` |
+| 公開資料基準 | 日常版修訂 2、壓力版修訂 1 |
+| 待發布 Service Worker 殼層 | `p4-b-uat-remediation-2` |
+
+已按候選的 `pack.sh` 打包，保留兩個 scope 與原 `deployment.mjs`。提交只包含兩套隔離前端的 12 個檔案，測試密文、資料集、金鑰及設定沿用。發布前已從公開 HTTPS 取得正式站、`v2-preview`、兩份 Manifest 及兩個舊閱讀模組的比對基準。自動審查拒絕推送 GitHub 預設分支 `main`，Pages 尚未發布此提交。公開站的舊殼換版、正確 MIME、Fragment、首次載入提示、日期標籤、金鑰、密文與離線重開，仍需在發布後驗證。 [針對性 QA](P4-B-UAT.1-QA-REPORT.md)
+
+### 下一輪日常版 Revision 3
+
+已從與公開修訂 2 Manifest 逐位元組一致的私有工作副本，用實際 P2 Repository、P3 publisher 與 P4 事件索引工具產出修訂 3。兩版同 dataset、generation 與金鑰，版本連續性通過 P3 freshness。水位從 `3975` 到 `3984`，保留 Checkpoint 及既有 Delta，新增一個 Delta 後共 6 個密文區塊及 2,011 則訊息。
+
+P3 `verify`、密文區塊雜湊、快照解密及事件索引認證通過。索引完整覆蓋 `0` 至 `3984`，含兩輪共 9 則即時建立事件。從修訂 2 水位呼叫產品未讀篩選，精確得到 `UAT-R3-NEW-1` 至 `UAT-R3-NEW-6`，前三則短、後三則長。`UAT-R3-TRANSLATION`、`UAT-R3-EDIT` 與 `UAT-R3-BACKFILL` 可在重建的內容中找到，且均未列入新訊息。Manifest SHA-256 為 `1178eb03c8fb7846bf83351c504757c34a899a520389bf05117766bdc7580bad`。
+
+成品保留在本次工作區的私有暫存 `.mobile-uat-private/revision-3/published/`，尚未發布。請先在 iPhone Safari 的日常版修訂 2 建立持久化閱讀基準，待使用者另行下達發布指令，才進行跨工作階段驗收。
+
 ## 手機入口
 
 | 資料集 | 公開入口（解鎖需片段金鑰） | 公開版本 |
@@ -17,7 +37,7 @@
 | 日常操作 | [開啟入口](https://harrylin0312.github.io/tool/bestie/kakaotalk/v2-test/reader-v2/?dataset=b1a3c1d9a1849daaf9a09a4808e1c139) | 修訂 2，2,004 則，5 個密文區塊 |
 | 長時間閱讀 | [開啟入口](https://harrylin0312.github.io/tool/bestie/kakaotalk/v2-test/stress/reader-v2/?dataset=979d1a8d4b5e4f249e00ecd58accf796) | 修訂 1，50,000 則，78 個密文區塊 |
 
-完整測試解鎖網址在交付訊息中提供。兩份資料使用獨立的測試金鑰。初次使用時，在連網的 iPhone Safari 開啟完整網址，等狀態顯示「已驗證版本」及對應版本號。離線時用原解鎖網址另開分頁，畫面會顯示「離線／保留版本」及本機快取版本號。開啟後應用程式會移除地址列的 Fragment，請從交付訊息重開。
+完整測試解鎖網址在交付訊息中提供。兩份資料使用獨立的測試金鑰。初次使用時，在連網的 iPhone Safari 開啟完整網址，等狀態顯示「已驗證版本」及對應版本號。離線時用原解鎖網址另開分頁，畫面會顯示「離線／保留版本」及本機快取版本號。目前公開殼層會移除地址列的 Fragment，請從交付訊息取回完整連結。UAT.1 候選在重新整理及離線重開時會保留 Fragment。
 
 ## 資料與部署
 
@@ -29,7 +49,7 @@
 - 兩個 Service Worker scope 分別是 `/tool/bestie/kakaotalk/v2-test/reader-v2/` 與 `/tool/bestie/kakaotalk/v2-test/stress/reader-v2/`。快取以 scope 與殼層版號命名。IndexedDB 在同源共用資料庫內以兩個公開資料集 ID 分開存放密文，背景設定及書籤也按資料集分開。
 - 產品打包檔與固定 SHA 逐位元組核對，部署差異為兩份 `deployment.mjs` 配置及兩份 `sw.js` 版號。Pages 提交相較父提交有 156 個新增檔案，全部位於 `bestie/kakaotalk/v2-test/`。正式站與既有 `v2-preview` 的公開入口在發布前後皆為 HTTP 200，回應逐位元組一致。P2 與 P3 凍結原始碼維持原樣。
 
-## 公開站快速驗證
+## 初版公開站快速驗證
 
 Playwright 以 iPhone 13 裝置設定對公開 HTTPS 站執行 Chromium 與 WebKit 快速驗證。兩個引擎都能開啟日常版與壓力版，驗證正確金鑰並拒絕錯誤金鑰。載入的前端模組和 Service Worker 皆回傳 JavaScript MIME。網址片段開啟後已移除，請求中未出現金鑰。
 
@@ -52,12 +72,12 @@ Playwright 以 iPhone 13 裝置設定對公開 HTTPS 站執行 Chromium 與 WebK
 
 手機驗收請保留原本已載入修訂 1 的日常分頁，停在離底部有一段距離的舊訊息，再透過應用程式原有刷新或「設定 → 更新資料」取得修訂 2。應保留閱讀位置、顯示 3 則新訊息，回底後清零。可搜尋更新標記確認翻譯、編輯與歷史補載。新開分頁直接讀到修訂 2 時，可驗證更新後內容。
 
-## 實機改善需求
+## 初版實機改善需求
 
 | 編號 | 需求 | 狀態 |
 | --- | --- | --- |
-| UAT-01 | 重新整理後失去解鎖金鑰，需要重新開啟原解鎖連結。 | 已記錄，待實作 |
-| UAT-02 | 首次載入偏慢，需要加入載入動畫，並依實際下載、驗證與處理進度顯示階段提示。 | 已記錄，待實作 |
+| UAT-01 | 重新整理後失去解鎖金鑰，需要重新開啟原解鎖連結。 | UAT.1 候選工程驗證通過，待公開站與 iPhone 驗收 |
+| UAT-02 | 首次載入偏慢，需要加入載入動畫，並依實際下載、驗證與處理進度顯示階段提示。 | UAT.1 候選工程驗證通過，待公開站與 iPhone 驗收 |
 
 ## 移除與清理
 
