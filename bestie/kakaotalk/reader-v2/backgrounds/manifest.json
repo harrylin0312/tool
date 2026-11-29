@@ -1,0 +1,182 @@
+[
+  {
+    "id": "bg-01",
+    "source": "已貼上 2026-11-29 00.02.04.tiff",
+    "originalSize": [
+      1080,
+      1440
+    ],
+    "originalBytes": 4669238,
+    "full": "backgrounds/bg-01.webp",
+    "thumb": "backgrounds/bg-01-thumb.webp",
+    "width": 1080,
+    "height": 1440,
+    "bytes": 123528,
+    "thumbBytes": 8834
+  },
+  {
+    "id": "bg-02",
+    "source": "已貼上 2026-11-29 00.02.40.tiff",
+    "originalSize": [
+      1080,
+      1440
+    ],
+    "originalBytes": 4669238,
+    "full": "backgrounds/bg-02.webp",
+    "thumb": "backgrounds/bg-02-thumb.webp",
+    "width": 1080,
+    "height": 1440,
+    "bytes": 56720,
+    "thumbBytes": 3800
+  },
+  {
+    "id": "bg-03",
+    "source": "已貼上 2026-11-29 00.03.29.tiff",
+    "originalSize": [
+      3024,
+      4032
+    ],
+    "originalBytes": 36583958,
+    "full": "backgrounds/bg-03.webp",
+    "thumb": "backgrounds/bg-03-thumb.webp",
+    "width": 1440,
+    "height": 1920,
+    "bytes": 141550,
+    "thumbBytes": 10252
+  },
+  {
+    "id": "bg-04",
+    "source": "已貼上 2026-11-29 00.04.47.tiff",
+    "originalSize": [
+      1080,
+      1440
+    ],
+    "originalBytes": 4669238,
+    "full": "backgrounds/bg-04.webp",
+    "thumb": "backgrounds/bg-04-thumb.webp",
+    "width": 1080,
+    "height": 1440,
+    "bytes": 53504,
+    "thumbBytes": 4220
+  },
+  {
+    "id": "bg-05",
+    "source": "影像 10.jpg",
+    "originalSize": [
+      3024,
+      4032
+    ],
+    "originalBytes": 1079930,
+    "full": "backgrounds/bg-05.webp",
+    "thumb": "backgrounds/bg-05-thumb.webp",
+    "width": 1440,
+    "height": 1920,
+    "bytes": 81214,
+    "thumbBytes": 4944
+  },
+  {
+    "id": "bg-06",
+    "source": "影像 21.jpg",
+    "originalSize": [
+      3072,
+      4096
+    ],
+    "originalBytes": 2591219,
+    "full": "backgrounds/bg-06.webp",
+    "thumb": "backgrounds/bg-06-thumb.webp",
+    "width": 1440,
+    "height": 1920,
+    "bytes": 468450,
+    "thumbBytes": 6430
+  },
+  {
+    "id": "bg-07",
+    "source": "影像 22.jpg",
+    "originalSize": [
+      3072,
+      4096
+    ],
+    "originalBytes": 2073143,
+    "full": "backgrounds/bg-07.webp",
+    "thumb": "backgrounds/bg-07-thumb.webp",
+    "width": 1440,
+    "height": 1920,
+    "bytes": 286070,
+    "thumbBytes": 10150
+  },
+  {
+    "id": "bg-08",
+    "source": "影像 23.jpg",
+    "originalSize": [
+      3072,
+      4095
+    ],
+    "originalBytes": 871499,
+    "full": "backgrounds/bg-08.webp",
+    "thumb": "backgrounds/bg-08-thumb.webp",
+    "width": 1440,
+    "height": 1920,
+    "bytes": 132268,
+    "thumbBytes": 8438
+  },
+  {
+    "id": "bg-09",
+    "source": "影像 6.jpg",
+    "originalSize": [
+      3072,
+      4096
+    ],
+    "originalBytes": 795679,
+    "full": "backgrounds/bg-09.webp",
+    "thumb": "backgrounds/bg-09-thumb.webp",
+    "width": 1440,
+    "height": 1920,
+    "bytes": 77914,
+    "thumbBytes": 4778
+  },
+  {
+    "id": "bg-10",
+    "source": "影像 8.jpg",
+    "originalSize": [
+      3024,
+      4032
+    ],
+    "originalBytes": 2726796,
+    "full": "backgrounds/bg-10.webp",
+    "thumb": "backgrounds/bg-10-thumb.webp",
+    "width": 1440,
+    "height": 1920,
+    "bytes": 542166,
+    "thumbBytes": 18706
+  },
+  {
+    "id": "bg-11",
+    "source": "影像 9.jpg",
+    "originalSize": [
+      3024,
+      4032
+    ],
+    "originalBytes": 3407478,
+    "full": "backgrounds/bg-11.webp",
+    "thumb": "backgrounds/bg-11-thumb.webp",
+    "width": 1440,
+    "height": 1920,
+    "bytes": 735904,
+    "thumbBytes": 18784
+  },
+  {
+    "id": "bg-12",
+    "source": "影像.jpg",
+    "originalSize": [
+      3024,
+      4032
+    ],
+    "originalBytes": 1745624,
+    "full": "backgrounds/bg-12.webp",
+    "thumb": "backgrounds/bg-12-thumb.webp",
+    "width": 1440,
+    "height": 1920,
+    "bytes": 240432,
+    "thumbBytes": 5140
+  }
+]

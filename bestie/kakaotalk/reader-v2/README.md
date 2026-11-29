@@ -15,3 +15,7 @@ Run `node reader-v2/tests/cache.test.mjs` with Node 24 and Web Crypto/Compressio
 ## Controller increment
 
 Added UI-neutral controller and fragment unlock parser; no actual UI binding yet. Projection validation precedes cache commit and cached display. Keep authenticated in-memory freshness floor even after storage eviction; skip redundant same-release cache writes. Arrival counting uses stable IDs, same generation and chronological tail; P2 projection lacks historical event flags, so late historical imports beyond the tail cannot be distinguished reliably. Do not treat arrival counts as fully validated live notifications. Added regression assertions, not executed in this environment. The controller is not a deployed reader.
+
+## UI integration draft
+
+Copied approved preview HTML and exact background blobs into reader-v2, removed synthetic messages and simulation, connected controller, isolated preferences by dataset, and added stable-ID indexing and scroll anchoring. The UI is not deployed. No reviewed special author ID configured yet, so special collection remains empty until configuration. Legacy records are retained by adapter but not rendered; missing reply targets, unknown type semantics, and thread/main navigation require further work. No offline shell yet. Browser and Node execution not performed in this connector environment. Do not merge or deploy this draft.
