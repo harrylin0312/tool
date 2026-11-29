@@ -1,0 +1,10 @@
+✔ P3 release and independently built index stay bound across an append, checkpoint and interruption (926.132125ms)
+ℹ FAIL P4B1-QA-04: zero-length interval accepted a signed Manifest end missing from P2 replay
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 964.185792

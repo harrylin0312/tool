@@ -1,0 +1,210 @@
+const cases = [];
+const test = (name, fn) => cases.push([name, fn]);
+const seek = async page => {
+  await page.locator('[data-panel=search]').click();
+  await page.locator('#query').fill('唯一舊段 QA');
+  await page.locator('#results .content').click();
+};
+
+async function mutate(page, field, value) {
+  await page.evaluate(({dataset, field, value}) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('kakao-reader-v2-cipher-cache');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('datasets', 'readwrite');
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+      const store = tx.objectStore('datasets');
+      const request = store.get(dataset);
+      request.onsuccess = () => {
+        const record = request.result;
+        record[field] = value;
+        store.put(record, dataset);
+      };
+    };
+  }), {dataset, field, value});
+}
+
+test('CACHE-BLOCK-MAP', async ctx => {
+  release = await fixture(750);
+  const page = await ctx.newPage();
+  await page.goto(url('valid-block-map')); await ready(page);
+  await mutate(page, 'blocks', null);
+  const reopened = await ctx.newPage();
+  let headRequests = 0;
+  reopened.on('request', req => { if (req.url().endsWith('/manifest.json')) headRequests++; });
+  await reopened.goto(url('invalid-block-map'));
+  await state(reopened, '無法驗證資料');
+  assert.equal(headRequests, 0);
+  assert.equal(await reopened.locator('#status').getAttribute('data-recover'), 'no');
+  report('CACHE-BLOCK-MAP', 'FAIL', 'authenticated rev4 with blocks=null strands a new tab: no network attempt or recovery action');
+});
+
+test('CACHE-ENVELOPE-TYPE', async ctx => {
+  release = await fixture(750);
+  const page = await ctx.newPage();
+  await page.goto(url('valid-envelope')); await ready(page);
+  await mutate(page, 'envelope', null);
+  const reopened = await ctx.newPage();
+  await reopened.goto(url('invalid-envelope'));
+  await state(reopened, '無法驗證資料');
+  assert.equal(await reopened.locator('#status').getAttribute('data-recover'), 'no');
+  report('CACHE-ENVELOPE-TYPE', 'FAIL', 'unreadable envelope represented by null has no confirmation route');
+});
+
+test('INDEX-IN-FLIGHT', async ctx => {
+  release = await fixture(750);
+  release.head = release.heads[0];
+  const page = await ctx.newPage();
+  await page.goto(url('slow-sidecar')); await ready(page, 1);
+  await seek(page);
+  release.head = release.heads[1];
+  const digest = await sha(release.head);
+  indexes.set(digest + '.bin', await sealArrivals({dataset, digest, manifest:release.versions[1]}, secret,
+    {version:1, start:'101', events:[['102', id('message', 751)]]}));
+  let unblock;
+  eventGate = new Promise(resolve => { unblock = resolve; });
+  try {
+    const requested = page.waitForRequest(req => req.url().endsWith(digest + '.bin'));
+    await renew(page); await requested; await ready(page, 2);
+    await page.locator('#latest').click();
+    await page.locator('#latest').waitFor({state:'hidden'});
+    release.head = release.heads[2];
+    const before = requests.filter(req => req.url.endsWith('/manifest.json')).length;
+    await page.locator('[data-panel=settings]').click();
+    await page.locator('#refreshData').click();
+    await renew(page);
+    await tick(350);
+    assert.equal(await page.locator('#status').innerText(), '已驗證版本 2');
+    assert.equal(requests.filter(req => req.url.endsWith('/manifest.json')).length, before);
+    const delivered = page.waitForResponse(res => res.url().endsWith(digest + '.bin'));
+    unblock(); await delivered;
+    await tick(350);
+    assert.equal(await page.locator('#latest span').count(), 0);
+    assert.equal(requests.filter(req => req.url.endsWith('/manifest.json')).length, before);
+    await renew(page); await ready(page, 3);
+    report('MARK-READ-DURING-INDEX', 'PASS', 'no stale count once the gated sidecar arrives');
+    report('INDEX-IN-FLIGHT', 'FAIL', 'manual refresh and online signal are dropped while an optional sidecar is pending');
+  } finally {
+    unblock();
+    eventGate = null;
+  }
+});
+
+test('READING-PRESSURE', async ctx => {
+  const count = 10000;
+  release = await fixture(count);
+  release.head = release.heads[2];
+  const page = await ctx.newPage();
+  await page.goto(url('pressure')); await ready(page,3);
+  const pane = page.locator('#stream');
+  const inspect = () => pane.evaluate(el => [...el.children]
+    .filter(node => node.id.startsWith('m-message_'))
+    .map(node => Number(BigInt('0x' + node.id.split('_').at(-1)))));
+  const verify = actual => {
+    assert.ok(actual.length && new Set(actual).size === actual.length);
+    const expected = [];
+    for (let n=actual[0]; n<=actual.at(-1); n++) if (n%23!==0) expected.push(n);
+    assert.deepEqual(actual, expected);
+  };
+  const frame = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const sample = async () => ({rows:(await inspect()).length,
+    nodes:await pane.evaluate(el => el.querySelectorAll('*').length),
+    heap:cdp?(await cdp.send('Performance.getMetrics')).metrics.find(metric => metric.name==='JSHeapUsedSize').value:null});
+  const cdp = type==='chromium' ? await ctx.newCDPSession(page) : null;
+  if(cdp) await cdp.send('Performance.enable');
+  assert.ok(await pane.evaluate(el => el.scrollHeight-el.clientHeight-el.scrollTop<36));
+  const initial = await sample();
+  const initialRows = await inspect();
+  verify(initialRows);
+  assert.equal(initialRows.at(-1), count+2);
+  await seek(page);
+  assert.equal((await inspect())[0], 1);
+  const boundaries = [];
+  for (let index=0; index<32; index++) {
+    const old = (await inspect()).length;
+    const start = nows();
+    await pane.evaluate(el => el.scrollTop=el.scrollHeight);
+    await page.waitForFunction(n => document.querySelectorAll('#stream > [id^="m-message_"]').length>n, old);
+    await frame();
+    boundaries.push(nows()-start);
+    verify(await inspect());
+  }
+  const accumulated = await sample();
+  await pane.evaluate(el => el.scrollTop=el.scrollHeight/2);
+  await frame();
+  const viewportAnchor = () => pane.evaluate(el => {
+    const top = el.getBoundingClientRect().top;
+    const row = [...el.children].find(node => node.id.startsWith('m-') && node.getBoundingClientRect().bottom>top);
+    return [row.id, row.getBoundingClientRect().top-top];
+  });
+  const before = await viewportAnchor();
+  const start = nows();
+  release.head = release.heads[3];
+  await renew(page); await ready(page,4); await frame();
+  const incrementMs = nows()-start;
+  const after = await viewportAnchor();
+  assert.equal(after[0], before[0]);
+  assert.ok(Math.abs(after[1]-before[1])<=2);
+  assert.equal((await pane.evaluate(el => getComputedStyle(el).overflowAnchor)) ?? '', 'none');
+  await page.locator('#latest').click();
+  await page.locator('#latest').waitFor({state:'hidden'});
+  const tail = await inspect();
+  verify(tail);
+  assert.equal(tail.at(-1), count+3);
+  const reverse = [];
+  for (let index=0; index<5; index++) {
+    const old = (await inspect()).length;
+    const start = nows();
+    await pane.evaluate(el => el.scrollTop=0);
+    await page.waitForFunction(n => document.querySelectorAll('#stream > [id^="m-message_"]').length>n, old);
+    await frame();
+    reverse.push(nows()-start);
+    verify(await inspect());
+  }
+  if(cdp) {
+    await cdp.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:1});
+    await pane.evaluate(el => el.scrollTop=360);
+    await frame();
+    const old = (await inspect()).length;
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:180,y:225}]});
+    for (const y of [285,350,420,490,560,630,700])
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:180,y}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.waitForFunction(n => document.querySelectorAll('#stream > [id^="m-message_"]').length>n, old);
+    verify(await inspect());
+  }
+  const middle = 4998;
+  const token = createHash('sha256').update('p4-b-synthetic-'+middle).digest('hex');
+  await page.locator('[data-panel=search]').click();
+  await page.locator('#query').fill(token);
+  await page.locator('#results .content').click();
+  const center = page.locator('#m-'+id('message',middle));
+  const [box, paneBox] = await Promise.all([center.boundingBox(),pane.boundingBox()]);
+  assert.ok(box.y+box.height>paneBox.y && box.y<paneBox.y+paneBox.height);
+  for (const direction of ['up','down','up','down','up','down']) {
+    const old = (await inspect()).length;
+    await pane.evaluate((el,direction)=>el.scrollTop=direction==='up'?0:el.scrollHeight,direction);
+    await page.waitForFunction(n => document.querySelectorAll('#stream > [id^="m-message_"]').length>n, old);
+    await frame();
+    verify(await inspect());
+  }
+  report('READING-PRESSURE','PASS',{initial,accumulated,incrementMs,anchorDrift:after[1]-before[1],
+    touchSwipe:Boolean(cdp),appendMs:boundaries,prependMs:reverse});
+});
+
+try {
+  for(const [name, run] of cases) {
+    const ctx = await browser.newContext(options);
+    try { await run(ctx); }
+    catch(error) { report(name,'ERROR',error.stack); process.exitCode=1; }
+    finally { await ctx.close(); }
+  }
+} finally {
+  await browser.close();
+  front.closeAllConnections(); data.closeAllConnections();
+  front.close(); data.close();
+  rmSync(temp,{recursive:true,force:true});
+}
