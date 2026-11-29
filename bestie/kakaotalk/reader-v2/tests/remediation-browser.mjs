@@ -453,10 +453,18 @@ try{
       events:[['102',id('message',751)],['104',id('message',753)]]});
     const invalid=Uint8Array.from(encrypted);invalid[invalid.length-1]^=1;
     indexes.set(digestForIndex+'.bin',invalid);
+    const receivedInvalid=arrivalPage.waitForResponse(r=>r.url().endsWith('/'+digestForIndex+'.bin'));
     await renew(arrivalPage);await ready(arrivalPage,4);
+    await receivedInvalid;
     assert.equal(await arrivalPage.locator('#latest span').count(),0);
     indexes.set(digestForIndex+'.bin',encrypted);
-    await renew(arrivalPage);await arrivalPage.locator('#latest span').getByText('2 則新訊息',{exact:true}).waitFor();
+    const badge=arrivalPage.locator('#latest span').getByText('2 則新訊息',{exact:true});
+    for(let attempt=0;attempt<8&&!await badge.isVisible();attempt++){
+      // A renewal during the preceding optional-index validation is intentionally coalesced.
+      await tick(175);
+      await renew(arrivalPage);
+    }
+    await badge.waitFor({timeout:5000});
     await renew(arrivalPage);await ready(arrivalPage,4);
     assert.equal(await arrivalPage.locator('#latest span').innerText(),'2 則新訊息');
     await arrivalPage.locator('#latest').click();
