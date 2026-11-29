@@ -1,0 +1,254 @@
+import {MAX_INDEX} from './arrivals.mjs';
+import {check, consume, openManifest, freshness, sha, MAX_MANIFEST} from '../snapshot-v2/protocol.mjs';
+
+// A bounded, ciphertext-only offline cache. Each dataset commits one complete record.
+// Deliberately no key, decoded projection, plaintext search index or message body in IDB.
+const MAX_CACHE = 64 * 1024 * 1024;
+const validDataset = s => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s);
+const validSecret = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
+class CacheConflict extends Error {}
+export class CacheAuthenticationError extends Error {}
+const isBytes = b => b instanceof Uint8Array;
+function descriptors(m) {
+  const all = [m.checkpoint, ...m.deltas].flatMap(s => s.blocks);
+  check(all.reduce((n,b) => n+b.bytes, 0) <= MAX_CACHE, 'Cache capacity exceeded');
+  return all;
+}
+const boundedEnvelope = bytes => isBytes(bytes) && bytes.length <= MAX_MANIFEST;
+const sameBytes = (left,right) => isBytes(left)&&isBytes(right)&&left.length===right.length&&
+  left.every((byte,i)=>byte===right[i]);
+
+function boundedBlocks(blocks) {
+  check(blocks instanceof Map, 'Invalid block container');
+  let size=0;
+  for (const [hash,bytes] of blocks) {
+    check(typeof hash==='string' && /^[a-f0-9]{64}$/.test(hash) && isBytes(bytes), 'Invalid cached block');
+    size += bytes.byteLength;
+    check(size <= MAX_CACHE, 'Cache capacity exceeded');
+  }
+  return blocks;
+}
+
+function usableBlocks(record) {
+  try{return boundedBlocks(record.blocks);}
+  catch{return null;}
+}
+
+export class IndexedCipherCache {
+  constructor(name='kakao-reader-v2-cipher-cache') { this.name=name; }
+  open() {
+    return new Promise((resolve,reject)=>{
+      const r=indexedDB.open(this.name,1);
+      let blocked=false;
+      r.onupgradeneeded=()=>r.result.createObjectStore('datasets');
+      r.onblocked=()=>{blocked=true;reject(Error('Cache database blocked'));};
+      r.onerror=()=>reject(Error('Cache database unavailable'));
+      r.onsuccess=()=>{if(blocked){r.result.close();return;}r.result.onversionchange=()=>r.result.close();resolve(r.result);};
+    });
+  }
+  async load(dataset) {
+    check(validDataset(dataset),'Invalid dataset');
+    const db=await this.open();
+    try {
+      return await new Promise((resolve,reject)=>{
+        const tx=db.transaction('datasets','readonly'),r=tx.objectStore('datasets').get(dataset);
+        tx.oncomplete=()=>resolve(r.result===undefined?null:r.result??{original:null});
+        tx.onabort=()=>reject(Error('Cache read failed'));
+        tx.onerror=()=>reject(Error('Cache read failed'));
+      });
+    } finally {db.close();}
+  }
+  commit(dataset,expectedDigest,record,expectedEnvelope=null) {
+    check(boundedEnvelope(record.envelope),'Invalid Manifest envelope');
+    boundedBlocks(record.blocks);
+    return this.change(dataset,(stored,store)=>{
+      if(stored===undefined ? expectedEnvelope!==null :
+        (typeof stored?.digest==='string'?stored.digest:null)!==expectedDigest||
+        !sameBytes(stored?.envelope,expectedEnvelope))throw new CacheConflict('Cache changed concurrently');
+      store.put(record,dataset);
+    });
+  }
+  selectRecovery(dataset,envelope) {
+    return this.change(dataset,(stored,store)=>{
+      const current=stored?.envelope;
+      // Either the exact failed byte envelope still exists, or the current envelope
+      // is structurally incapable of authentication. Select the record inside the transaction.
+      if(stored===undefined||(boundedEnvelope(envelope)?!sameBytes(current,envelope):boundedEnvelope(current)))
+        throw new CacheConflict('Cache changed concurrently');
+      const token=crypto.randomUUID();
+      const record=stored&&Object.getPrototypeOf(stored)===Object.prototype?stored:{original:stored};
+      store.put({...record,recoveryToken:token},dataset);
+      return {token,envelope:boundedEnvelope(current)?current:null};
+    });
+  }
+  discardRecovery(dataset,{token,envelope}) {
+    return this.change(dataset,(stored,store)=>{
+      const current=stored?.envelope;
+      if(stored?.recoveryToken!==token||(envelope?!sameBytes(current,envelope):boundedEnvelope(current)))
+        throw new CacheConflict('Cache changed concurrently');
+      store.delete(dataset);
+    });
+  }
+  async change(dataset,apply) {
+    check(validDataset(dataset),'Invalid dataset');
+    const db=await this.open();
+    try {
+      return await new Promise((resolve,reject)=>{
+        const tx=db.transaction('datasets','readwrite'),store=tx.objectStore('datasets'),r=store.get(dataset);
+        let result,error;
+        r.onsuccess=()=>{
+          try{result=apply(r.result,store);}
+          catch(cause){error=cause;tx.abort();}
+        };
+        tx.oncomplete=()=>resolve(result);
+        tx.onabort=()=>reject(error??Error('Cache commit failed'));
+      });
+    } finally {db.close();}
+  }
+}
+
+export async function fetchBytes(url,max,signal) {
+  const timeout=AbortSignal.timeout(15000);
+  const response=await fetch(url,{cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:signal?AbortSignal.any([timeout,signal]):timeout});
+  check(response.ok&&response.body,'Snapshot unavailable');
+  const r=response.body.getReader(),parts=[];let size=0;
+  try {
+    for(;;){const {done,value}=await r.read();if(done)break;size+=value.length;check(size<=max,'Response too large');parts.push(value);}
+  } finally {await r.cancel();r.releaseLock();}
+  const bytes=new Uint8Array(size);let offset=0;
+  for(const p of parts){bytes.set(p,offset);offset+=p.length;}
+  return bytes;
+}
+// Deployment-controlled URL only. Never derive the data host from an unlock link.
+export function httpsSource(base='./data/',fetcher=fetchBytes,pageURL=location.href) {
+  const url=new URL(base,pageURL);
+  check(url.protocol==='https:'&&url.pathname.endsWith('/')&&!url.search&&!url.hash&&!url.username&&!url.password,'Invalid snapshot base');
+  return {manifest:()=>fetcher(new URL('manifest.json',url),MAX_MANIFEST),
+    events:(hash,signal)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid Manifest digest');return fetcher(new URL('events/'+hash+'.bin',url),MAX_INDEX,signal);},
+    block:(hash,length)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid hash');return fetcher(new URL('blocks/'+hash,url),length);}};
+}
+export function sameOriginSource(base='./data/',fetcher=fetchBytes) {
+  check(new URL(base,location.href).origin===location.origin,'Invalid snapshot origin');
+  return httpsSource(base,fetcher);
+}
+
+export class ReaderSession {
+  #secret; #dataset; #cache; #source; #current=null; #floor=null; #validate; #unreadable=null; #queue=Promise.resolve();
+  constructor({dataset,secret,cache,source,validate=()=>{}}) {
+    check(validDataset(dataset)&&validSecret(secret),'Missing dataset or key');
+    this.#dataset=dataset;this.#secret=secret;this.#cache=cache;this.#source=source;this.#validate=validate;
+  }
+  refresh({offline=false}={}) {
+    const next=this.#queue.then(()=>this.#refresh(offline));
+    this.#queue=next.catch(()=>{});
+    return next;
+  }
+  async discardUnreadableCache(token) {
+    check(token&&token===this.#unreadable,'No unreadable cache selected');
+    await this.#cache.discardRecovery(this.#dataset,token);
+    if(this.#unreadable===token)this.#unreadable=null;
+  }
+  async #refresh(offline,retry=true) {
+    let cached=null,cacheBlocks=null,baseline=null,cachedView=null,storedDigest=null;
+    this.#unreadable=null;
+    try {
+      const record=await this.#cache.load(this.#dataset);
+      if(record!==null){
+        cached=record;
+        let manifest;
+        try {
+          check(boundedEnvelope(cached.envelope),'Invalid Manifest envelope');
+          manifest=await openManifest(cached.envelope,this.#secret,this.#dataset);
+        }
+        catch {
+          const error=new CacheAuthenticationError('Stored Manifest cannot be authenticated');
+          if(this.#cache.selectRecovery){
+            this.#unreadable=await this.#cache.selectRecovery(this.#dataset,cached.envelope);
+            error.recovery=this.#unreadable;
+          }
+          throw error;
+        }
+        const digest=await sha(cached.envelope);
+        storedDigest=typeof cached.digest==='string'?cached.digest:null;
+        baseline={manifest,digest};
+        if(this.#floor){
+          if(BigInt(manifest.revision)>=BigInt(this.#floor.manifest.revision))freshness(this.#floor.manifest,manifest,this.#floor.digest,digest);
+          else freshness(manifest,this.#floor.manifest,digest,this.#floor.digest);
+        }
+        if(!this.#floor||BigInt(manifest.revision)>=BigInt(this.#floor.manifest.revision))this.#floor=baseline;
+        // A valid cached manifest remains the rollback floor even if its blocks are missing.
+        if(this.#current) {
+          const prior=this.#current;
+          if(BigInt(baseline.manifest.revision)>=BigInt(prior.manifest.revision))
+            freshness(prior.manifest,baseline.manifest,prior.digest,baseline.digest);
+          else freshness(baseline.manifest,prior.manifest,baseline.digest,prior.digest);
+        }
+        try {
+          descriptors(manifest);
+          cacheBlocks=usableBlocks(cached);
+          check(cacheBlocks,'Invalid block container');
+          performance.mark('reader-cache-verify-start');
+          cachedView=this.#current?.digest===digest?this.#current:await consume(cached.envelope,this.#secret,this.#dataset,async(hash,length)=>{
+            const b=cacheBlocks.get(hash);check(isBytes(b)&&b.length===length,'Missing cached block');return b;
+          });
+          performance.measure('reader-cache-verify','reader-cache-verify-start');
+          if(cachedView!==this.#current)await this.#validate(cachedView);
+          if(!this.#current||BigInt(cachedView.manifest.revision)>=BigInt(this.#current.manifest.revision))this.#current=cachedView;
+        } catch {cachedView=null;}
+      }
+      if(cachedView&&cached&&storedDigest!==baseline.digest){
+        // Reuse exactly the authenticated blocks; a missing/damaged block follows the network repair path.
+        const needed=descriptors(baseline.manifest);
+        const authenticated=new Map();
+        for(const b of needed){
+          const bytes=cacheBlocks.get(b.hash);
+          if(isBytes(bytes)&&bytes.length===b.bytes&&await sha(bytes)===b.hash)authenticated.set(b.hash,bytes);
+        }
+        if(authenticated.size===needed.length){
+          const repaired={digest:baseline.digest,envelope:cached.envelope,blocks:authenticated};
+          await this.#cache.commit(this.#dataset,storedDigest,repaired,cached.envelope);
+          cacheBlocks=authenticated;
+          storedDigest=baseline.digest;
+        }
+      }
+      if(offline){
+        check(this.#current,'No verified offline snapshot');
+        return {state:'cache',snapshot:this.#current};
+      }
+      const envelope=await this.#source.manifest();
+      check(isBytes(envelope)&&envelope.length<=MAX_MANIFEST,'Invalid manifest response');
+      const manifest=await openManifest(envelope,this.#secret,this.#dataset),digest=await sha(envelope);
+      if(baseline)freshness(baseline.manifest,manifest,baseline.digest,digest);
+      if(this.#floor)freshness(this.#floor.manifest,manifest,this.#floor.digest,digest);
+      if(this.#current)freshness(this.#current.manifest,manifest,this.#current.digest,digest);
+      const required=descriptors(manifest),blocks=new Map();
+      // All copied blocks have been authenticated by a complete cached consume.
+      if(cachedView)for(const b of required)if(cacheBlocks.has(b.hash)){
+        const bytes=cacheBlocks.get(b.hash);
+        if(bytes.length===b.bytes&&await sha(bytes)===b.hash)blocks.set(b.hash,bytes);
+      }
+      const completeBase=cachedView&&descriptors(cachedView.manifest).every(b=>blocks.has(b.hash));
+      performance.mark('reader-verify-start');
+      const snapshot=await consume(envelope,this.#secret,this.#dataset,async(hash,length)=>{
+        let bytes=blocks.get(hash)??cacheBlocks?.get(hash);
+        if(!isBytes(bytes)||bytes.length!==length||await sha(bytes)!==hash)bytes=await this.#source.block(hash,length);
+        check(isBytes(bytes)&&bytes.length===length&&await sha(bytes)===hash,'Block integrity check failed');
+        blocks.set(hash,bytes);return bytes;
+      },completeBase?cachedView:null);
+      performance.measure('reader-verify','reader-verify-start');
+      for(const b of required)check(blocks.has(b.hash),'Incomplete cache candidate');
+      if(snapshot!==this.#current)await this.#validate(snapshot);
+      if(!completeBase||cachedView.digest!==digest||storedDigest!==digest)
+        await this.#cache.commit(this.#dataset,storedDigest,{digest,envelope,blocks},cached?.envelope??null);
+      this.#floor={manifest,digest};
+      this.#current=snapshot;
+      return {state:'network',snapshot};
+    } catch(error) {
+      if(retry&&error instanceof CacheConflict)return this.#refresh(offline,false);
+      if(error instanceof CacheAuthenticationError)throw error;
+      if(this.#current)return {state:'retained',snapshot:this.#current};
+      // Never overwrite an unauthenticated baseline or silently display an unverified release.
+      throw Error('No verified snapshot available',{cause:error});
+    }
+  }
+}
