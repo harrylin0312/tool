@@ -5,3 +5,4 @@ P4-A 外觀搭配 P2/P3 凍結投影、加密快取及獨立前端託管。開�
 - [實作報告](../docs/research/P4-B-IMPLEMENTATION-REPORT.md)
 - [測試與效能](../docs/research/P4-B-TEST-REPORT.md)
 - [靜態打包與配置](../docs/research/P4-B-DEPLOYMENT-GUIDE.md)
+- [P4-B.1 缺陷修正與第二輪 QA 指令](../docs/research/P4-B.1-REMEDIATION.md)

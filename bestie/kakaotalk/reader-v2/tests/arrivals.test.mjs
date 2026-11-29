@@ -77,7 +77,13 @@ test('coverage, generation and repeated arrivals remain conservative across skip
   assert.deepEqual((await reader.refresh()).arrivals,[]);
   const reopened=createReader({dataset,secret,source,cache});
   assert.deepEqual((await reopened.refresh({offline:true})).arrivals,[]);
-  await release(4,'0',random(16),[entry(1)],[]);
+  await release(4,'40',generation,[entry(1),entry(2),entry(4),entry(5)],null);
+  await reader.refresh();
+  reader.markRead();
+  sidecars.set(active.digest,await sealArrivals({...active,dataset},secret,
+    {version:1,start:'30',events:[['40',id(5)]]}));
+  assert.deepEqual((await reader.refresh()).arrivals,[]);
+  await release(5,'0',random(16),[entry(1)],[]);
   assert.deepEqual((await reader.refresh()).arrivals,[]);
   assert.throws(()=>unseenArrivals({start:'11',events:[]},'10',[]));
   await assert.rejects(sealArrivals({...active,dataset},secret,{version:1,start:'0',

@@ -365,6 +365,23 @@ try{
     await scrolling.locator('#stream').evaluate(el=>el.scrollTop=el.scrollHeight);
     await scrolling.locator('#latest').waitFor({state:'hidden'});
     assert.equal(await scrolling.locator('[data-stream-page]').count(),0);
+    const keyboardPane=scrolling.locator('#stream');
+    const bottomTop=await keyboardPane.evaluate(e=>e.scrollTop);
+    await keyboardPane.focus();await keyboardPane.press('PageUp');
+    await scrolling.waitForFunction(y=>document.querySelector('#stream').scrollTop<y-10,bottomTop);
+    const priorRows=await keyboardPane.locator('[id^="m-"]').count();
+    await scrolling.bringToFront();
+    await keyboardPane.evaluate(e=>e.scrollTop=260);
+    await scrolling.mouse.move(170,240);await scrolling.mouse.wheel(0,-800);
+    await scrolling.waitForFunction(n=>document.querySelectorAll('#stream [id^="m-"]').length>n,priorRows);
+    await tick(450);
+    await keyboardPane.evaluate(e=>e.scrollTop=e.scrollHeight-e.clientHeight-260);
+    await tick(150);
+    for(let turn=0;turn<4&&!await scrolling.locator('#latest').isHidden();turn++){
+      await scrolling.mouse.wheel(0,800);
+      await tick(175);
+    }
+    await scrolling.locator('#latest').waitFor({state:'hidden'});
     report('CONTINUOUS-SCROLL','PASS','自動追加、DOM 與像素錨點保留、可自然捲回底部');
     await scrolling.close();
     redirect=true;await renew(page);await state(page,'保留版本 4');redirect=false;
