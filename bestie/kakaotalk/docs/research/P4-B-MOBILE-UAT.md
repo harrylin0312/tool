@@ -16,11 +16,15 @@
 | --- | --- |
 | 固定產品候選 | `eab52bae63e0518679f5aa5dae69c727033c1840` |
 | 獨立複驗 | P4B-UAT-QA-01 通過 |
-| Pages 待發布提交 | `6a0d4b431f42b82efaa5e3f44435971f62dfd944` |
+| GitHub Pages 部署提交 | `6a0d4b431f42b82efaa5e3f44435971f62dfd944` |
 | 公開資料基準 | 日常版修訂 2、壓力版修訂 1 |
-| 待發布 Service Worker 殼層 | `p4-b-uat-remediation-2` |
+| 公開 Service Worker 殼層 | `p4-b-uat-remediation-2` |
 
-已按候選的 `pack.sh` 打包，保留兩個 scope 與原 `deployment.mjs`。提交只包含兩套隔離前端的 12 個檔案，測試密文、資料集、金鑰及設定沿用。發布前已從公開 HTTPS 取得正式站、`v2-preview`、兩份 Manifest 及兩個舊閱讀模組的比對基準。自動審查拒絕推送 GitHub 預設分支 `main`，Pages 尚未發布此提交。公開站的舊殼換版、正確 MIME、Fragment、首次載入提示、日期標籤、金鑰、密文與離線重開，仍需在發布後驗證。 [針對性 QA](P4-B-UAT.1-QA-REPORT.md)
+已按候選的 `pack.sh` 打包，保留兩個 scope 與原 `deployment.mjs`。部署提交只包含兩套隔離前端的 12 個檔案。正式站與 `v2-preview` 公開入口、日常及壓力版 Manifest 均與部署前的 HTTPS 回應逐位元組一致。測試密文、資料集、金鑰及設定沿用。 [針對性 QA](P4-B-UAT.1-QA-REPORT.md)
+
+Chromium 與 WebKit 以 iPhone 13 裝置設定檢查兩個公開 HTTPS 入口。HTML、Manifest、JavaScript 模組及 Service Worker 的 MIME 正確。兩個 scope 都由新版 Worker 控制，公開回應、受控頁面取得的 `ui.mjs` 與 `reading.mjs`、殼層快取中的 `ui.mjs` 均符合固定候選。冷開時暫緩密文下載，以確認首次載入提示及下載階段。兩版均顯示半透明 `YYYY/MM/DD` 日期標籤。正確金鑰能解密及讀取現有密文，錯誤金鑰在乾淨環境被拒絕。重新整理保留 Fragment，離線用原連結另開仍由 Worker 控制，並顯示日常修訂 2 或壓力修訂 1。
+
+公開站直接跨部署保留舊分頁的測試逾時。另以部署前後的實際 Pages 檔案在本機 HTTPS 重播換版，Chromium 與 WebKit 在日常版及壓力版均先由舊 Worker 控制，再關閉舊分頁以啟用新版。重開後舊殼快取已移除，實際取得的模組符合候選，先前選定的背景色仍保留。公開站的新版 Worker 控制和模組比對另由上述公開 HTTPS 驗證確認。
 
 ### 下一輪日常版 Revision 3
 
@@ -37,7 +41,7 @@ P3 `verify`、密文區塊雜湊、快照解密及事件索引認證通過。索
 | 日常操作 | [開啟入口](https://harrylin0312.github.io/tool/bestie/kakaotalk/v2-test/reader-v2/?dataset=b1a3c1d9a1849daaf9a09a4808e1c139) | 修訂 2，2,004 則，5 個密文區塊 |
 | 長時間閱讀 | [開啟入口](https://harrylin0312.github.io/tool/bestie/kakaotalk/v2-test/stress/reader-v2/?dataset=979d1a8d4b5e4f249e00ecd58accf796) | 修訂 1，50,000 則，78 個密文區塊 |
 
-完整測試解鎖網址在交付訊息中提供。兩份資料使用獨立的測試金鑰。初次使用時，在連網的 iPhone Safari 開啟完整網址，等狀態顯示「已驗證版本」及對應版本號。離線時用原解鎖網址另開分頁，畫面會顯示「離線／保留版本」及本機快取版本號。目前公開殼層會移除地址列的 Fragment，請從交付訊息取回完整連結。UAT.1 候選在重新整理及離線重開時會保留 Fragment。
+完整測試解鎖網址在交付訊息中提供。兩份資料使用獨立的測試金鑰。初次使用時，在連網的 iPhone Safari 開啟完整網址，等狀態顯示「已驗證版本」及對應版本號。離線時用原解鎖網址另開分頁，畫面會顯示「離線／保留版本」及本機快取版本號。UAT.1 會在重新整理及離線重開時保留 Fragment，舊殼移除過 Fragment 的裝置可用交付訊息中的完整網址重開。
 
 ## 資料與部署
 
@@ -76,8 +80,8 @@ Playwright 以 iPhone 13 裝置設定對公開 HTTPS 站執行 Chromium 與 WebK
 
 | 編號 | 需求 | 狀態 |
 | --- | --- | --- |
-| UAT-01 | 重新整理後失去解鎖金鑰，需要重新開啟原解鎖連結。 | UAT.1 候選工程驗證通過，待公開站與 iPhone 驗收 |
-| UAT-02 | 首次載入偏慢，需要加入載入動畫，並依實際下載、驗證與處理進度顯示階段提示。 | UAT.1 候選工程驗證通過，待公開站與 iPhone 驗收 |
+| UAT-01 | 重新整理後失去解鎖金鑰，需要重新開啟原解鎖連結。 | UAT.1 工程與公開站驗證通過，待 iPhone 驗收 |
+| UAT-02 | 首次載入偏慢，需要加入載入動畫，並依實際下載、驗證與處理進度顯示階段提示。 | UAT.1 工程與公開站驗證通過，待 iPhone 驗收 |
 
 ## 移除與清理
 
