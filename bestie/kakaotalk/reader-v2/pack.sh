@@ -5,7 +5,7 @@ here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 out=$1
 mkdir "$out"
 mkdir "$out/reader-v2" "$out/snapshot-v2"
-for file in index.html ui.mjs deployment.mjs controller.mjs adapter.mjs bookmarks.mjs cache.mjs sw.js; do
+for file in index.html ui.mjs deployment.mjs controller.mjs adapter.mjs arrivals.mjs bookmarks.mjs cache.mjs sw.js; do
   cp "$here/$file" "$out/reader-v2/"
 done
 cp -R "$here/backgrounds" "$out/reader-v2/"

@@ -1,8 +1,8 @@
 // Shell only. Never cache snapshot data, navigation queries, keys or arbitrary requests.
-const VERSION='p4-b-1';
+const VERSION='p4-b-1.1';
 const SCOPE=new URL(self.registration.scope);
 const CACHE='kakao-reader-shell:'+SCOPE.pathname+':'+VERSION;
-const paths=['index.html','ui.mjs','deployment.mjs','controller.mjs','adapter.mjs','bookmarks.mjs','cache.mjs','../snapshot-v2/protocol.mjs','backgrounds/manifest.json',...Array.from({length:12},(_,i)=>'backgrounds/bg-'+String(i+1).padStart(2,'0')+'-thumb.webp')];
+const paths=['index.html','ui.mjs','deployment.mjs','controller.mjs','adapter.mjs','arrivals.mjs','bookmarks.mjs','cache.mjs','../snapshot-v2/protocol.mjs','backgrounds/manifest.json',...Array.from({length:12},(_,i)=>'backgrounds/bg-'+String(i+1).padStart(2,'0')+'-thumb.webp')];
 const urls=paths.map(p=>new URL(p,SCOPE).href);
 const full=new Set(Array.from({length:12},(_,i)=>new URL('backgrounds/bg-'+String(i+1).padStart(2,'0')+'.webp',SCOPE).href));
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(urls.map(u=>new Request(u,{cache:'reload',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})));})()));

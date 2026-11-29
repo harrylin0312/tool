@@ -1,10 +1,12 @@
 import {projection,check} from '../snapshot-v2/protocol.mjs';
 import {adapt} from './adapter.mjs';
-import {ReaderSession,IndexedCipherCache,httpsSource} from './cache.mjs';
+import {ReaderSession,IndexedCipherCache,httpsSource,CacheAuthenticationError} from './cache.mjs';
+
+import {openArrivals,unseenArrivals} from './arrivals.mjs';
 
 // UI-neutral controller. No mock fallback, no persistent key, no automatic author-name matching.
 export function createReader({dataset,secret,specialAuthorId=null,cache=new IndexedCipherCache(),source=httpsSource(),onState=()=>{}}){
-  let visible=null,inFlight=null;
+  let visible=null,inFlight=null,cursor=null;
   const options={specialAuthorId},models=new WeakMap();
   const session=new ReaderSession({dataset,secret,cache,source,validate:s=>models.set(s,adapt(projection(s.view),options))});
   async function update(offline){
@@ -14,18 +16,35 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
       const snapshot=result.snapshot;
       const same=visible?.digest===snapshot.digest;
       const model=same?visible.model:models.get(snapshot);
-      // P2's historical flag lives in Event Log, outside the frozen P3 projection.
-      // A newly visible native ID alone does not prove a newly received message.
-      visible={model,digest:snapshot.digest,revision:snapshot.manifest.revision,generation:snapshot.manifest.generation,
-        watermark:snapshot.view.event_seq,state:result.state,arrivals:[]};
+      const {manifest,digest}=snapshot;
+      const watermark=snapshot.view.event_seq;
+      visible={model,digest,revision:manifest.revision,generation:manifest.generation,
+        watermark,state:result.state,arrivals:[]};
       onState({phase:'ready',visible});
+      if(cursor?.generation!==manifest.generation){
+        cursor={generation:manifest.generation,watermark};
+      }else if(!offline&&source.events&&BigInt(watermark)>BigInt(cursor.watermark)){
+        try{
+          const index=await openArrivals({dataset,manifest,digest},secret,await source.events(digest));
+          const arrivals=unseenArrivals(index,cursor.watermark,model.messages);
+          cursor.watermark=watermark;
+          if(arrivals.length){
+            visible={...visible,arrivals};
+            onState({phase:'ready',visible});
+          }
+        }catch{
+          // The chat is already available. Keep the last proven interval for retry.
+        }
+      }
       return visible;
-    }catch{
-      onState({phase:'error',visible});
+    }catch(error){
+      onState({phase:'error',visible,canRecover:error instanceof CacheAuthenticationError});
       return visible;
     }
   }
-  return {refresh({offline=false}={}){
+  return {markRead(){
+    if(visible)cursor={generation:visible.generation,watermark:visible.watermark};
+  },discardUnreadableCache:()=>session.discardUnreadableCache(),refresh({offline=false}={}){
     if(!inFlight)inFlight=update(offline).finally(()=>{inFlight=null;});
     return inFlight;
   },get visible(){return visible;}};

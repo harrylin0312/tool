@@ -6,7 +6,7 @@ import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {random,encryptSegment,sealManifest} from '../../snapshot-v2/protocol.mjs';
+import {random,encryptSegment,sealManifest,sha} from '../../snapshot-v2/protocol.mjs';
 
 const {chromium,webkit}=await import(process.env.PLAYWRIGHT_MODULE??'playwright');
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
@@ -74,6 +74,7 @@ const serveShell=(req,res)=>{
   if(path.endsWith('/deployment.mjs')){
     res.setHeader('Content-Type','text/javascript');
     return res.end(`export const DATA_BASE=${JSON.stringify(sameOrigin?'./../../data/':dataURL+'/')};
+    export const QA_SHELL_BUILD=${JSON.stringify(swVersion||'original')};
     export const SPECIAL_AUTHOR_IDS={ '${dataset}':'42' };
     export const LEGACY_BOOKMARK_SOURCES={'${dataset}':{sourceRef:'${sourceRef}',storageKey:'prior-fixture'}};`);
   }
@@ -86,7 +87,9 @@ const serveShell=(req,res)=>{
   try{
     const bytes=readFileSync(join(root,path.slice(1)));
     res.setHeader('Content-Type',path.endsWith('.webp')?'image/webp':path.endsWith('.json')?'application/json':'text/javascript');
-    res.end(path.endsWith('/sw.js')?Buffer.from(bytes.toString().replace("p4-b-1","p4-b-1"+swVersion)):bytes);
+    if(path.endsWith('/ui.mjs')&&swVersion)
+      return res.end(bytes.toString()+"\nimport {QA_SHELL_BUILD} from './deployment.mjs';document.documentElement.dataset.qaBuild=QA_SHELL_BUILD;");
+    res.end(path.endsWith('/sw.js')?Buffer.from(bytes.toString().replace("p4-b-1.1","p4-b-1.1"+swVersion)):bytes);
   }catch{res.writeHead(404).end();}
 };
 const [shell,shellURL]=await origins(serveShell);
@@ -94,7 +97,7 @@ const loopback=createHttpServer(serveShell);
 await new Promise(r=>loopback.listen(0,'127.0.0.1',r));
 const loopbackURL='http://127.0.0.1:'+loopback.address().port;
 const url=(key=secret)=>shellURL+'/reader-v2/?dataset='+dataset+'#'+key;
-const waitRevision=(page,revision)=>page.waitForFunction(n=>document.querySelector('#status')?.textContent.includes('版本 '+n),String(revision),{timeout:15000});
+const waitRevision=(page,revision)=>page.waitForFunction(n=>['已驗證版本 '+n,'離線／保留版本 '+n].includes(document.querySelector('#status')?.textContent),String(revision),{timeout:15000});
 const refresh=page=>page.evaluate(()=>dispatchEvent(new Event('online')));
 const cacheOp=(page,action)=>page.evaluate(async({dataset,action})=>{
   return new Promise((resolve,reject)=>{
@@ -109,7 +112,7 @@ const cacheOp=(page,action)=>page.evaluate(async({dataset,action})=>{
         if(action==='block'){record.blocks.delete(record.blocks.keys().next().value);s.put(record,dataset);return;}
         if(action==='corrupt'){record.blocks.values().next().value[0]^=1;s.put(record,dataset);return;}
         answer={keys:Object.keys(record),bytes:[...record.blocks.values()].reduce((n,b)=>n+b.length,record.envelope.length),
-          raw:[...record.blocks.values()].some(b=>new TextDecoder().decode(b).includes('marker-old'))};
+          digest:record.digest,hashes:[...record.blocks.keys()],raw:[...record.blocks.values()].some(b=>new TextDecoder().decode(b).includes('marker-old'))};
       };
       t.oncomplete=()=>{db.close();resolve(answer)};
       t.onabort=()=>{db.close();reject(t.error)};
@@ -230,7 +233,25 @@ try{
       for(const action of ['block','corrupt']){
         await cacheOp(page,action);
         const repaired=await ctx.newPage();await repaired.goto(url());await waitRevision(repaired,2);
-        assert.ok((await cacheOp(repaired,'inspect')).bytes>head.length);await repaired.close();
+        const rebuilt=await cacheOp(repaired,'inspect');
+        const descriptors=[manifest.checkpoint,...manifest.deltas].flatMap(s=>s.blocks);
+        assert.deepEqual(rebuilt.hashes.sort(),descriptors.map(b=>b.hash).sort());
+        assert.equal(rebuilt.bytes,head.length+descriptors.reduce((sum,b)=>sum+b.bytes,0));
+        assert.equal(rebuilt.digest,await sha(head));
+        const valid=await repaired.evaluate(async expected=>new Promise((resolve,reject)=>{
+          const open=indexedDB.open('kakao-reader-v2-cipher-cache');
+          open.onerror=()=>reject(open.error);
+          open.onsuccess=()=>{
+            const db=open.result,r=db.transaction('datasets').objectStore('datasets').get(expected.dataset);
+            r.onsuccess=async()=>{
+              db.close();
+              const hashes=await Promise.all([...r.result.blocks.values()].map(async bytes=>
+                [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(b=>b.toString(16).padStart(2,'0')).join('')));
+              resolve(hashes.sort().join()===expected.hashes.join());
+            };
+          };
+        }),{dataset,hashes:rebuilt.hashes});
+        assert.ok(valid);await repaired.close();
       }
     });
     await execute('network interruption, recovery and multi-tab update with generation change',async()=>{
@@ -276,9 +297,11 @@ try{
       swVersion='-updated';
       await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
       await p.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+      assert.equal(await p.locator('html').getAttribute('data-qa-build'),null);
       await p.close();
       const newer=await c.newPage();await newer.goto(localURL);await waitRevision(newer,4);
       await newer.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith('-updated')));
+      assert.equal(await newer.locator('html').getAttribute('data-qa-build'),'-updated');
       await c.close();
     });
     await execute('same-origin static data and CORS denied fails closed',async()=>{
