@@ -1,0 +1,76 @@
+import {execFileSync} from 'node:child_process';
+import {createPublicKey,sign} from 'node:crypto';
+import {existsSync,mkdirSync,readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {atomic,destination,run} from '../snapshot-v2/publisher.mjs';
+import {check,consume,freshness,openManifest,sha} from '../snapshot-v2/protocol.mjs';
+import {sealArrivals,openArrivals} from '../reader-v2/arrivals.mjs';
+import {pinnedPublisher,signaturePayload} from '../reader-v2/authenticity.mjs';
+
+const indexer=fileURLToPath(new URL('../reader-v2/index-events.py',import.meta.url));
+
+export function releases(root,config,secret,key){
+  const dest=destination(config.dest);
+  const head=join(root,'live-head.json');
+  const indexPath=join(config.dest,'events'),signPath=join(config.dest,'signatures');
+  mkdirSync(indexPath,{recursive:true,mode:0o700});
+  mkdirSync(signPath,{recursive:true,mode:0o700});
+  const spki=createPublicKey(key).export({type:'spki',format:'der'}).toString('hex');
+  function proof(digest){
+    return {index:readFileSync(join(indexPath,digest+'.bin')),signature:readFileSync(join(signPath,digest+'.bin')).toString('hex')};
+  }
+  async function verify(envelope){
+    const snapshot=await consume(envelope,secret,config.dataset,dest.readBlock);
+    const {digest,manifest}=snapshot;
+    const authentication=proof(digest);
+    await pinnedPublisher({spki,revision:manifest.revision,digest,generation:manifest.generation},config.dataset)(snapshot,authentication);
+    await openArrivals({...snapshot,dataset:config.dataset},secret,authentication.index);
+    return {...snapshot,envelope};
+  }
+  let current=null;
+  async function recover(){
+    let envelope;
+    try{envelope=readFileSync(head);}catch(error){if(error.code==='ENOENT')return;throw error;}
+    current=await verify(envelope);
+  }
+  async function expose(envelope){
+    const digest=await sha(envelope);
+    if(digest===current?.digest)return false;
+    const manifest=await openManifest(envelope,secret,config.dataset);
+    if(current)freshness(current.manifest,manifest,current.digest,digest);
+    const context={dataset:config.dataset,manifest,digest};
+    const file=digest+'.bin';
+    if(!existsSync(join(signPath,file))){
+      const events=JSON.parse(execFileSync('python3',[indexer,config.repo,config.witness??'',manifest.generation,'0',manifest.end],
+        {encoding:'utf8',maxBuffer:32*1024*1024,stdio:['ignore','pipe','pipe']}));
+      const index=existsSync(join(indexPath,file))?readFileSync(join(indexPath,file)):await sealArrivals(context,secret,events);
+      const validated=await openArrivals(context,secret,index);
+      check(JSON.stringify(validated)===JSON.stringify(events),'Staged index differs from the P2 event interval');
+      if(!existsSync(join(indexPath,file)))atomic(indexPath,file,index,{exclusive:true});
+      const signature=sign('sha256',signaturePayload(manifest,digest,await sha(index)),{key,dsaEncoding:'ieee-p1363'});
+      atomic(signPath,file,signature,{exclusive:true});
+    }
+    const verified=await verify(envelope);
+    atomic(root,'live-head.json',envelope);
+    current=verified;
+    return true;
+  }
+  return {recover,get current(){return current;},spki,
+    async publish(generation){
+      const work=join(root,'publisher');
+      // Finish serving the last staged P3 revision before advancing the sequencer.
+      const staged=dest.readHead();
+      if(staged){
+        const manifest=await openManifest(staged,secret,config.dataset);
+        // An unexposed release from a restored-away P2 generation may have no index
+        // to recover. P3 keeps its sequence and emits the next generation checkpoint.
+        if((manifest.generation===generation||existsSync(join(signPath,(await sha(staged))+'.bin')))&&
+          await expose(staged))return true;
+      }
+      const result=await run(work,config,secret,{command:'publish',trigger:'manual'});
+      if(!result.published)return false;
+      check(dest.readHead(),'Missing staged head');
+      return expose(dest.readHead());
+    }};
+}

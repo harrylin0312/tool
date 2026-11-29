@@ -1,3 +1,7 @@
+import liveSettings from './live-settings.mjs';
+import {pinnedPublisher,trustFingerprint} from './authenticity.mjs';
+import {liveTransport,watchLive} from './live-transport.mjs';
+import {openArrivals} from './arrivals.mjs';
 import {createReader,readUnlockLink,scheduleRefresh} from './controller.mjs';
 import {readingStore} from './reading.mjs';
 import {migrateBookmarks} from './bookmarks.mjs';
@@ -401,8 +405,24 @@ function applyReaderState({phase,visible,recovery,stage}){
   showProgress(visible);
   performance.measure('reader-render','reader-render-start');
 }
-if(unlock){
+const pinnedLink=unlock?.publisherPin;
+const configuredPin=liveSettings?.pin;
+const validPin=!(pinnedLink||configuredPin)||Boolean(pinnedLink&&configuredPin&&
+  configuredPin.dataset===unlock?.dataset&&await trustFingerprint(configuredPin)===pinnedLink);
+if(unlock&&validPin){
   // Artist ID must be supplied by a reviewed dataset configuration, not a display-name guess.
-  reader=createReader({...unlock,reading:readingStore(unlock.dataset),source:httpsSource(DATA_BASE),specialAuthorId:SPECIAL_AUTHOR_IDS[unlock.dataset]??null,onState:applyReaderState});unlock=null;scheduleRefresh(reader);
-}else{$('#status').textContent='需要有效的解鎖連結';}
+  const {dataset,secret}=unlock;
+  const pin=configuredPin;
+  const verify=pin&&pinnedPublisher(pin,dataset);
+  const transport=pin?liveTransport(liveSettings):{source:httpsSource(DATA_BASE)};
+  const authenticate=verify?async (snapshot,proof)=>{
+    await verify(snapshot,proof);
+    return openArrivals({dataset,...snapshot},secret,proof.index);
+  }:null;
+  reader=createReader({...unlock,...transport,authenticate,reading:readingStore(dataset),
+    specialAuthorId:SPECIAL_AUTHOR_IDS[dataset]??null,onState:applyReaderState});
+  unlock=null;
+  if(pin)watchLive(reader);
+  else scheduleRefresh(reader);
+}else{$('#status').textContent=validPin?'需要有效的解鎖連結':'發布者驗證設定與解鎖連結不符';}
 if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});

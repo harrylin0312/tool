@@ -6,7 +6,7 @@ import {baseline,extendProgress,readProgress} from './reading.mjs';
 import {openArrivals,unseenArrivals} from './arrivals.mjs';
 
 // UI-neutral controller. No mock fallback, no persistent key, no automatic author-name matching.
-export function createReader({dataset,secret,specialAuthorId=null,cache=new IndexedCipherCache(),source=httpsSource(),reading=null,onState=()=>{}}){
+export function createReader({dataset,secret,specialAuthorId=null,cache=new IndexedCipherCache(),source=httpsSource(),fallback=null,authenticate=null,reading=null,onState=()=>{}}){
   let visible=null,inFlight=null,pending=null,cursor=null;
   let indexJob=null,nextIndex=null,progress=null,readQueue=Promise.resolve(),progressValid=true;
   let eligible=new Map();
@@ -45,10 +45,10 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
     publishProgress();
   });
   const options={specialAuthorId},models=new WeakMap();
-  const session=new ReaderSession({dataset,secret,cache,source,validate:s=>models.set(s,adapt(projection(s.view),options))});
+  const session=new ReaderSession({dataset,secret,cache,source,fallback,authenticate,validate:s=>models.set(s,adapt(projection(s.view),options))});
 
   function indexIsCurrent(job){
-    const {context,watermark,after,abort}=job;
+    const {context,watermark,after,abort,arrivalIndex}=job;
     return !abort.signal.aborted&&context.dataset===dataset&&visible?.generation===context.manifest.generation&&
       visible.digest===context.digest&&visible.watermark===watermark&&(reading||cursor===after);
   }
@@ -58,12 +58,10 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
     const job=indexJob=nextIndex;
     nextIndex=null;
     if(!indexIsCurrent(job)){indexJob=null;return;}
-    const {context,watermark,after,abort}=job;
+    const {context,watermark,after,abort,arrivalIndex}=job;
     void (async()=>{
       try{
-        const bytes=await source.events(context.digest,abort.signal);
-        if(!indexIsCurrent(job))return;
-        const index=await openArrivals(context,secret,bytes);
+        const index=arrivalIndex??await openArrivals(context,secret,await source.events(context.digest,abort.signal));
         if(indexJob!==job||!indexIsCurrent(job))return;
         if(reading){
           const indexedMessages=eligible;
@@ -85,18 +83,19 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
     })();
   }
 
-  function queueIndex(manifest,digest,watermark,offline){
+  function queueIndex(manifest,digest,watermark,offline,arrivalIndex){
     if(indexJob&&!indexIsCurrent(indexJob)){
       indexJob.abort.abort();
       indexJob=null;
     }
     nextIndex=null;
-    if(offline||!source.events||indexJob&&indexIsCurrent(indexJob)||BigInt(watermark)<=BigInt((reading?progress?.covered:cursor.watermark)??watermark))return;
-    nextIndex={context:{dataset,manifest,digest},watermark,after:cursor,abort:new AbortController()};
+    if((offline&&!arrivalIndex)||!source.events||indexJob&&indexIsCurrent(indexJob)||BigInt(watermark)<=BigInt((reading?progress?.covered:cursor.watermark)??watermark))return;
+    nextIndex={context:{dataset,manifest,digest},watermark,after:cursor,abort:new AbortController(),arrivalIndex};
     runIndex();
   }
 
   async function update(offline){
+    const started=performance.now();
     onState({phase:'loading',visible,stage:'download'});
     try{
       const result=await session.refresh({offline,onStage:stage=>onState({phase:'loading',visible,stage})});
@@ -117,7 +116,8 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
         visible={...visible,...unreadState()};
       }
       onState({phase:'ready',visible});
-      queueIndex(manifest,digest,watermark,offline);
+      if(!same)performance.measure('reader-update',{start:started,end:performance.now()});
+      queueIndex(manifest,digest,watermark,offline,snapshot.arrivalIndex);
       return visible;
     }catch(error){
       if(visible)visible={...visible,state:'retained'};
@@ -155,9 +155,10 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
 }
 export function readUnlockLink(){
   const dataset=new URLSearchParams(location.search).get('dataset');
-  const secret=location.hash.slice(1);
+  const [secret,publisherPin,...extra]=location.hash.slice(1).split('.');
+  check(!extra.length&&(publisherPin===undefined||/^[a-f0-9]{64}$/.test(publisherPin)),'Invalid publisher pin');
   check(typeof dataset==='string'&&/^[a-f0-9]{32}$/.test(dataset)&&/^[a-f0-9]{64}$/.test(secret),'Missing dataset or key');
-  return {dataset,secret};
+  return {dataset,secret,...(publisherPin?{publisherPin}:{})};
 }
 
 

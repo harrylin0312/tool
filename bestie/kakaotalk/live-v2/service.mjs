@@ -1,0 +1,199 @@
+import {execFile,spawn} from 'node:child_process';
+import {createPrivateKey,createHash,timingSafeEqual} from 'node:crypto';
+import {createReadStream,existsSync,readFileSync,statSync,unlinkSync} from 'node:fs';
+import {createServer} from 'node:https';
+import {join} from 'node:path';
+import {createInterface} from 'node:readline';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
+import {setTimeout as delay} from 'node:timers/promises';
+import {releases} from './publish.mjs';
+import {atomic} from '../snapshot-v2/publisher.mjs';
+import {check} from '../snapshot-v2/protocol.mjs';
+
+const work=fileURLToPath(new URL('./worker.py',import.meta.url));
+const assets=fileURLToPath(new URL('../',import.meta.url));
+const exec=promisify(execFile);
+const hash=value=>createHash('sha256').update(value).digest();
+const [mode,root,lock]=process.argv.slice(2);
+const log=(stage,value={})=>console.log(JSON.stringify({at:new Date().toISOString(),stage,...value}));
+let stopping=false,server,translator;
+
+async function main(){
+  check(['serve','once'].includes(mode)&&statSync(root).mode%512===448&&Number(lock)>=3&&
+    statSync(join(root,'service.lock')).ino===statSync('/dev/fd/'+lock).ino,'Start through worker.py');
+  process.env.KAKAO_P3_LOCK_FDS=lock;
+  const config=JSON.parse(readFileSync(join(root,'settings.json')));
+  const interval=config.captureSeconds??2;
+  check(Number.isFinite(interval)&&interval>=0.25,'Invalid capture interval');
+  const publisher=JSON.parse(readFileSync(join(root,'publisher/config.json')));
+  const read=name=>readFileSync(join(root,name));
+  const secret=read('reader.key').toString().trim(),key=createPrivateKey(read('publisher.pem'));
+  check(/^[a-f0-9]{64}$/.test(secret),'Invalid Reader key');
+  const release=releases(root,publisher,secret,key);
+  await release.recover();
+  let translationBusy=false;
+  const clientSet=new Set();
+  let lastCapture=null,lastPublish=null,lastTranslation=null;
+  const python=async operation=>JSON.parse((await exec('python3',[work,operation,root],{timeout:120000})).stdout);
+  const notify=()=>{
+    const mark=performance.now();
+    for(const response of clientSet){
+      if(!response.write('data: update\n\n'))response.destroy();
+    }
+    log('sse',{clients:clientSet.size,ms:Math.round(performance.now()-mark)});
+  };
+  let translatorRetryAfter=0;
+  function startTranslator(){
+    if(!config.translator||translator||performance.now()<translatorRetryAfter)return;
+    translator=spawn('python3',[work,'translate',root],{stdio:['pipe','pipe','ignore']});
+    const reset=()=>{
+      translator=null;
+      translationBusy=false;
+      translatorRetryAfter=performance.now()+2000;
+      if(!stopping&&mode==='serve'){
+        lastTranslation='worker-exit';
+        log('translation',{translation:lastTranslation});
+      }
+    };
+    translator.once('error',reset);
+    translator.stdin.on('error',()=>{lastTranslation='worker-error';});
+    translator.once('exit',reset);
+    createInterface({input:translator.stdout}).on('line',line=>{
+      try {
+        const result=JSON.parse(line);
+        if(lastTranslation!==result.translation||result.translationMs)log('translation',result);
+        lastTranslation=result.translation;
+      } catch { lastTranslation='worker-error'; }
+      translationBusy=false;
+    });
+  }
+  async function publishOnce(){
+    try {
+      const started=performance.now();
+      const current=release.current?.manifest;
+      const state=await python('watermark');
+      if(current?.generation===state.generation&&current.end===state.end)return;
+      if(await release.publish(state.generation)){
+        const {revision,end}=release.current.manifest;
+        lastPublish='ready';
+        log('publish',{revision,end,ms:Math.round(performance.now()-started)});
+        notify();
+      }
+    } catch {
+      if(lastPublish!=='retry')log('publish',{state:'retry'});
+      lastPublish='retry';
+    }
+  }
+  if(mode==='serve'){
+    const pin=JSON.parse(read('trust.json'));
+    check(release.current&&pin.dataset===publisher.dataset&&pin.spki===release.spki,'Initialize and pin the first release');
+    const expected=hash('Basic '+Buffer.from('reader:'+read('access.key').toString().trim()).toString('base64'));
+    const respond=(req,res)=>{
+      const path=req.url?.split('?')[0];
+      res.setHeader('Cache-Control','no-store');
+      res.setHeader('X-Content-Type-Options','nosniff');
+      res.setHeader('Referrer-Policy','no-referrer');
+      if(!timingSafeEqual(hash(req.headers.authorization??''),expected)){
+        res.writeHead(401,{'WWW-Authenticate':'Basic realm="KakaoTalk Reader", charset="UTF-8"'}).end();
+        return;
+      }
+      if(req.method!=='GET'){res.writeHead(405).end();return;}
+      if(path==='/health'){
+        res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
+          revision:release.current?.manifest.revision??null,capture:lastCapture,publish:lastPublish,translation:lastTranslation}));
+        return;
+      }
+      if(path==='/reader-v2/versions'){
+        if(clientSet.size>=16){res.writeHead(503).end();return;}
+        res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
+        res.write('retry: 2000\ndata: ready\n\n');
+        clientSet.add(res);
+        res.on('close',()=>clientSet.delete(res));
+        return;
+      }
+      if(path==='/reader-v2/data/manifest.json'){
+        if(!release.current){res.writeHead(503).end();return;}
+        res.writeHead(200,{'Content-Type':'application/octet-stream'}).end(release.current.envelope);
+        return;
+      }
+      if(path==='/reader-v2/live-settings.mjs'){
+        const setting={pin,backup:config.backupURL??null};
+        res.writeHead(200,{'Content-Type':'text/javascript'}).end('export default '+JSON.stringify(setting)+';');
+        return;
+      }
+      let file,type;
+      const encrypted=path?.match(/^\/reader-v2\/data\/(blocks\/[a-f0-9]{64}|(?:events|signatures)\/[a-f0-9]{64}\.bin)$/);
+      if(encrypted){file=join(publisher.dest,encrypted[1]);type='application/octet-stream';}
+      else if(path==='/reader-v2/'||path==='/reader-v2/index.html'){file=join(assets,'reader-v2/index.html');type='text/html; charset=utf-8';}
+      else if(/^\/(?:reader-v2\/(?:ui|deployment|controller|adapter|arrivals|reading|bookmarks|cache|authenticity|live-transport)\.mjs|reader-v2\/sw\.js|snapshot-v2\/protocol\.mjs)$/.test(path)){
+        file=join(assets,path);type='text/javascript';
+      } else if(/^\/reader-v2\/backgrounds\/(manifest\.json|bg-(?:0[1-9]|1[0-2])(?:-thumb)?\.webp)$/.test(path)){
+        file=join(assets,path);type=path.endsWith('.json')?'application/json':'image/webp';
+      }
+      if(!file||!existsSync(file)){res.writeHead(404).end();return;}
+      const stream=createReadStream(file);
+      stream.on('error',()=>res.destroy());
+      res.on('close',()=>stream.destroy());
+      res.writeHead(200,{'Content-Type':type});
+      stream.pipe(res);
+    };
+    server=createServer({key:read('tls.key'),cert:read('tls.crt'),minVersion:'TLSv1.2'},respond);
+    await new Promise((resolve,reject)=>{
+      server.once('error',reject);
+      server.listen(config.port??8443,'127.0.0.1',resolve);
+    });
+    setInterval(()=>{for(const response of clientSet)if(!response.write(': heartbeat\n\n'))response.destroy();},15000).unref();
+    log('listening');
+  }
+  let lastCaptureTime=-Infinity,nextTranslation=0;
+  do {
+    const tick=performance.now();
+    const trigger=join(root,'sync.request');
+    const manual=existsSync(trigger);
+    if(manual)unlinkSync(trigger);
+    if(config.capture&&(manual||tick-lastCaptureTime>=interval*1000)){
+      lastCaptureTime=tick;
+      try{
+        const result=await python('capture');
+        lastCapture='ready';
+        if(result.changes||manual||mode==='once')log('capture',result);
+      }catch{
+        if(lastCapture!=='retry')log('capture',{state:'retry'});
+        lastCapture='retry';
+      }
+    }
+    await publishOnce();
+    startTranslator();
+    if(translator&&!translationBusy&&tick>=nextTranslation){
+      translationBusy=true;
+      nextTranslation=tick+500;
+      translator.stdin.write('next\n');
+      if(mode==='once'){
+        while(translator&&translationBusy&&!stopping)await delay(25);
+        await publishOnce();
+      }
+    }
+    if(mode==='once'&&release.current&&!existsSync(join(root,'trust.json'))){
+      const {manifest,digest}=release.current;
+      atomic(root,'trust.json',JSON.stringify({dataset:manifest.dataset,spki:release.spki,
+        revision:manifest.revision,generation:manifest.generation,digest,end:manifest.end,transitions:manifest.transitions}),{exclusive:true});
+    }
+    if(mode==='serve'&&!stopping)await delay(350);
+  } while(mode==='serve'&&!stopping);
+  translator?.stdin.end();
+  if(mode==='once'&&(!release.current||lastCapture==='retry'||lastPublish==='retry'))process.exitCode=1;
+}
+
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{
+  stopping=true;
+  server?.close();
+  server?.closeAllConnections();
+  translator?.kill();
+});
+main().catch(()=>{
+  log('fatal',{state:'startup-failed'});
+  server?.close();
+  translator?.kill();
+  process.exitCode=1;
+});

@@ -1,11 +1,11 @@
 // Shell only. Never cache snapshot data, navigation queries, keys or arbitrary requests.
-const VERSION='p4-b-uat-date-1';
+const VERSION='p4-c-live-1';
 const SCOPE=new URL(self.registration.scope);
 const CACHE='kakao-reader-shell:'+SCOPE.pathname+':'+VERSION;
-const paths=['index.html','ui.mjs','deployment.mjs','controller.mjs','adapter.mjs','arrivals.mjs','reading.mjs','bookmarks.mjs','cache.mjs','../snapshot-v2/protocol.mjs','backgrounds/manifest.json',...Array.from({length:12},(_,i)=>'backgrounds/bg-'+String(i+1).padStart(2,'0')+'-thumb.webp')];
+const paths=['index.html','ui.mjs','deployment.mjs','controller.mjs','adapter.mjs','arrivals.mjs','reading.mjs','bookmarks.mjs','cache.mjs','authenticity.mjs','live-transport.mjs','live-settings.mjs','../snapshot-v2/protocol.mjs','backgrounds/manifest.json',...Array.from({length:12},(_,i)=>'backgrounds/bg-'+String(i+1).padStart(2,'0')+'-thumb.webp')];
 const urls=paths.map(p=>new URL(p,SCOPE).href);
 const full=new Set(Array.from({length:12},(_,i)=>new URL('backgrounds/bg-'+String(i+1).padStart(2,'0')+'.webp',SCOPE).href));
-self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(urls.map(u=>new Request(u,{cache:'reload',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})));})()));
+self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(urls.map(u=>new Request(u,{cache:'reload',credentials:'same-origin',redirect:'error',referrerPolicy:'no-referrer'})));})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('kakao-reader-shell:'+SCOPE.pathname+':')&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));
 self.addEventListener('fetch',e=>{
  const req=e.request,u=new URL(req.url);
@@ -15,5 +15,5 @@ self.addEventListener('fetch',e=>{
    e.respondWith((async()=>{const c=await caches.open(CACHE);return await c.match(entry)||Response.error();})());return;
  }
  if(!urls.includes(u.href)&&!full.has(u.href))return;
- e.respondWith((async()=>{const c=await caches.open(CACHE),hit=await c.match(u.href);if(hit)return hit;const res=await fetch(new Request(u.href,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'}));if(res.ok&&res.type==='basic')await c.put(u.href,res.clone());return res;})());
+ e.respondWith((async()=>{const c=await caches.open(CACHE),hit=await c.match(u.href);if(hit)return hit;const res=await fetch(new Request(u.href,{credentials:'same-origin',redirect:'error',referrerPolicy:'no-referrer'}));if(res.ok&&res.type==='basic')await c.put(u.href,res.clone());return res;})());
 });

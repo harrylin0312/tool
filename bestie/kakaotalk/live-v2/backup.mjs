@@ -1,0 +1,58 @@
+// Copies a signed live release byte-for-byte. P3's live publisher owns revision assignment.
+import {copyFileSync,mkdirSync,readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {atomic,destination} from '../snapshot-v2/publisher.mjs';
+import {check,consume,freshness,MAX_MANIFEST,sha} from '../snapshot-v2/protocol.mjs';
+import {decide,settings} from '../snapshot-v2/policy.mjs';
+import {openArrivals,MAX_INDEX} from '../reader-v2/arrivals.mjs';
+import {pinnedPublisher} from '../reader-v2/authenticity.mjs';
+import {fetchBytes,httpsSource} from '../reader-v2/cache.mjs';
+
+export async function backup(root,config,secret,pin,command,target){
+  const head=readFileSync(join(root,'live-head.json'));
+  const destinationFiles=destination(config.dest);
+  const verify=pinnedPublisher(pin,config.dataset);
+  const events=digest=>readFileSync(join(config.dest,'events',digest+'.bin'));
+  const signature=digest=>readFileSync(join(config.dest,'signatures',digest+'.bin'));
+  const current=await consume(head,secret,config.dataset,destinationFiles.readBlock);
+  const {manifest,digest}=current;
+  const context={dataset:config.dataset,...current};
+  const index=events(digest);
+  await verify(current,{index,signature:signature(digest).toString('hex')});
+  const arrivals=await openArrivals(context,secret,index);
+  let previous=null;
+  try{previous=JSON.parse(readFileSync(join(root,'backup-confirmed.json')));}
+  catch(error){if(error.code!=='ENOENT')throw error;}
+  if(command==='backup-confirm'){
+    const remote=httpsSource(target,fetchBytes,'https://invalid.example/');
+    const envelope=await remote.manifest();
+    const remoteDigest=await sha(envelope);
+    // A slightly older exported revision is valid when live advanced during deployment.
+    const localEnvelope=remoteDigest===digest?head:readFileSync(join(root,'backup-candidate.json'));
+    check(envelope.length<=MAX_MANIFEST&&await sha(localEnvelope)===remoteDigest,'Mirror did not serve the selected release');
+    const remoteView=await consume(envelope,secret,config.dataset,remote.block);
+    freshness(remoteView.manifest,manifest,remoteDigest,digest);
+    if(previous)freshness(previous.manifest,remoteView.manifest,previous.digest,remoteDigest);
+    const [cipher,proof]=await Promise.all([remote.events(remoteDigest),remote.signature(remoteDigest)]);
+    check(cipher.length<=MAX_INDEX,'Index too large');
+    await verify(remoteView,{index:cipher,signature:Buffer.from(proof).toString('hex')});
+    await openArrivals({...remoteView,dataset:config.dataset},secret,cipher);
+    atomic(root,'backup-confirmed.json',JSON.stringify({digest:remoteDigest,manifest:remoteView.manifest,confirmedAt:Date.now()}));
+    return {confirmed:remoteView.manifest.revision};
+  }
+  const changed=digest!==previous?.digest;
+  const newMessages=arrivals.events.filter(([seq])=>previous?.manifest.generation!==manifest.generation||
+    BigInt(seq)>BigInt(previous.manifest.end)).length;
+  const decision=decide({changed,newMessages,now:Date.now(),
+    previousAt:previous?new Date(previous.confirmedAt).toISOString():null,trigger:'auto'},settings(config.policy));
+  if(!decision.due)return decision;
+  mkdirSync(target,{mode:0o700});
+  for(const folder of ['events','blocks','signatures'])mkdirSync(join(target,folder),{mode:0o700});
+  for(const segment of [manifest.checkpoint,...manifest.deltas])
+    for(const block of segment.blocks)copyFileSync(join(config.dest,'blocks',block.hash),join(target,'blocks',block.hash));
+  atomic(join(target,'events'),digest+'.bin',index);
+  atomic(join(target,'signatures'),digest+'.bin',signature(digest));
+  atomic(target,'manifest.json',head);
+  atomic(root,'backup-candidate.json',head);
+  return {exported:manifest.revision};
+}

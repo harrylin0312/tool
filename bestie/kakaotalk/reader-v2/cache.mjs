@@ -107,9 +107,9 @@ export class IndexedCipherCache {
   }
 }
 
-export async function fetchBytes(url,max,signal) {
+export async function fetchBytes(url,max,signal,credentials='omit') {
   const timeout=AbortSignal.timeout(15000);
-  const response=await fetch(url,{cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:signal?AbortSignal.any([timeout,signal]):timeout});
+  const response=await fetch(url,{cache:'no-store',credentials,redirect:'error',referrerPolicy:'no-referrer',signal:signal?AbortSignal.any([timeout,signal]):timeout});
   check(response.ok&&response.body,'Snapshot unavailable');
   const r=response.body.getReader(),parts=[];let size=0;
   try {
@@ -124,6 +124,7 @@ export function httpsSource(base='./data/',fetcher=fetchBytes,pageURL=location.h
   const url=new URL(base,pageURL);
   check(url.protocol==='https:'&&url.pathname.endsWith('/')&&!url.search&&!url.hash&&!url.username&&!url.password,'Invalid snapshot base');
   return {manifest:()=>fetcher(new URL('manifest.json',url),MAX_MANIFEST),
+    signature:hash=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid Manifest digest');return fetcher(new URL('signatures/'+hash+'.bin',url),64);},
     events:(hash,signal)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid Manifest digest');return fetcher(new URL('events/'+hash+'.bin',url),MAX_INDEX,signal);},
     block:(hash,length)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid hash');return fetcher(new URL('blocks/'+hash,url),length);}};
 }
@@ -133,13 +134,22 @@ export function sameOriginSource(base='./data/',fetcher=fetchBytes) {
 }
 
 export class ReaderSession {
-  #secret; #dataset; #cache; #source; #current=null; #floor=null; #validate; #unreadable=null; #queue=Promise.resolve();
-  constructor({dataset,secret,cache,source,validate=()=>{}}) {
+  #secret; #dataset; #cache; #source; #fallback; #authenticate; #current=null; #floor=null; #validate; #unreadable=null; #queue=Promise.resolve();
+  constructor({dataset,secret,cache,source,fallback=null,authenticate=null,validate=()=>{}}) {
     check(validDataset(dataset)&&validSecret(secret),'Missing dataset or key');
-    this.#dataset=dataset;this.#secret=secret;this.#cache=cache;this.#source=source;this.#validate=validate;
+    this.#dataset=dataset;this.#secret=secret;this.#cache=cache;this.#source=source;this.#validate=validate;this.#authenticate=authenticate;this.#fallback=fallback;
   }
   refresh({offline=false,onStage=()=>{}}={}) {
-    const next=this.#queue.then(()=>this.#refresh(offline,onStage));
+    const next=this.#queue.then(async()=>{
+      try{
+        const result=await this.#refresh(offline,onStage,this.#source);
+        if(offline||!this.#fallback||result.state==='network')return result;
+        return this.#refresh(false,onStage,this.#fallback);
+      }catch(error){
+        if(offline||!this.#fallback||error instanceof CacheAuthenticationError)throw error;
+        return this.#refresh(false,onStage,this.#fallback);
+      }
+    });
     this.#queue=next.catch(()=>{});
     return next;
   }
@@ -148,7 +158,7 @@ export class ReaderSession {
     await this.#cache.discardRecovery(this.#dataset,token);
     if(this.#unreadable===token)this.#unreadable=null;
   }
-  async #refresh(offline,onStage,retry=true) {
+  async #refresh(offline,onStage,source,retry=true) {
     let cached=null,cacheBlocks=null,baseline=null,cachedView=null,storedDigest=null;
     this.#unreadable=null;
     try {
@@ -156,10 +166,11 @@ export class ReaderSession {
       if(record!==null){
         onStage('verify');
         cached=record;
-        let manifest;
+        let manifest,arrivalIndex;
         try {
           check(boundedEnvelope(cached.envelope),'Invalid Manifest envelope');
           manifest=await openManifest(cached.envelope,this.#secret,this.#dataset);
+          if(this.#authenticate)arrivalIndex=await this.#authenticate({manifest,digest:await sha(cached.envelope)},cached.proof);
         }
         catch {
           const error=new CacheAuthenticationError('Stored Manifest cannot be authenticated');
@@ -193,6 +204,7 @@ export class ReaderSession {
             const b=cacheBlocks.get(hash);check(isBytes(b)&&b.length===length,'Missing cached block');return b;
           });
           performance.measure('reader-cache-verify','reader-cache-verify-start');
+          if(arrivalIndex)cachedView.arrivalIndex=arrivalIndex;
           if(cachedView!==this.#current){
             onStage('prepare');
             await this.#validate(cachedView);
@@ -209,7 +221,7 @@ export class ReaderSession {
           if(isBytes(bytes)&&bytes.length===b.bytes&&await sha(bytes)===b.hash)authenticated.set(b.hash,bytes);
         }
         if(authenticated.size===needed.length){
-          const repaired={digest:baseline.digest,envelope:cached.envelope,blocks:authenticated};
+          const repaired={digest:baseline.digest,envelope:cached.envelope,blocks:authenticated,...(this.#authenticate?{proof:cached.proof}:{})};
           await this.#cache.commit(this.#dataset,storedDigest,repaired,cached.envelope);
           cacheBlocks=authenticated;
           storedDigest=baseline.digest;
@@ -220,13 +232,23 @@ export class ReaderSession {
         return {state:'cache',snapshot:this.#current};
       }
       onStage('download');
-      const envelope=await this.#source.manifest();
+      const downloadStarted=performance.now();
+      const envelope=await source.manifest();
+      let downloaded=performance.now()-downloadStarted;
       onStage('verify');
       check(isBytes(envelope)&&envelope.length<=MAX_MANIFEST,'Invalid manifest response');
       const manifest=await openManifest(envelope,this.#secret,this.#dataset),digest=await sha(envelope);
       if(baseline)freshness(baseline.manifest,manifest,baseline.digest,digest);
       if(this.#floor)freshness(this.#floor.manifest,manifest,this.#floor.digest,digest);
       if(this.#current)freshness(this.#current.manifest,manifest,this.#current.digest,digest);
+      if(this.#authenticate&&cachedView?.digest===digest&&storedDigest===digest){
+        performance.measure('reader-download',{start:downloadStarted,duration:downloaded});
+        return {state:'network',snapshot:cachedView};
+      }
+      const proofStarted=performance.now();
+      const proof=this.#authenticate?await source.proof(digest):undefined;
+      if(proof)downloaded+=performance.now()-proofStarted;
+      const arrivalIndex=this.#authenticate?await this.#authenticate({manifest,digest},proof):null;
       const required=descriptors(manifest),blocks=new Map();
       // All copied blocks have been authenticated by a complete cached consume.
       if(cachedView)for(const b of required)if(cacheBlocks.has(b.hash)){
@@ -239,23 +261,27 @@ export class ReaderSession {
         let bytes=blocks.get(hash)??cacheBlocks?.get(hash);
         if(!isBytes(bytes)||bytes.length!==length||await sha(bytes)!==hash){
           onStage('download');
-          bytes=await this.#source.block(hash,length);
+          const started=performance.now();
+          bytes=await source.block(hash,length);
+          downloaded+=performance.now()-started;
           onStage('verify');
         }
         check(isBytes(bytes)&&bytes.length===length&&await sha(bytes)===hash,'Block integrity check failed');
         blocks.set(hash,bytes);return bytes;
       },completeBase?cachedView:null);
       performance.measure('reader-verify','reader-verify-start');
+      if(arrivalIndex)snapshot.arrivalIndex=arrivalIndex;
       for(const b of required)check(blocks.has(b.hash),'Incomplete cache candidate');
       onStage('prepare');
       if(snapshot!==this.#current)await this.#validate(snapshot);
       if(!completeBase||cachedView.digest!==digest||storedDigest!==digest)
-        await this.#cache.commit(this.#dataset,storedDigest,{digest,envelope,blocks},cached?.envelope??null);
+        await this.#cache.commit(this.#dataset,storedDigest,{digest,envelope,blocks,...(this.#authenticate?{proof}:{})},cached?.envelope??null);
       this.#floor={manifest,digest};
       this.#current=snapshot;
+      performance.measure('reader-download',{start:downloadStarted,duration:downloaded});
       return {state:'network',snapshot};
     } catch(error) {
-      if(retry&&error instanceof CacheConflict)return this.#refresh(offline,onStage,false);
+      if(retry&&error instanceof CacheConflict)return this.#refresh(offline,onStage,source,false);
       if(error instanceof CacheAuthenticationError)throw error;
       if(this.#current)return {state:'retained',snapshot:this.#current};
       // Never overwrite an unauthenticated baseline or silently display an unverified release.
