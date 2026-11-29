@@ -8,27 +8,24 @@ from core.repository import Repository
 
 
 def arrivals(repo, generation, start, end):
-    if repo.generation != generation or not 0 <= start <= end:
-        raise ValueError("Invalid generation or interval")
-    seq = start
     events = []
-    while seq < end:
-        rows = repo.replay(generation, seq, 512)
-        if not rows:
-            raise ValueError("Replay did not reach the authenticated end")
-        for row in rows:
-            number = row["seq"]
-            if number > end:
-                raise ValueError("Manifest watermark is absent from replay")
-            if row["kind"] == "message.created" and row["change"].get("historical") is False:
-                events.append([str(number), row["object_id"]])
-            seq = number
-            if seq == end:
-                break
-    # Reuse the Repository witness lock. A concurrent same-generation append is harmless.
+    # Use the same generation and sequence predicates as Repository.replay, inside
+    # one witness-verified read transaction. replay() opens its own transaction.
     with repo.transaction():
-        if repo.generation != generation or repo.watermark() < end:
-            raise ValueError("Repository changed while reading arrivals")
+        if repo.generation != generation or not 0 <= start <= end <= repo.watermark():
+            raise ValueError("Invalid generation or interval")
+        if end and repo.db.execute(
+            "SELECT 1 FROM events WHERE generation=? AND seq=?", (generation, end)
+        ).fetchone() is None:
+            raise ValueError("Manifest watermark is absent from replay")
+        for row in repo.db.execute(
+            """SELECT seq, object_id, change FROM events
+               WHERE generation=? AND seq>? AND seq<=? AND kind='message.created'
+               ORDER BY seq""",
+            (generation, start, end),
+        ):
+            if json.loads(row["change"]).get("historical") is False:
+                events.append([str(row["seq"]), row["object_id"]])
     return {"version": 1, "start": str(start), "events": events}
 
 

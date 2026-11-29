@@ -89,7 +89,7 @@ const serveShell=(req,res)=>{
     res.setHeader('Content-Type',path.endsWith('.webp')?'image/webp':path.endsWith('.json')?'application/json':'text/javascript');
     if(path.endsWith('/ui.mjs')&&swVersion)
       return res.end(bytes.toString()+"\nimport {QA_SHELL_BUILD} from './deployment.mjs';document.documentElement.dataset.qaBuild=QA_SHELL_BUILD;");
-    res.end(path.endsWith('/sw.js')?Buffer.from(bytes.toString().replace("p4-b-1.1","p4-b-1.1"+swVersion)):bytes);
+    res.end(path.endsWith('/sw.js')?Buffer.from(bytes.toString().replace(/const VERSION='([^']+)'/,(_,version)=>"const VERSION='"+version+swVersion+"'")):bytes);
   }catch{res.writeHead(404).end();}
 };
 const [shell,shellURL]=await origins(serveShell);

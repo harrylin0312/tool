@@ -191,13 +191,22 @@ applyBg();if(prefs.custom)imageStore('get').then(blob=>{if(blob)setBlob(blob);el
 $('#status').addEventListener('keydown',e=>{
   if($('#status').dataset.recover==='yes'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();$('#status').click();}
 });
+let cacheRecovery;
 $('#status').addEventListener('click',async()=>{
   if(!reader||$('#status').dataset.recover!=='yes')return;
+  const token=cacheRecovery;
   if(!confirm('確認使用正確的解鎖連結後，才清除無法驗證的本機資料。清除後會失去這份本機版本下界，首次重新連線可能收到已認證的舊版本。確定繼續？'))return;
-  try{await reader.discardUnreadableCache();await reader.refresh();}
+  try{await reader.discardUnreadableCache(token);await reader.refresh();}
   catch{toast('快取已更動，請重試')}
 });
-function applyReaderState({phase,visible,canRecover}){
+function applyReaderState({phase,visible,recovery}){
+  if(phase==='arrivals'){
+    if(currentDigest===visible.digest&&(view||!atBottom()))unread+=visible.arrivals.length;
+    updateLatest();
+    return;
+  }
+  cacheRecovery=recovery;
+  const canRecover=Boolean(recovery);
   const status=$('#status');
   status.dataset.recover=canRecover?'yes':'no';
   if(canRecover){status.setAttribute('role','button');status.tabIndex=0;}
@@ -207,7 +216,6 @@ function applyReaderState({phase,visible,canRecover}){
   if(phase!=='ready'||!visible)return;
   const switched=currentGeneration!==visible.generation;
   if(switched)unread=0;
-  if(!switched&&(view||!atBottom()))unread+=visible.arrivals.length;
   if(currentDigest===visible.digest){updateLatest();return}
   currentDigest=visible.digest;
   currentGeneration=visible.generation;

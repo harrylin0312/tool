@@ -31,6 +31,7 @@ const origin=server=>'https://127.0.0.1:'+server.address().port;
 let release,interrupt=false,damage=null,redirect=false,noCors=false,net=0,requests=[];
 let offline=false,blockGate=null;
 const indexes=new Map();
+const indexGates=new Map();
 const data=await start(async(req,res)=>{
   const path=new URL(req.url,'https://fixture.invalid').pathname;
   requests.push({url:req.url,origin:req.headers.origin,ref:req.headers.referer});
@@ -39,6 +40,7 @@ const data=await start(async(req,res)=>{
   if(redirect){res.writeHead(302,{Location:'/snapshot/manifest.json?redirected'}).end();return;}
   if(blockGate&&path.includes('/blocks/'))await blockGate;
   const block=path.split('/').at(-1);
+  if(path.includes('/events/'))await indexGates.get(block);
   const bytes=path.endsWith('/manifest.json')?release.head:path.includes('/events/')?indexes.get(block):release.blocks.get(block);
   if(!bytes)return res.writeHead(404).end();
   const served=damage===block?Buffer.from(bytes):bytes;
@@ -187,6 +189,11 @@ try{
     await page.locator('#latest').click();await page.locator('#latest').waitFor({state:'hidden'});
     report('STRESS','PASS',{initial,messages,expanded,dom,duration,heap});
     await ctx.close();
+  }else if(suite==='targeted'){
+    const {runTargeted}=await import('./targeted-browser.mjs');
+    await runTargeted({browser,options,type,fixture,url,ready,state,renew,tick,id,dataset,secret,generation,
+      indexes,indexGates,report,frontOrigin:origin(front),setRelease:value=>{release=value;},
+      setInterrupted:value=>{interrupt=value;},setBlockGate:value=>{blockGate=value;}});
   }else if(suite==='perf'){
     const system=await browser.newBrowserCDPSession();
     async function rss(){
@@ -460,7 +467,7 @@ try{
     indexes.set(digestForIndex+'.bin',encrypted);
     const badge=arrivalPage.locator('#latest span').getByText('2 則新訊息',{exact:true});
     for(let attempt=0;attempt<8&&!await badge.isVisible();attempt++){
-      // A renewal during the preceding optional-index validation is intentionally coalesced.
+      // Retry the optional index once the previous validation settles.
       await tick(175);
       await renew(arrivalPage);
     }
