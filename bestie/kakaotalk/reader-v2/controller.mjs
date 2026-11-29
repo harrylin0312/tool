@@ -1,9 +1,9 @@
 import {projection,check} from '../snapshot-v2/protocol.mjs';
 import {adapt} from './adapter.mjs';
-import {ReaderSession,IndexedCipherCache,sameOriginSource} from './cache.mjs';
+import {ReaderSession,IndexedCipherCache,httpsSource} from './cache.mjs';
 
 // UI-neutral controller. No mock fallback, no persistent key, no automatic author-name matching.
-export function createReader({dataset,secret,specialAuthorId=null,cache=new IndexedCipherCache(),source=sameOriginSource(),onState=()=>{}}){
+export function createReader({dataset,secret,specialAuthorId=null,cache=new IndexedCipherCache(),source=httpsSource(),onState=()=>{}}){
   let visible=null,queue=Promise.resolve();
   const options={specialAuthorId};
   const session=new ReaderSession({dataset,secret,cache,source,validate:s=>adapt(projection(s.view),options)});

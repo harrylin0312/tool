@@ -77,11 +77,16 @@ export async function fetchBytes(url,max) {
   for(const p of parts){bytes.set(p,offset);offset+=p.length;}
   return bytes;
 }
-export function sameOriginSource(base='./data/',fetcher=fetchBytes) {
-  const url=new URL(base,location.href);
-  check(url.origin===location.origin&&url.protocol==='https:'&&url.pathname.endsWith('/')&&!url.search&&!url.hash&&!url.username&&!url.password,'Invalid snapshot base');
+// Deployment-controlled URL only. Never derive the data host from an unlock link.
+export function httpsSource(base='./data/',fetcher=fetchBytes,pageURL=location.href) {
+  const url=new URL(base,pageURL);
+  check(url.protocol==='https:'&&url.pathname.endsWith('/')&&!url.search&&!url.hash&&!url.username&&!url.password,'Invalid snapshot base');
   return {manifest:()=>fetcher(new URL('manifest.json',url),MAX_MANIFEST),
     block:(hash,length)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid hash');return fetcher(new URL('blocks/'+hash,url),length);}};
+}
+export function sameOriginSource(base='./data/',fetcher=fetchBytes) {
+  check(new URL(base,location.href).origin===location.origin,'Invalid snapshot origin');
+  return httpsSource(base,fetcher);
 }
 
 export class ReaderSession {
