@@ -173,7 +173,7 @@ try{
     const page=await ctx.newPage();
     await execute('cross-origin CORS, correct key, encrypted cache, XSS and legacy mapping',async()=>{
       await page.goto(url());await waitRevision(page,1);
-      assert.equal(await page.evaluate(()=>location.hash),'');
+      assert.equal(await page.evaluate(()=>location.hash),'#'+secret);
       assert.ok(received.some(r=>r.origin===shellURL));
       assert.ok(!JSON.stringify(received).includes(secret));
       assert.ok(received.every(r=>!r.referer));

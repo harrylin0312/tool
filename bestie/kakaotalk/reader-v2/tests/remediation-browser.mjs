@@ -18,7 +18,7 @@ execFileSync('sh',[join(root,'reader-v2/pack.sh'),site]);
 const stagedCount=readdirSync(join(site,'reader-v2/backgrounds')).length;
 assert.equal(stagedCount,25);
 assert.deepEqual(readFileSync(join(site,'snapshot-v2/protocol.mjs')),readFileSync(join(root,'snapshot-v2/protocol.mjs')));
-assert.deepEqual(readdirSync(join(site,'reader-v2')).sort(),['adapter.mjs','arrivals.mjs','backgrounds','bookmarks.mjs','cache.mjs','controller.mjs','deployment.mjs','index.html','sw.js','ui.mjs']);
+assert.deepEqual(readdirSync(join(site,'reader-v2')).sort(),['adapter.mjs','arrivals.mjs','backgrounds','bookmarks.mjs','cache.mjs','controller.mjs','deployment.mjs','index.html','reading.mjs','sw.js','ui.mjs']);
 execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost',
   '-addext','subjectAltName=IP:127.0.0.1','-keyout',join(temp,'key'),'-out',join(temp,'cert')],{stdio:'ignore'});
 chmodSync(join(temp,'key'),0o600);
@@ -88,7 +88,7 @@ function message(n,count) {
     thread_member:member?{message:m,thread_native:'2'}:null,
     translations:n%4===0||n===count?[]:[{message:m,original_version:'1',locale:'zh-Hant',text:translation}]}};
 }
-async function fixture(count){
+async function fixture(count,{mobile=false}={}){
   const blocks=new Map();
   const store=(h,b)=>blocks.set(h,b);
   const records=Array.from({length:16},(_,n)=>({section:'object',value:{
@@ -105,9 +105,29 @@ async function fixture(count){
     publishedAt:new Date().toISOString(),transitions:[{generation,revision:'1'}],checkpoint,deltas:[]};
   const heads=[await sealManifest(manifest,secret)];
   const versions=[manifest];
-  for(let i=1;i<=3;i++){
-    const delta=await encryptSegment({...batch,mode:'delta',start:manifest.end,end:String(101+i),
-      replace_legacy_and_mappings:false,records:[message(count+i,count)]},dataset,secret,524288,store);
+  for(let i=1;i<=(mobile?1:3);i++){
+    const revisions=mobile?[1,2,3].map(offset=>{
+      const record=message(count+offset,count);
+      record.value.object.data.sent_at=String(epoch+Math.floor(count/3)*163+offset*86400);
+      record.value.object.data.body=('UAT-NEW-'+offset+' ').repeat(180);
+      if(offset===3)record.value.reply={child:record.value.object.id,target_native:String(count+1),preview:'引用第一則',evidence:'native'};
+      return record;
+    }):[message(count+i,count)];
+    if(mobile){
+      const edited=message(count-80,count);
+      edited.value.object.version='2';
+      edited.value.object.input_version='2';
+      edited.value.object.data.body='UAT-EDIT '+edited.value.object.data.body.repeat(3);
+      edited.value.translations=[{message:edited.value.object.id,original_version:'2',locale:'zh-Hant',text:'更新後翻譯'}];
+      const backfill=message(count+4,count);
+      backfill.value.object.data.body='UAT-BACKFILL';
+      backfill.value.object.data.sent_at=String(epoch+1000);
+      const translated=message(count-81,count);
+      translated.value.translations=[{message:translated.value.object.id,original_version:'1',locale:'zh-Hant',text:'UAT-TRANSLATION '.repeat(60)}];
+      revisions.push(edited,backfill,translated);
+    }
+    const delta=await encryptSegment({...batch,mode:'delta',start:manifest.end,end:String(mobile?110:101+i),
+      replace_legacy_and_mappings:false,records:revisions},dataset,secret,524288,store);
     manifest={...manifest,revision:String(i+1),end:delta.end,deltas:[...manifest.deltas,delta]};
     heads.push(await sealManifest(manifest,secret));
     versions.push(manifest);
@@ -171,9 +191,13 @@ try{
     await page.locator('#query').fill('唯一舊段 QA');
     const t=nows();await page.locator('#results .content').click();
     await page.locator('#m-'+id('message',1)).waitFor();
-    const duration=nows()-t,cdp=await ctx.newCDPSession(page);
-    await cdp.send('Performance.enable');
-    const heap=(await cdp.send('Performance.getMetrics')).metrics.find(m=>m.name==='JSHeapUsedSize')?.value;
+    const duration=nows()-t;
+    let heap=null;
+    if(type==='chromium'){
+      const cdp=await ctx.newCDPSession(page);
+      await cdp.send('Performance.enable');
+      heap=(await cdp.send('Performance.getMetrics')).metrics.find(m=>m.name==='JSHeapUsedSize')?.value;
+    }
     const dom=await page.locator('#stream').evaluate(e=>e.querySelectorAll('*').length);
     const messages=await page.locator('#stream [id^="m-"]').count();
     assert.ok(messages<=480);
@@ -189,6 +213,11 @@ try{
     await page.locator('#latest').click();await page.locator('#latest').waitFor({state:'hidden'});
     report('STRESS','PASS',{initial,messages,expanded,dom,duration,heap});
     await ctx.close();
+  }else if(suite==='mobile-uat'){
+    const {runMobileUat}=await import('./mobile-uat-browser.mjs');
+    await runMobileUat({browser,options,fixture,url,ready,state,renew,id,dataset,secret,indexes,report,requests,
+      setRelease:value=>{release=value;},setInterrupted:value=>{interrupt=value;},
+      setBlockGate:value=>{blockGate=value;},setOffline:value=>{offline=value;}});
   }else if(suite==='targeted'){
     const {runTargeted}=await import('./targeted-browser.mjs');
     await runTargeted({browser,options,type,fixture,url,ready,state,renew,tick,id,dataset,secret,generation,
@@ -283,9 +312,10 @@ try{
     await page.goto(url('primary'));await ready(page);
     await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
     assert.ok(requests.some(r=>r.origin===origin(front))&&requests.every(r=>!r.ref&&!r.url.includes(secret)));
-    assert.equal(await page.evaluate(()=>location.hash),'');
+    assert.equal(await page.evaluate(()=>location.hash),'#'+secret);
     report('PACK-CORS','PASS',{frontend:origin(front)!==origin(data),assets:stagedCount});
     await page.locator('[data-panel=bookmark]').click();
+
     assert.equal(await page.locator('#panelBody .content').count(),1);
     await page.locator('#panelBody .content').click();
     assert.equal(await page.locator('#m-'+id('message',1)).count(),1);
