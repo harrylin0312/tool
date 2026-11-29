@@ -37,3 +37,16 @@ failNetwork=true;
 assert.equal((await create().refresh()).state,'retained');
 await assert.rejects(()=>create(random(32)).refresh({offline:true}));
 console.log('Cache protocol integration assertions passed');
+
+failNetwork=false;
+envelope=v1;
+const fresh=create();
+assert.equal((await fresh.refresh({offline:true})).snapshot.manifest.revision,'2');
+const savedRecord=record;
+record=null;
+assert.equal((await fresh.refresh()).snapshot.manifest.revision,'2');
+assert.equal(record,null);
+record=savedRecord;
+const rejectProjection=new ReaderSession({dataset,secret,cache,source,validate:()=>{throw Error('invalid projection')}});
+await assert.rejects(()=>rejectProjection.refresh({offline:true}));
+console.log('Additional freshness and projection validation assertions passed');

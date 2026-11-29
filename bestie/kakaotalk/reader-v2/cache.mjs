@@ -85,10 +85,10 @@ export function sameOriginSource(base='./data/',fetcher=fetchBytes) {
 }
 
 export class ReaderSession {
-  #secret; #dataset; #cache; #source; #current=null; #queue=Promise.resolve();
-  constructor({dataset,secret,cache,source}) {
+  #secret; #dataset; #cache; #source; #current=null; #floor=null; #validate; #queue=Promise.resolve();
+  constructor({dataset,secret,cache,source,validate=()=>{}}) {
     check(validDataset(dataset)&&validSecret(secret),'Missing dataset or key');
-    this.#dataset=dataset;this.#secret=secret;this.#cache=cache;this.#source=source;
+    this.#dataset=dataset;this.#secret=secret;this.#cache=cache;this.#source=source;this.#validate=validate;
   }
   refresh({offline=false}={}) {
     const next=this.#queue.then(()=>this.#refresh(offline));
@@ -106,6 +106,11 @@ export class ReaderSession {
         check(digest===cached.digest,'Cache manifest digest mismatch');
         descriptors(manifest);
         baseline={manifest,digest};
+        if(this.#floor){
+          if(BigInt(manifest.revision)>=BigInt(this.#floor.manifest.revision))freshness(this.#floor.manifest,manifest,this.#floor.digest,digest);
+          else freshness(manifest,this.#floor.manifest,digest,this.#floor.digest);
+        }
+        if(!this.#floor||BigInt(manifest.revision)>=BigInt(this.#floor.manifest.revision))this.#floor=baseline;
         // A valid cached manifest remains the rollback floor even if its blocks are missing.
         if(this.#current) {
           const prior=this.#current;
@@ -117,6 +122,7 @@ export class ReaderSession {
           cachedView=await consume(cached.envelope,this.#secret,this.#dataset,async(hash,length)=>{
             const b=cached.blocks.get(hash);check(isBytes(b)&&b.length===length,'Missing cached block');return b;
           });
+          await this.#validate(cachedView);
           if(!this.#current||BigInt(cachedView.manifest.revision)>=BigInt(this.#current.manifest.revision))this.#current=cachedView;
         } catch {cachedView=null;}
       }
@@ -128,6 +134,7 @@ export class ReaderSession {
       check(isBytes(envelope)&&envelope.length<=MAX_MANIFEST,'Invalid manifest response');
       const manifest=await openManifest(envelope,this.#secret,this.#dataset),digest=await sha(envelope);
       if(baseline)freshness(baseline.manifest,manifest,baseline.digest,digest);
+      if(this.#floor)freshness(this.#floor.manifest,manifest,this.#floor.digest,digest);
       if(this.#current)freshness(this.#current.manifest,manifest,this.#current.digest,digest);
       const required=descriptors(manifest),blocks=new Map();
       // All copied blocks have been authenticated by a complete cached consume.
@@ -142,7 +149,9 @@ export class ReaderSession {
         blocks.set(hash,bytes);return bytes;
       },cachedView);
       for(const b of required)check(blocks.has(b.hash),'Incomplete cache candidate');
-      await this.#cache.commit(this.#dataset,baseline?.digest??null,{digest,envelope,blocks});
+      await this.#validate(snapshot);
+      if(!cachedView||cachedView.digest!==digest)await this.#cache.commit(this.#dataset,baseline?.digest??null,{digest,envelope,blocks});
+      this.#floor={manifest,digest};
       this.#current=snapshot;
       return {state:'network',snapshot};
     } catch(error) {
