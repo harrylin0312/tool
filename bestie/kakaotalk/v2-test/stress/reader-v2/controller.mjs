@@ -2,19 +2,55 @@ import {projection,check} from '../snapshot-v2/protocol.mjs';
 import {adapt} from './adapter.mjs';
 import {ReaderSession,IndexedCipherCache,httpsSource,CacheAuthenticationError} from './cache.mjs';
 
+import {baseline,extendProgress,readProgress} from './reading.mjs';
 import {openArrivals,unseenArrivals} from './arrivals.mjs';
 
 // UI-neutral controller. No mock fallback, no persistent key, no automatic author-name matching.
-export function createReader({dataset,secret,specialAuthorId=null,cache=new IndexedCipherCache(),source=httpsSource(),onState=()=>{}}){
+export function createReader({dataset,secret,specialAuthorId=null,cache=new IndexedCipherCache(),source=httpsSource(),reading=null,onState=()=>{}}){
   let visible=null,inFlight=null,pending=null,cursor=null;
-  let indexJob=null,nextIndex=null;
+  let indexJob=null,nextIndex=null,progress=null,readQueue=Promise.resolve(),progressValid=true;
+  let eligible=new Map();
+  function unreadState(){
+    if(!reading||!visible)return {};
+    const limit=BigInt(visible.watermark);
+    return {unread:(progress?.pending??[]).filter(([seq,id])=>BigInt(seq)<=limit&&eligible.has(id)).map(([,id])=>id).sort((a,b)=>eligible.get(a)-eligible.get(b)),
+      unreadUnknown:!progressValid||!progress||BigInt(progress.covered)<limit};
+  }
+  function updateProgress(snapshot,change,notify=false,resetInvalid=false){
+    const task=readQueue.then(async()=>{
+      const {generation,watermark}=snapshot;
+      let changed=false;
+      const apply=prior=>{
+        const next=change(prior??baseline(watermark));
+        changed=next!==prior;
+        return next;
+      };
+      const fallback=visible?.generation===generation?progress:null;
+      let next,valid=true;
+      try{next=await reading.merge(generation,apply,resetInvalid);}
+      catch{next=apply(fallback);valid=false;}
+      if(visible?.generation===generation){progress=next;progressValid=valid;}
+      if(changed&&valid&&notify)reading.notify();
+    });
+    readQueue=task.catch(()=>{});
+    return task;
+  }
+  function publishProgress(){
+    visible={...visible,...unreadState()};
+    onState({phase:'arrivals',visible});
+  }
+  reading?.listen(async()=>{
+    if(!visible)return;
+    await updateProgress(visible,current=>current);
+    publishProgress();
+  });
   const options={specialAuthorId},models=new WeakMap();
   const session=new ReaderSession({dataset,secret,cache,source,validate:s=>models.set(s,adapt(projection(s.view),options))});
 
   function indexIsCurrent(job){
     const {context,watermark,after,abort}=job;
     return !abort.signal.aborted&&context.dataset===dataset&&visible?.generation===context.manifest.generation&&
-      visible.digest===context.digest&&visible.watermark===watermark&&cursor===after;
+      visible.digest===context.digest&&visible.watermark===watermark&&(reading||cursor===after);
   }
 
   function runIndex(){
@@ -29,6 +65,12 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
         if(!indexIsCurrent(job))return;
         const index=await openArrivals(context,secret,bytes);
         if(indexJob!==job||!indexIsCurrent(job))return;
+        if(reading){
+          const indexedMessages=eligible;
+          await updateProgress(visible,current=>extendProgress(current,index,watermark,indexedMessages),true);
+          publishProgress();
+          return;
+        }
         const arrivals=unseenArrivals(index,after.watermark,visible.model.messages);
         cursor={generation:context.manifest.generation,watermark};
         if(arrivals.length){
@@ -38,32 +80,42 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
       }catch{
         // Keep the last proven interval so a later refresh can retry.
       }finally{
-        indexJob=null;
-        runIndex();
+        if(indexJob===job){indexJob=null;runIndex();}
       }
     })();
   }
 
   function queueIndex(manifest,digest,watermark,offline){
-    if(indexJob&&!indexIsCurrent(indexJob))indexJob.abort.abort();
+    if(indexJob&&!indexIsCurrent(indexJob)){
+      indexJob.abort.abort();
+      indexJob=null;
+    }
     nextIndex=null;
-    if(offline||!source.events||indexJob&&indexIsCurrent(indexJob)||BigInt(watermark)<=BigInt(cursor.watermark))return;
+    if(offline||!source.events||indexJob&&indexIsCurrent(indexJob)||BigInt(watermark)<=BigInt((reading?progress?.covered:cursor.watermark)??watermark))return;
     nextIndex={context:{dataset,manifest,digest},watermark,after:cursor,abort:new AbortController()};
     runIndex();
   }
 
   async function update(offline){
-    onState({phase:'loading',visible});
+    onState({phase:'loading',visible,stage:'download'});
     try{
-      const result=await session.refresh({offline});
+      const result=await session.refresh({offline,onStage:stage=>onState({phase:'loading',visible,stage})});
       const snapshot=result.snapshot;
       const same=visible?.digest===snapshot.digest;
       const model=same?visible.model:models.get(snapshot);
       const {manifest,digest}=snapshot;
       const watermark=snapshot.view.event_seq;
+      if(reading&&!same){
+        eligible=new Map(model.messages.filter(m=>m.main&&!m.historical).map((m,i)=>[m.id,i]));
+        if(visible?.generation!==manifest.generation)progress=null;
+      }
       visible={model,digest,revision:manifest.revision,generation:manifest.generation,
         watermark,state:result.state,arrivals:[]};
       if(cursor?.generation!==manifest.generation)cursor={generation:manifest.generation,watermark};
+      if(reading){
+        await updateProgress(visible,current=>current);
+        visible={...visible,...unreadState()};
+      }
       onState({phase:'ready',visible});
       queueIndex(manifest,digest,watermark,offline);
       return visible;
@@ -73,7 +125,14 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
       return visible;
     }
   }
-  return {markRead(){
+  return {markRead(ids=null){
+    if(reading){
+      if(!visible)return;
+      const seen=ids===null?null:new Set(ids);
+      const snapshot=visible;
+      if(!seen){indexJob?.abort.abort();indexJob=null;nextIndex=null;}
+      return updateProgress(snapshot,current=>readProgress(current,snapshot.watermark,seen),true,!seen).then(publishProgress);
+    }
     if(!visible||cursor?.watermark===visible.watermark)return;
     cursor={generation:visible.generation,watermark:visible.watermark};
     indexJob?.abort.abort();
@@ -97,8 +156,6 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
 export function readUnlockLink(){
   const dataset=new URLSearchParams(location.search).get('dataset');
   const secret=location.hash.slice(1);
-  // Strip the fragment before any application-initiated network request.
-  history.replaceState(null,'',location.pathname+location.search);
   check(typeof dataset==='string'&&/^[a-f0-9]{32}$/.test(dataset)&&/^[a-f0-9]{64}$/.test(secret),'Missing dataset or key');
   return {dataset,secret};
 }
