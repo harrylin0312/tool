@@ -88,7 +88,7 @@ function message(n,count) {
     thread_member:member?{message:m,thread_native:'2'}:null,
     translations:n%4===0||n===count?[]:[{message:m,original_version:'1',locale:'zh-Hant',text:translation}]}};
 }
-async function fixture(count,{mobile=false}={}){
+async function fixture(count,{mobile=false,compact=false}={}){
   const blocks=new Map();
   const store=(h,b)=>blocks.set(h,b);
   const records=Array.from({length:16},(_,n)=>({section:'object',value:{
@@ -109,7 +109,7 @@ async function fixture(count,{mobile=false}={}){
     const revisions=mobile?[1,2,3].map(offset=>{
       const record=message(count+offset,count);
       record.value.object.data.sent_at=String(epoch+Math.floor(count/3)*163+offset*86400);
-      record.value.object.data.body=('UAT-NEW-'+offset+' ').repeat(180);
+      record.value.object.data.body=('UAT-NEW-'+offset+' ').repeat(compact?1:180);
       if(offset===3)record.value.reply={child:record.value.object.id,target_native:String(count+1),preview:'引用第一則',evidence:'native'};
       return record;
     }):[message(count+i,count)];
@@ -215,7 +215,7 @@ try{
     await ctx.close();
   }else if(suite==='mobile-uat'){
     const {runMobileUat}=await import('./mobile-uat-browser.mjs');
-    await runMobileUat({browser,options,fixture,url,ready,state,renew,id,dataset,secret,indexes,report,requests,
+    await runMobileUat({browser,options,type,fixture,url,ready,state,renew,id,dataset,secret,indexes,report,requests,
       setRelease:value=>{release=value;},setInterrupted:value=>{interrupt=value;},
       setBlockGate:value=>{blockGate=value;},setOffline:value=>{offline=value;}});
   }else if(suite==='targeted'){

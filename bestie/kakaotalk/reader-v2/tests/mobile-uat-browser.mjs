@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {sha} from '../../snapshot-v2/protocol.mjs';
 import {sealArrivals} from '../arrivals.mjs';
 
-export async function runMobileUat({browser,options,fixture,url,ready,state,renew,id,dataset,secret,indexes,report,requests,
+export async function runMobileUat({browser,options,type,fixture,url,ready,state,renew,id,dataset,secret,indexes,report,requests,
   setRelease,setInterrupted,setBlockGate,setOffline}){
   const count=750,release=await fixture(count,{mobile:true});
   const selector=n=>'#m-'+id('message',n);
@@ -138,4 +138,122 @@ export async function runMobileUat({browser,options,fixture,url,ready,state,rene
     setOffline(false);setInterrupted(false);setBlockGate(null);
     await ctx.close();await closed.close();
   }
+
+  const exerciseEdge=async compact=>{
+    const edgeRelease=compact?await fixture(count,{mobile:true,compact:true}):release;
+    const edgeDigest=await sha(edgeRelease.heads[1]);
+    indexes.set(edgeDigest+'.bin',await sealArrivals({dataset,digest:edgeDigest,manifest:edgeRelease.versions[1]},
+      secret,{version:1,start:'101',events}));
+    const edgeContext=await browser.newContext({...options,hasTouch:compact,isMobile:compact});
+    const publish=revision=>{
+      edgeRelease.head=edgeRelease.heads[revision-1];
+      setRelease(edgeRelease);
+    };
+    try{
+      await edgeContext.addInitScript(()=>{
+        window.readingWritePositions=[];
+        const put=IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put=function(...args){
+          if(this.transaction.db.name==='kakao-reader-v2-reading'&&this.name==='progress'){
+            window.readingWritePositions.push(document.querySelector('#stream').scrollTop);
+          }
+          return put.apply(this,args);
+        };
+      });
+      edgeContext.setDefaultTimeout(14000);
+      publish(1);
+      const before=await edgeContext.newPage();
+      await before.goto(url('edge-baseline'));
+      await ready(before,1);
+      await registered(before);
+      await before.close();
+      publish(2);
+      const page=await edgeContext.newPage();
+      await page.goto(url('edge-reopen'));
+      await ready(page,2);
+      await pending(page,3);
+      await page.bringToFront();
+
+      const persisted=()=>page.evaluate(()=>new Promise((resolve,reject)=>{
+        const request=indexedDB.open('kakao-reader-v2-reading',1);
+        request.onerror=()=>reject(request.error);
+        request.onsuccess=()=>{
+          const db=request.result,tx=db.transaction('progress'),entry=tx.objectStore('progress').getAll();
+          tx.oncomplete=()=>{db.close();resolve(entry.result[0]);};
+          tx.onerror=()=>{db.close();reject(tx.error);};
+        };
+      }));
+      const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const scroll=()=>pane(page).evaluate(el=>el.scrollTop);
+      const toBottom=async()=>{
+        await pane(page).evaluate(el=>{el.scrollTop=el.scrollHeight;});
+        await settle();
+      };
+      const wheel=async delta=>{
+        await pane(page).hover();
+        await page.mouse.wheel(0,delta);
+      };
+      const atEdge=()=>pane(page).evaluate(el=>Math.abs(el.scrollHeight-el.clientHeight-el.scrollTop)<=1);
+
+      if(!compact){
+        const response=page.waitForResponse(r=>r.url().endsWith('/manifest.json'));
+        await renew(page);
+        await response;
+        await ready(page,2);
+        await toBottom();
+        const bottom=await scroll();
+        await wheel(-90);
+        await page.waitForFunction(bottom=>document.querySelector('#stream').scrollTop<bottom-5,bottom);
+        await settle();
+        await pending(page,3);
+        await toBottom();
+      }
+      assert.equal(await atEdge(),true);
+      assert.deepEqual((await persisted()).pending,events);
+      const visibleIds=await pane(page).evaluate((stream,ids)=>{
+        const bounds=stream.getBoundingClientRect();
+        return ids.filter(id=>{
+          const rect=document.getElementById('m-'+id).getBoundingClientRect();
+          return Math.min(bounds.bottom,rect.bottom)-Math.max(bounds.top,rect.top)>=Math.min(30,rect.height);
+        });
+      },events.map(([,id])=>id));
+      assert.deepEqual(visibleIds,events.slice(compact?0:2).map(([,id])=>id));
+      const writes=await page.evaluate(()=>window.readingWritePositions.length);
+      const position=await scroll();
+      if(compact){
+        const bounds=await pane(page).boundingBox(),cdp=await edgeContext.newCDPSession(page);
+        const x=Math.round(bounds.x+bounds.width/2),y=Math.round(bounds.y+bounds.height*0.65);
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+        for(let step=1;step<=8;step++){
+          await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-step*10}]});
+        }
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await page.waitForFunction(()=>document.querySelector('#latest').dataset.count==='0');
+        assert.equal(await page.locator('#menu').isVisible(),false);
+      }else{
+        await wheel(90);
+        await pending(page,2);
+      }
+      await settle();
+      const left=compact?[]:events.slice(0,2);
+      const record=await persisted();
+      assert.deepEqual(record.pending,left);
+      assert.equal(record.all,'101');
+      await wheel(90);
+      await wheel(90);
+      await settle();
+      assert.deepEqual(await persisted(),record);
+      assert.deepEqual(await page.evaluate(writes=>window.readingWritePositions.slice(writes),writes),[position]);
+      await page.reload();
+      await ready(page,2);
+      await page.waitForFunction(count=>document.querySelector('#latest').dataset.count===String(count),left.length);
+      assert.deepEqual(await persisted(),record);
+    }finally{await edgeContext.close();}
+  };
+  await exerciseEdge(false);
+  if(type==='chromium')await exerciseEdge(true);
+  report('UAT-05-EDGE','PASS',type==='chromium'?
+    'wheel consumes only visible IDs; trusted touch drag at bottom reads all three compact rows; one persisted write; survives reload':
+    'wheel consumes only visible IDs; upward, background and programmatic movement do not mark read; one persisted write; survives reload');
+
 }

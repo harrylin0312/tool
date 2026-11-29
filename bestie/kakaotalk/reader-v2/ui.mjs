@@ -231,8 +231,47 @@ document.addEventListener('pointerdown',()=>{suppressRelease=0},{capture:true});
 document.addEventListener('pointerup',e=>{if(holdPointer===e.pointerId){holdPointer=null;suppressRelease=performance.now()+400}},{capture:true});
 document.addEventListener('pointercancel',e=>{if(holdPointer===e.pointerId)holdPointer=null},{capture:true});
 document.addEventListener('click',e=>{if(suppressRelease>performance.now()&&(e.detail!==0||e.pointerType==='touch')){suppressRelease=0;e.preventDefault();e.stopImmediatePropagation()}},{capture:true});
-stream.addEventListener('pointerdown' ,e=>{const b=e.target.closest('[data-message]');if(!b||e.target.closest('button')||!e.isPrimary||e.button!==0){cancelPress();return}cancelPress();press={x:e.clientX,y:e.clientY,id:b.dataset.message,pointer:e.pointerId};timer=setTimeout(()=>{if(press){holdPointer=press.pointer;showMenu(press.id,press.x,press.y);cancelPress()}},500)});stream.addEventListener('pointermove',e=>{if(press&&e.pointerId===press.pointer&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)cancelPress()});['pointerup','pointercancel','pointerleave'].forEach(n=>stream.addEventListener(n,cancelPress));stream.addEventListener('wheel',e=>{if(e.isTrusted)readingGesture()},{passive:true});
-stream.addEventListener('touchmove',e=>{if(e.isTrusted)readingGesture()},{passive:true});
+stream.addEventListener('pointerdown' ,e=>{const b=e.target.closest('[data-message]');if(!b||e.target.closest('button')||!e.isPrimary||e.button!==0){cancelPress();return}cancelPress();press={x:e.clientX,y:e.clientY,id:b.dataset.message,pointer:e.pointerId};timer=setTimeout(()=>{if(press){holdPointer=press.pointer;showMenu(press.id,press.x,press.y);cancelPress()}},500)});stream.addEventListener('pointermove',e=>{if(press&&e.pointerId===press.pointer&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)cancelPress()});['pointerup','pointercancel','pointerleave'].forEach(n=>stream.addEventListener(n,cancelPress));
+function readVisibleUnread(){
+  if(view||active||ctx||document.hidden||!unread.size)return;
+  const bounds=stream.getBoundingClientRect(),seen=[];
+  for(const id of unread){
+    const el=document.getElementById('m-'+id);
+    if(!el)continue;
+    const rect=el.getBoundingClientRect();
+    if(Math.min(bounds.bottom,rect.bottom)-Math.max(bounds.top,rect.top)>=Math.min(30,rect.height))seen.push(id);
+  }
+  if(seen.length){
+    for(const id of seen)unread.delete(id);
+    void reader.markRead(seen);
+  }
+}
+function directionalReading(down){
+  if(!down){coldPosition=false;stopReading();return;}
+  readingGesture();
+  // At the true end a downward gesture may produce no scroll event.
+  if(lastRow===rows.length&&stream.scrollHeight-stream.clientHeight-stream.scrollTop<=1)readVisibleUnread();
+}
+stream.addEventListener('wheel',e=>{
+  if(e.isTrusted&&!e.ctrlKey&&!e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX))directionalReading(e.deltaY>0);
+},{passive:true});
+let touchPoint=null;
+stream.addEventListener('touchstart',e=>{
+  if(!e.isTrusted)return;
+  stopReading();
+  touchPoint=e.touches.length===1?e.touches[0]:null;
+},{passive:true});
+stream.addEventListener('touchmove',e=>{
+  if(!e.isTrusted||!touchPoint||e.touches.length!==1)return;
+  const point=e.touches[0],dx=point.clientX-touchPoint.clientX,dy=touchPoint.clientY-point.clientY;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<10)return;
+  touchPoint=point;
+  if(Math.abs(dy)>Math.abs(dx))directionalReading(dy>0);
+  else stopReading();
+},{passive:true});
+for(const type of ['touchend','touchcancel']){
+  stream.addEventListener(type,e=>{if(e.isTrusted)touchPoint=null;},{passive:true});
+}
 stream.addEventListener('keydown',e=>{
   if(e.isTrusted&&['ArrowDown','PageDown','End',' '].includes(e.key)&&!e.target.closest('[data-message],button'))readingGesture();
 });
@@ -240,20 +279,7 @@ stream.addEventListener('scroll',()=>{
   cancelPress();
   if(!view){
     const down=lastScroll>=0&&stream.scrollTop>lastScroll&&stream.scrollTop<=stream.scrollHeight-stream.clientHeight+1;
-    if(down&&!active&&!ctx&&!document.hidden&&performance.now()<readingUntil&&unread.size){
-      const bounds=stream.getBoundingClientRect(),seen=[];
-      // A jump may expose some rows. Only rows actually visible during a reading gesture count.
-      for(const id of unread){
-        const el=document.getElementById('m-'+id);
-        if(!el)continue;
-        const rect=el.getBoundingClientRect();
-        if(Math.min(bounds.bottom,rect.bottom)-Math.max(bounds.top,rect.top)>=Math.min(30,rect.height))seen.push(id);
-      }
-      if(seen.length){
-        for(const id of seen)unread.delete(id);
-        void reader.markRead(seen);
-      }
-    }
+    if(down&&performance.now()<readingUntil)readVisibleUnread();
     if(firstRow>0&&stream.scrollTop<120)loadEarlier(Math.max(0,firstRow-CHUNK));
     else if(lastRow<rows.length&&stream.scrollHeight-stream.scrollTop-stream.clientHeight<120)loadLater();
   }
