@@ -23,7 +23,7 @@ export function adapt(p,options={}){
     const d=o.data,a=byNative.get("author:"+d.author)??null,threadNative=members.get(o.id),root=threadNative?byNative.get("message:"+threadNative)??null:null;
     const r=replies.get(o.id),reply=r&&native(r.target_native)?byNative.get("message:"+r.target_native)??null:null;
     const type=d.type==="0"?"system":d.type==="1"?"text":"unknown";
-    let body=str(d.body),feedType=null;
+    let body=type==="unknown"?"其他訊息":str(d.body),feedType=null;
     if(type==="system"){try{const f=JSON.parse(body);if(Number.isSafeInteger(f?.feedType))feedType=f.feedType}catch{}body="群組系統通知（事件類型尚未驗證）";}
     const main=d.scope!=="2"||!root;
     if(threadNative&&!root)diagnostics.push({id:o.id,issue:"missing-thread-root"});
@@ -35,6 +35,7 @@ export function adapt(p,options={}){
   for(const m of messages)m.root=roots.has(m.id);
   // P2 already selects visible legacy views. Do not duplicate, infer or suppress them here.
   const legacy=p.legacy.map(l=>{check(typeof l.id==="string"&&l.data&&typeof l.data==="object","Invalid legacy record");return {id:l.id,data:l.data,version:l.version};});
-  messages.sort((a,b)=>{if(a.epoch===null&&b.epoch!==null)return -1;if(b.epoch===null&&a.epoch!==null)return 1;return (a.epoch??0)-(b.epoch??0)||(BigInt(a.nativeId)<BigInt(b.nativeId)?-1:BigInt(a.nativeId)>BigInt(b.nativeId)?1:0)});
+  for(const l of legacy){const d=l.data;check(/^history_[a-f0-9]{64}$/.test(l.id)&&typeof d.body==="string"&&typeof d.author==="string"&&["second","minute","unknown"].includes(d.precision),"Invalid reviewed history");const epoch=d.precision==="unknown"?null:Date.parse(d.timestamp)/1000;check(epoch===null||Number.isSafeInteger(epoch),"Invalid historical time");messages.push({id:l.id,nativeId:null,a:null,legacyAuthor:d.author,...time(epoch===null?null:String(epoch)),o:d.body,t:"",type:"text",historical:true,precision:d.precision,main:true,thread:null,reply:null,root:false});}
+  messages.sort((a,b)=>{if(a.epoch===null&&b.epoch!==null)return -1;if(b.epoch===null&&a.epoch!==null)return 1;return (a.epoch??0)-(b.epoch??0)||(a.nativeId&&b.nativeId?(BigInt(a.nativeId)<BigInt(b.nativeId)?-1:BigInt(a.nativeId)>BigInt(b.nativeId)?1:0):a.id.localeCompare(b.id))});
   return {messages,authors,specialAuthor,legacy,mappings:p.legacy_assertions,diagnostics};
 }

@@ -27,3 +27,7 @@ Added a versioned, scope-specific service worker with an exact shell URL allowli
 ## Hosting portability requirement
 
 User confirmed only the visible reader URL must omit the personal GitHub account name; discovering the GitHub data origin through developer tools is acceptable. No reverse proxy required. Frontend and encrypted data hosting are independent. Set DATA_BASE in deployment.mjs to a deployment-controlled HTTPS directory with manifest.json and blocks/. No URL-query override, no credentials, no referrer, no redirects. Cross-origin host must permit CORS; actual deployed headers remain to be tested. Keep the P3 protocol module in its existing sibling path when packaging the frontend (reader-v2/ and snapshot-v2/protocol.mjs). Each origin has independent bookmarks/preferences/cache; migration not automatic. No private data or production URL configured in this draft. Test separate HTTPS origins and offline reopening before deployment.
+
+## Reviewed historical display
+
+Render only P2-visible reviewed history, with explicit historical label, no guessed native author identity, no invented time and no live-arrival count. Unknown native message types no longer expose raw payload in search/results. Deployment supports a reviewed dataset-to-native-author mapping; actual ID remains unconfigured. Historical bookmark migration and browser tests remain pending. No production changes.
