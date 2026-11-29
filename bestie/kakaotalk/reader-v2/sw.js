@@ -1,0 +1,19 @@
+// Shell only. Never cache snapshot data, navigation queries, keys or arbitrary requests.
+const VERSION='p4-b-draft-1';
+const SCOPE=new URL(self.registration.scope);
+const CACHE='kakao-reader-shell:'+SCOPE.pathname+':'+VERSION;
+const paths=['index.html','controller.mjs','adapter.mjs','cache.mjs','../snapshot-v2/protocol.mjs','backgrounds/manifest.json',...Array.from({length:12},(_,i)=>'backgrounds/bg-'+String(i+1).padStart(2,'0')+'-thumb.webp')];
+const urls=paths.map(p=>new URL(p,SCOPE).href);
+const full=new Set(Array.from({length:12},(_,i)=>new URL('backgrounds/bg-'+String(i+1).padStart(2,'0')+'.webp',SCOPE).href));
+self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(urls.map(u=>new Request(u,{cache:'reload',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})));})()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('kakao-reader-shell:'+SCOPE.pathname+':')&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));
+self.addEventListener('fetch',e=>{
+ const req=e.request,u=new URL(req.url);
+ if(req.method!=='GET'||u.origin!==SCOPE.origin)return;
+ const entry=new URL('index.html',SCOPE).href;
+ if(req.mode==='navigate'&&(u.pathname===SCOPE.pathname||u.pathname===new URL(entry).pathname)){
+   e.respondWith((async()=>{const c=await caches.open(CACHE);return await c.match(entry)||Response.error();})());return;
+ }
+ if(!urls.includes(u.href)&&!full.has(u.href))return;
+ e.respondWith((async()=>{const c=await caches.open(CACHE),hit=await c.match(u.href);if(hit)return hit;const res=await fetch(new Request(u.href,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'}));if(res.ok&&res.type==='basic')await c.put(u.href,res.clone());return res;})());
+});

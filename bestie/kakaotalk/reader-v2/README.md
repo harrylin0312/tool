@@ -19,3 +19,7 @@ Added UI-neutral controller and fragment unlock parser; no actual UI binding yet
 ## UI integration draft
 
 Copied approved preview HTML and exact background blobs into reader-v2, removed synthetic messages and simulation, connected controller, isolated preferences by dataset, and added stable-ID indexing and scroll anchoring. The UI is not deployed. No reviewed special author ID configured yet, so special collection remains empty until configuration. Legacy records are retained by adapter but not rendered; missing reply targets, unknown type semantics, and thread/main navigation require further work. No offline shell yet. Browser and Node execution not performed in this connector environment. Do not merge or deploy this draft.
+
+## Offline shell draft
+
+Added a versioned, scope-specific service worker with an exact shell URL allowlist. Snapshot requests are not intercepted; ciphertext remains in IndexedDB. Navigation to the reader uses the cached static shell, never a query-keyed cache entry. Full preset backgrounds are cached on demand. No skipWaiting; new shell activates when old clients close. Update VERSION on each shell release. First install requires network; offline reload requires the original unlock link and an intact verified cache. This draft has not been browser-tested. Also fixed main/thread navigation for scope 3 and unresolved reply placeholders. No actual artist ID configured and legacy display still pending. Do not deploy until QA and P4-C publisher authentication.
