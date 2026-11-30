@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const [product, output, frontURL, liveURL, backupURL] = process.argv.slice(2);
+assert(product && output && frontURL && liveURL && backupURL,
+    'Usage: package-fixture.mjs PRODUCT OUTPUT FRONT_ORIGIN LIVE_ORIGIN BACKUP_DATA_BASE');
+const safeURL = value => {
+    const url = new URL(value);
+    assert(url.protocol==='https:' && !url.username && !url.password && !url.search && !url.hash);
+    return url;
+};
+const front=safeURL(frontURL), live=safeURL(liveURL), backup=safeURL(backupURL);
+assert(front.pathname==='/'&&live.pathname==='/'&&backup.pathname.endsWith('/'));
+assert.equal(new Set([front.origin,live.origin,backup.origin]).size,3);
+const source=resolve(product), out=resolve(output);
+const at=path=>import(pathToFileURL(join(source,path)));
+const {encryptSegment,random,sealManifest,sha}=await at('snapshot-v2/protocol.mjs');
+const {sealArrivals}=await at('reader-v2/arrivals.mjs');
+const {signaturePayload,trustFingerprint}=await at('reader-v2/authenticity.mjs');
+
+mkdirSync(out,{mode:0o700});
+const frontend=join(out,'cloudflare-pages');
+const backupRoot=join(out,'github-pages');
+const liveRoot=join(out,'live-assets');
+const dataset=random(16),secret=random(32),generation=random(16);
+const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const spki=pair.publicKey.export({type:'spki',format:'der'}).toString('hex');
+function put(target,file,bytes){
+    const path=join(target,file);
+    mkdirSync(dirname(path),{recursive:true});
+    writeFileSync(path,bytes);
+}
+async function release(target,n){
+    const revision=String(n);
+    const records=[{section:'legacy',value:{
+        id:'history_'+'1'.repeat(64),version:revision,data:{
+            author:'合成驗收',body:'合成平台驗收 revision '+revision,confidence:'reviewed',
+            precision:'unknown',timestamp:null,
+        },
+    }}];
+    const checkpoint=await encryptSegment({mode:'snapshot',schema_version:'2',generation,start:'0',
+        end:revision,replace_legacy_and_mappings:true,records},dataset,secret,2**18,
+        (id,bytes)=>put(target,'blocks/'+id,bytes));
+    const manifest={protocol:1,dataset,generation,revision,end:revision,publishedAt:new Date().toISOString(),
+        transitions:[{generation,revision:'1'}],checkpoint,deltas:[]};
+    const envelope=await sealManifest(manifest,secret),digest=await sha(envelope);
+    const index=await sealArrivals({dataset,manifest,digest},secret,{version:1,start:'0',events:[]});
+    put(target,'manifest.json',envelope);
+    put(target,'events/'+digest+'.bin',index);
+    put(target,'signatures/'+digest+'.bin',sign('sha256',signaturePayload(manifest,digest,await sha(index)),
+        {key:pair.privateKey,dsaEncoding:'ieee-p1363'}));
+    return {digest,end:revision};
+}
+const initial=await release(backupRoot,1);
+await release(join(liveRoot,'2'),2);
+await release(join(liveRoot,'3'),3);
+const pin={dataset,spki,digest:initial.digest,generation,revision:'1',end:initial.end,
+    transitions:[{generation,revision:'1'}]};
+for(const file of ['index.html','ui.mjs','deployment.mjs','controller.mjs','adapter.mjs','arrivals.mjs',
+    'reading.mjs','bookmarks.mjs','cache.mjs','authenticity.mjs','live-transport.mjs','sw.js','backgrounds']){
+    cpSync(join(source,'reader-v2',file),join(frontend,'reader-v2',file),{recursive:true});
+}
+put(frontend,'snapshot-v2/protocol.mjs',readFileSync(join(source,'snapshot-v2/protocol.mjs')));
+const settings={pin,primary:new URL('/data/',live).href,
+    eventsURL:new URL('/versions',live).href,backup:backup.href};
+put(frontend,'reader-v2/live-settings.mjs','export default '+JSON.stringify(settings)+';\n');
+const indexPath=join(frontend,'reader-v2/index.html');
+const index=readFileSync(indexPath,'utf8');
+const existingTitle=index.match(/<h1 id="title">([^<]+)<\/h1>/)?.[1];
+assert(existingTitle);
+const uiPath=join(frontend,'reader-v2/ui.mjs');
+writeFileSync(uiPath,readFileSync(uiPath,'utf8').replaceAll(existingTitle,'合成平台驗收'));
+assert(index.includes('connect-src https:;'));
+writeFileSync(indexPath,index.replaceAll(existingTitle,'合成平台驗收').replace('connect-src https:;',
+    "connect-src 'self' "+live.origin+' '+backup.origin+';').replace(/<title>[^<]*<\/title>/,
+    '<title>Reader 合成平台驗收</title>'));
+put(frontend,'_headers',`/*
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex
+/reader-v2/sw.js
+  Cache-Control: no-cache
+/reader-v2/live-settings.mjs
+  Cache-Control: no-cache
+`);
+const url=new URL('/reader-v2/',front);
+url.searchParams.set('dataset',dataset);
+url.hash=secret+'.'+await trustFingerprint(pin);
+writeFileSync(join(out,'synthetic-unlock.txt'),url.href+'\n',{mode:0o600,flag:'wx'});
+put(backupRoot,'.nojekyll','');
+console.log(JSON.stringify({built:true,syntheticOnly:true,cloudflare:'cloudflare-pages',
+    github:'github-pages',funnelAssets:'live-assets',backupRevision:1,liveRevisions:[2,3]}));
