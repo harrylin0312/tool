@@ -20,4 +20,21 @@ test("unverified presence not treated as deletion",()=>adapt({...p,objects:p.obj
 test("stale translation rejected",()=>(()=>{try{adapt({...p,translations:[{...p.translations[0],original_version:"0"}]});return false}catch{return true}})());
 test('reviewed historical record visible without native identity',()=>v.messages.some(m=>m.historical&&m.nativeId===null&&m.legacyAuthor==='historical author'));
 
+const recall=ob('message',8,'9007199254740998',{type:'0',status:'5',
+  body:'{"feedType":14,"logId":9007199254740993,"hidden":true}'});
+const withRecall=adapt({...p,objects:[...p.objects,recall]});
+const recalledRoot=withRecall.messages.find(x=>x.id===root.id);
+const quoted=withRecall.messages.find(x=>x.id===child.id);
+test('recall preserves exact 64-bit target, stable ID and thread while removing body and translation',()=>
+  recalledRoot.recalled&&recalledRoot.o==='這則訊息已收回'&&recalledRoot.t===''&&recalledRoot.root);
+test('recall redacts existing quote preview and leaves other messages unaffected',()=>
+  quoted.reply===root.id&&quoted.replyPreview==='這則訊息已收回'&&
+  withRecall.messages.find(x=>x.id===both.id).o==='both');
+test('unverified recall cannot hide a message',()=>[
+  {...recall.data,status:'4'},
+  {...recall.data,body:'{"feedType":14,"logId":"9007199254740993","hidden":true}'},
+  {...recall.data,body:'{"feedType":14,"logId":9007199254740993,"hidden":false}'},
+  {...recall.data,body:'{"feedType":14,"nested":{"logId":9007199254740993},"hidden":true}'},
+].every(data=>adapt({...p,objects:[...p.objects,{...recall,data}]}).messages.find(x=>x.id===root.id).o==='root'));
+
 console.log(tests.length+" tests passed");
