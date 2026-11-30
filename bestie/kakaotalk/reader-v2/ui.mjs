@@ -422,7 +422,7 @@ if(unlock&&validPin){
   reader=createReader({...unlock,...transport,authenticate,reading:readingStore(dataset),
     specialAuthorId:SPECIAL_AUTHOR_IDS[dataset]??null,onState:applyReaderState});
   unlock=null;
-  if(pin)watchLive(reader);
+  if(pin)watchLive(reader,liveSettings);
   else scheduleRefresh(reader);
 }else{$('#status').textContent=validPin?'需要有效的解鎖連結':'發布者驗證設定與解鎖連結不符';}
 if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
