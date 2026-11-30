@@ -24,6 +24,8 @@ async function main(){
     statSync(join(root,'service.lock')).ino===statSync('/dev/fd/'+lock).ino,'Start through worker.py');
   process.env.KAKAO_P3_LOCK_FDS=lock;
   const config=JSON.parse(readFileSync(join(root,'settings.json')));
+  const externalCapture=config.externalCapture===true;
+  check(!externalCapture||!config.capture,'Choose exactly one capture owner');
   const interval=config.captureSeconds??2;
   check(Number.isFinite(interval)&&interval>=0.25,'Invalid capture interval');
   const publisher=JSON.parse(readFileSync(join(root,'publisher/config.json')));
@@ -37,6 +39,16 @@ async function main(){
   let lastCapture=null,lastPublish=null,lastTranslation=null;
   const python=async operation=>JSON.parse((await exec('python3',[work,operation,root],{timeout:120000})).stdout);
   let lastSuccessfulCaptureAt=null;
+  const health=()=>{
+    const trusted=release.current?.manifest;
+    const age=Date.now()-Date.parse(lastSuccessfulCaptureAt);
+    const ready=externalCapture?Number.isFinite(age)&&age>=0&&age<=30000:lastCapture==='ready';
+    return {serviceOnline:mode==='serve'&&!stopping,sourceCaptureReady:ready,lastSuccessfulCaptureAt,
+      lastTrustedRelease:trusted?{revision:trusted.revision,publishedAt:trusted.publishedAt}:null,
+      revision:trusted?.revision??null,capture:externalCapture?(ready?'external-ready':'external-stale'):lastCapture,
+      publish:lastPublish,translation:lastTranslation,
+      backup:config.backupURL?'configured':'not-configured'};
+  };
   const notify=()=>{
     const mark=performance.now();
     for(const response of clientSet){
@@ -102,12 +114,7 @@ async function main(){
       }
       if(req.method!=='GET'){res.writeHead(405).end();return;}
       if(path==='/health'){
-        const trusted=release.current?.manifest;
-        res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
-          serviceOnline:true, sourceCaptureReady:lastCapture==='ready',
-          lastSuccessfulCaptureAt,
-          lastTrustedRelease:trusted?{revision:trusted.revision,publishedAt:trusted.publishedAt}:null,
-          revision:trusted?.revision??null,capture:lastCapture,publish:lastPublish,translation:lastTranslation}));
+        res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(health()));
         return;
       }
       if(path==='/reader-v2/versions'){
@@ -152,7 +159,7 @@ async function main(){
     setInterval(()=>{for(const response of clientSet)if(!response.write(': heartbeat\n\n'))response.destroy();},15000).unref();
     log('listening');
   }
-  let lastCaptureTime=-Infinity,nextTranslation=0;
+  let lastCaptureTime=-Infinity,nextTranslation=0,lastHealthWrite=-Infinity;
   do {
     const tick=performance.now();
     const trigger=join(root,'sync.request');
@@ -171,6 +178,10 @@ async function main(){
       }
     }
     await publishOnce();
+    if(externalCapture&&mode==='serve'&&tick-lastHealthWrite>=2000){
+      atomic(root,'local-health.json',JSON.stringify({...health(),reportedAt:new Date().toISOString()}));
+      lastHealthWrite=tick;
+    }
     startTranslator();
     if(translator&&!translationBusy&&tick>=nextTranslation){
       translationBusy=true;

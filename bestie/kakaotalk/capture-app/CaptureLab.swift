@@ -24,6 +24,7 @@ final class CaptureLab {
     private let worker: URL
     private var child: Process?
     private var stopped = false
+    private let instanceLock: FileHandle
 
     init(root: URL) throws {
         self.root = root.resolvingSymlinksInPath()
@@ -39,6 +40,11 @@ final class CaptureLab {
             guard target.deletingLastPathComponent().path == self.root.path,
                   fm.isReadableFile(atPath: target.path) else { throw LabError() }
         }
+        let lockPath = self.root.appendingPathComponent("capture-lab.lock")
+        let fd = open(lockPath.path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw LabError() }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { close(fd); throw LabError() }
+        instanceLock = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         worker = resources.appendingPathComponent("product/live-v2/worker.py")
     }
 
@@ -119,14 +125,20 @@ final class CaptureLab {
 @main
 struct Main {
     static func main() {
-        let args = Array(CommandLine.arguments.dropFirst())
+        var args = Array(CommandLine.arguments.dropFirst())
+        if args.isEmpty {
+            let root = fm.homeDirectoryForCurrentUser.appendingPathComponent(
+                "Library/Application Support/KakaoTalkReaderV2/CaptureLabIntegration/isolated-source")
+            guard fm.fileExists(atPath: root.appendingPathComponent(".menu-enabled").path) else { exit(2) }
+            args = ["--menu", root.path]
+        }
         if args == ["--login-status"] {
             if #available(macOS 13, *) {
                 print(SMAppService.mainApp.status.rawValue)
             }
             return
         }
-        guard args.count == 2, ["--probe", "--once", "--run"].contains(args[0]),
+        guard args.count == 2, ["--probe", "--once", "--run", "--menu"].contains(args[0]),
               NSString(string: args[1]).isAbsolutePath else {
             fputs("Usage: CaptureLab --probe|--once|--run PRIVATE_ROOT\n", stderr)
             exit(2)
@@ -144,6 +156,14 @@ struct Main {
                 return source
             }
             let mode = args[0]
+            if mode == "--menu" {
+                let app = NSApplication.shared
+                app.setActivationPolicy(.accessory)
+                let menu = CaptureMenu(lab: lab, root: URL(fileURLWithPath: args[1]))
+                menu.start()
+                withExtendedLifetime((signals, menu)) { app.run() }
+                return
+            }
             if mode == "--once" {
                 lab.capture { exit($0 ? 0 : 1) }
             } else {
