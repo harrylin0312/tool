@@ -23,3 +23,31 @@
 ## 停止與卸載
 
 直接測試以 SIGTERM 或活動監視器停止該實驗 App。若有實驗 agent，只以自己的 label 做 bootout，確認程序不存在。若日後已註冊登入，先在登入項目關閉；再在「系統設定 → 隱私權與安全性」移除對該專用 App 的授權項目（若存在），並退出 App。把獨立 App 移到垃圾桶前，先保留需要的實驗證據。保留帶見證的舊旁路、設定及金鑰，不搬用這次實驗資料到正式目錄。用原本 Live 的本機前景入口還原服務。撤銷權限要在有授權的前提下，用相同 App 重做唯讀探針確認存取不再有效。
+
+## 登入啟動設定與回退
+
+無參數啟動時，整合版只讀取下列目錄內的 `login-profile`。檔案內容是經核准的隔離子目錄名稱，例如 `real-acceptance`。設定檔須由目前使用者持有且權限為 0600。子目錄須保有 0700、`.capture-lab`、`.menu-enabled`、配對的 repository／witness、來源金鑰與擷取設定。路徑及連結會驗證。缺少設定時 App 會停止，沒有合成設定備用選項。
+
+在隔離候選完成備份且已停止所有指向該庫的擷取程序後，可安裝設定：
+
+```sh
+capture_base="$HOME/Library/Application Support/KakaoTalkReaderV2/CaptureLabIntegration"
+profile=real-acceptance
+test -f "$capture_base/$profile/.capture-lab" &&
+test -f "$capture_base/$profile/settings.json" &&
+(
+    set -eu
+    umask 077
+    touch "$capture_base/$profile/.menu-enabled"
+    pending=$(mktemp "$capture_base/.login-profile.XXXXXX")
+    trap 'rm -f "$pending"' EXIT
+    printf '%s\n' "$profile" > "$pending"
+    mv -f "$pending" "$capture_base/login-profile"
+)
+```
+
+首次安裝或更新請先在暫存位置建置與驗簽，保存固定位置的前一版 App 與完整隔離運行目錄，再安排以同一路徑、同 bundle ID 更新。ad hoc 重建後須重跑同一 App 的 `--probe`，若 macOS 拒絕，由使用者在系統設定核對該 App 的完全磁碟取用。先手動驗證無參數啟動指向預期隔離記錄，再由使用者在原本的登入項目設定核對開關。登入只啟動 App 擷取，隔離 Live 依既有 `worker.py serve` 入口及 `externalCapture=true` 設定運行。
+
+回退時先停整合版與隔離 Live，將 `login-profile` 改名保留以停用新的預設入口，並在 Menu Bar 或系統設定關閉登入項目。恢復已驗證的前一版 App 和原前景擷取入口前，確認新程序已停止。需要回復資料時，一起還原前景方案的 repository 與 witness，並驗證發布狀態。若卸載，再由使用者撤銷該 App 權限。保留舊版的授權與登入設定供需要時復原。
+
+合併範圍限於 Capture App、登入 profile、安裝回退文件，以及 Live 外部擷取者和本機健康資訊。P2、P3、P4 和公開跨來源傳輸另維持各自的審查範圍。
