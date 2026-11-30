@@ -36,6 +36,7 @@ async function main(){
   const clientSet=new Set();
   let lastCapture=null,lastPublish=null,lastTranslation=null;
   const python=async operation=>JSON.parse((await exec('python3',[work,operation,root],{timeout:120000})).stdout);
+  let lastSuccessfulCaptureAt=null;
   const notify=()=>{
     const mark=performance.now();
     for(const response of clientSet){
@@ -73,6 +74,7 @@ async function main(){
       const started=performance.now();
       const current=release.current?.manifest;
       const state=await python('watermark');
+      lastSuccessfulCaptureAt=state.lastSuccessfulCaptureAt;
       if(current?.generation===state.generation&&current.end===state.end)return;
       if(await release.publish(state.generation)){
         const {revision,end}=release.current.manifest;
@@ -100,8 +102,12 @@ async function main(){
       }
       if(req.method!=='GET'){res.writeHead(405).end();return;}
       if(path==='/health'){
+        const trusted=release.current?.manifest;
         res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
-          revision:release.current?.manifest.revision??null,capture:lastCapture,publish:lastPublish,translation:lastTranslation}));
+          serviceOnline:true, sourceCaptureReady:lastCapture==='ready',
+          lastSuccessfulCaptureAt,
+          lastTrustedRelease:trusted?{revision:trusted.revision,publishedAt:trusted.publishedAt}:null,
+          revision:trusted?.revision??null,capture:lastCapture,publish:lastPublish,translation:lastTranslation}));
         return;
       }
       if(path==='/reader-v2/versions'){
@@ -156,6 +162,7 @@ async function main(){
       lastCaptureTime=tick;
       try{
         const result=await python('capture');
+        lastSuccessfulCaptureAt=result.lastSuccessfulCaptureAt;
         lastCapture='ready';
         if(result.changes||manual||mode==='once')log('capture',result);
       }catch{

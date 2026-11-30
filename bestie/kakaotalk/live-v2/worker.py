@@ -1,5 +1,6 @@
 """Local P2 operations. Model adapters receive only the body via stdin."""
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import fcntl
 import json
 import os
@@ -35,6 +36,13 @@ class ApprovedSnapshot(NativeSnapshot):
             yield reader
 
 
+def capture_timestamp(state):
+    if not state or state["source_counter"] is None:
+        return None
+    return datetime.fromtimestamp(state["captured_ns"] / 1_000_000_000, timezone.utc).isoformat(
+        timespec="milliseconds")
+
+
 def capture(root, config):
     start = time.monotonic()
     source = config["capture"]
@@ -48,8 +56,11 @@ def capture(root, config):
             native = ApprovedSnapshot(snapshot, source)
             result = run(repo, native, "import" if first else "sync", overlap=source.get("overlap", 100),
                          interval=source.get("reconcileSeconds", 3600))
+            with repo.transaction():
+                captured_at = capture_timestamp(repo.state())
     return {"captureMs": round((captured-start)*1000), "repositoryMs": round((time.monotonic()-captured)*1000),
-            "messagesRead": result["messages_read"], "changes": result["changes"]}
+            "messagesRead": result["messages_read"], "changes": result["changes"],
+            "lastSuccessfulCaptureAt": captured_at}
 
 
 def translate(config):
@@ -112,7 +123,8 @@ def main(mode, directory):
     if mode == "watermark":
         with Repository(config["repo"], witness=config.get("witness")) as repo:
             with repo.transaction():
-                show({"generation": repo.generation, "end": str(repo.watermark())})
+                show({"generation": repo.generation, "end": str(repo.watermark()),
+                      "lastSuccessfulCaptureAt": capture_timestamp(repo.state())})
         return
     if mode == "translate":
         with (root / "translation.lock").open("a") as lock:
