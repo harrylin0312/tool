@@ -18,6 +18,25 @@ struct Settings: Decodable {
     let capture: Capture
 }
 
+func configuredLoginRoot() -> URL? {
+    let base = fm.homeDirectoryForCurrentUser.appendingPathComponent(
+        "Library/Application Support/KakaoTalkReaderV2/CaptureLabIntegration")
+        .resolvingSymlinksInPath()
+    let config = base.appendingPathComponent("login-profile")
+    guard (try? config.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+          config.resolvingSymlinksInPath() == config,
+          let attributes = try? fm.attributesOfItem(atPath: config.path),
+          (attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600,
+          (attributes[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
+          let value = try? String(contentsOf: config, encoding: .utf8) else { return nil }
+    let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard name.range(of: "^[A-Za-z0-9][A-Za-z0-9_-]*$", options: .regularExpression) != nil else { return nil }
+    let root = base.appendingPathComponent(name)
+    guard root.resolvingSymlinksInPath() == root,
+          fm.isReadableFile(atPath: root.appendingPathComponent(".menu-enabled").path) else { return nil }
+    return root
+}
+
 final class CaptureLab {
     private let root: URL
     private let settings: Settings
@@ -127,9 +146,10 @@ struct Main {
     static func main() {
         var args = Array(CommandLine.arguments.dropFirst())
         if args.isEmpty {
-            let root = fm.homeDirectoryForCurrentUser.appendingPathComponent(
-                "Library/Application Support/KakaoTalkReaderV2/CaptureLabIntegration/isolated-source")
-            guard fm.fileExists(atPath: root.appendingPathComponent(".menu-enabled").path) else { exit(2) }
+            guard let root = configuredLoginRoot() else {
+                fputs("invalid-login-profile\n", stderr)
+                exit(2)
+            }
             args = ["--menu", root.path]
         }
         if args == ["--login-status"] {

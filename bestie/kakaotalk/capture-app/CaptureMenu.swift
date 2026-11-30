@@ -77,8 +77,7 @@ final class CaptureMenu: NSObject {
             login.title = state == .enabled ? "關閉登入啟動" :
                 state == .requiresApproval ? "在系統設定核准登入啟動" : "開啟登入啟動"
             login.isEnabled = Bundle.main.bundleIdentifier == "local.kakaotalkreader.capturelab.integration"
-                && FileManager.default.fileExists(atPath: FileManager.default.homeDirectoryForCurrentUser
-                    .appendingPathComponent("Library/Application Support/KakaoTalkReaderV2/CaptureLabIntegration/isolated-source/.menu-enabled").path)
+                && (state == .enabled || configuredLoginRoot() != nil)
         } else { login.title = "登入啟動不可用"; login.isEnabled = false }
     }
 
