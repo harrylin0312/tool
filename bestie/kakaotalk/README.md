@@ -20,7 +20,7 @@ P2.3 已通過第四輪獨立 QA，52／52 項測試通過，八項已知缺陷�
 | QA 隔離副本 | 1,890 個歷史一般訊息映射逐筆核對無誤；137 個未建立可靠映射但保留；第二、三批受控測試後共 218 組雙向回覆、2,465 列。這些新增測試資料未上線。 |
 | 手機備援 | 11/28 已成功從 Gmail 原始 MIME 取得 ZIP，解壓及 CRC32 驗證；TXT 不含結構化回覆關係，只有分鐘精度。未實作匯入或發布。 |
 | 本機檔案擷取 | R1 原始碼審查與 Mac 檔案探測已完成。R2 已唯讀取得 50 則原生樣本，6 組回覆與快照一致，畫面待補驗。R3 已完成一次原生盤點及 CSV／HTML 差異比對。Threads 已用一串歷史 App 面板核對，R4 已完成原生副本效能與合成 WAL／監聽試驗。實際 App 共用連線及新畫面抽樣待驗。見 [增量研究](docs/research/INCREMENTAL-EXTRACTION-REPORT.md) 及 [第二代設計](docs/research/NATIVE-EXTRACTOR-DESIGN.md)。見 [原生盤點](docs/research/NATIVE-DATA-AUDIT.md) 及 [PoC](docs/research/LOCAL-EXTRACTION-POC.md)。見 [研究報告](docs/research/LOCAL-EXTRACTION-REPORT.md)。 |
-| 即時串流 | 最後階段；舊設計僅為候選方案，未完成正式驗收。 |
+| 即時串流 | R2-A 已通過指定房間的真實隔離驗收。Reader 透過 SSE 同頁顯示原文與 Apple 繁中譯文，從 NDJSON 接收到畫面分別為 378 ms 與 3,930 ms。正式 P2 資料接入仍待 R2-B。見 [Live MVP](LIVE-MVP-IMPLEMENTATION.md)、[R2-A 重現](r2a/README.md) 與 [R2-B 來源契約](r2a/SOURCE-CONTRACT.md)。 |
 
 原生資料、App 匯出、畫面衍生、HTML 與來源未知的檔案各自保存。用於發布或帶有舊回覆標記的資料仍須核對；來源分類見 [增量研究](docs/research/INCREMENTAL-EXTRACTION-REPORT.md#資料來源核對)。
 
