@@ -15,14 +15,14 @@ export function releasePlan(revision,blobs){
     .map(([path,bytes])=>[path,digestOf(bytes)])};
 }
 
-export async function upload({base,token,plan,blobs,beforeRequest=()=>{}}){
+export async function upload({base,token,plan,blobs,beforeRequest=()=>{},fetcher=fetch}){
   const json=JSON.stringify(plan);
   const data=new Map([...blobs.values()].map(bytes=>[digestOf(bytes),bytes]));
   let requests=0,uploadBytes=0;
   async function send(path,method,body){
     beforeRequest();
     requests++;uploadBytes+=Buffer.byteLength(body);
-    const r=await fetch(new URL('ingest/'+path,base),{method,body,
+    const r=await fetcher(new URL('ingest/'+path,base),{method,body,
       headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(30000),redirect:'error'});
     if(!r.ok)throw Error('Upload '+path.split('/')[0]+' returned '+r.status);
     return r;
@@ -42,7 +42,10 @@ async function stage(state,spool){
   const read=name=>readFileSync(join(state,name));
   const config=JSON.parse(read('publisher/config.json')),pin=JSON.parse(read('trust.json'));
   const key=read('reader.key').toString().trim();
-  const blobs=new Map([['manifest.json',read('live-head.json')]]);
+  const envelope=read('live-head.json');
+  const confirmed=join(spool,'confirmed.json');
+  if(existsSync(confirmed)&&JSON.parse(readFileSync(confirmed)).digest===digestOf(envelope))return false;
+  const blobs=new Map([['manifest.json',envelope]]);
   const add=path=>{
     if(!blobs.has(path))blobs.set(path,readFileSync(join(config.dest,path)));
     return blobs.get(path);
@@ -60,8 +63,6 @@ async function stage(state,spool){
     await openAttachment({...snapshot,secret:key,publicKey},add(sidecar));
   }
   const plan=releasePlan(manifest.revision,blobs);
-  const confirmed=join(spool,'confirmed.json');
-  if(existsSync(confirmed)&&JSON.parse(readFileSync(confirmed)).digest===plan.digest)return false;
   const temp=mkdtempSync(join(spool,'.stage-'));
   try{
     for(const [,bytes] of blobs)writeFileSync(join(temp,digestOf(bytes)),bytes,{mode:0o600});

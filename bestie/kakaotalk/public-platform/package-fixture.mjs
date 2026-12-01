@@ -27,7 +27,13 @@ mkdirSync(out,{mode:0o700});
 const frontend=join(out,'cloudflare-pages');
 const backupRoot=join(out,'github-pages');
 const liveRoot=join(out,'live-assets');
-const dataset=random(16),secret=random(32),generation=random(16);
+const cloudDataset=process.env.KAKAO_TEST_CLOUD_DATASET;
+const first=Number(process.env.KAKAO_TEST_FIRST_REVISION??1);
+const burst=Number(process.env.KAKAO_TEST_BURST??0);
+assert(Number.isSafeInteger(burst)&&burst>=0&&burst<=5000);
+assert(Number.isSafeInteger(first)&&first>=1);
+if(cloudDataset)assert(/^[a-f0-9]{32}$/.test(cloudDataset));
+const dataset=cloudDataset??random(16),secret=random(32),generation=random(16);
 const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
 const historyKey=withHistory?await crypto.subtle.importKey('pkcs8',pair.privateKey.export({type:'pkcs8',format:'der'}),
     {name:'ECDSA',namedCurve:'P-256'},false,['sign']):null;
@@ -50,7 +56,16 @@ async function release(target,n){
         records.push({section:'object',value:{
             object:{id:messageId(id),native_id:String(id),kind:'message',input_version:'1',version:'1',presence:'observed',
                 data:{type:'1',scope:'1',sent_at:String(1700000000+id),body:'合成人工引用 '+id}},
-            reply:n===3&&id===3?{child:messageId(3),target_native:'2',preview:'原生引用',evidence:'native'}:null,thread_member:null,translations:[],
+            reply:n===first+2&&id===3?{child:messageId(3),target_native:'2',preview:'原生引用',evidence:'native'}:null,thread_member:null,translations:[],
+        }});
+    }
+    if(n===first+1)for(let id=100;id<100+burst;id++){
+        const message='message_'+id.toString(16).padStart(64,'0');
+        records.push({section:'object',value:{
+            object:{id:message,native_id:String(id),kind:'message',input_version:'1',version:'1',presence:'observed',
+                data:{type:'1',scope:'1',sent_at:String(1700000000+id),body:'합성 메시지 '+id}},
+            reply:null,thread_member:null,translations:[{message,locale:'zh-Hant',original_version:'1',
+                text:'合成譯文 '+id,version:'1'}],
         }});
     }
     const checkpoint=await encryptSegment({mode:'snapshot',schema_version:'2',generation,start:'0',
@@ -70,18 +85,22 @@ async function release(target,n){
         '合成歷史譯文 '+revision]],[[messageId(3),messageId(2),'1','1','manual-review']]]));
     return {digest,end:revision};
 }
-const initial=await release(backupRoot,1);
-await release(join(liveRoot,'2'),2);
-await release(join(liveRoot,'3'),3);
-const pin={dataset,spki,digest:initial.digest,generation,revision:'1',end:initial.end,
+const initial=await release(backupRoot,first);
+await release(join(liveRoot,'2'),first+1);
+await release(join(liveRoot,'3'),first+2);
+const pin={dataset,spki,digest:initial.digest,generation,revision:String(first),end:initial.end,
     transitions:[{generation,revision:'1'}]};
 for(const file of ['index.html','ui.mjs','deployment.mjs','controller.mjs','adapter.mjs','history-attachment.mjs','history-loader.mjs','arrivals.mjs',
     'reading.mjs','bookmarks.mjs','cache.mjs','authenticity.mjs','live-transport.mjs','sw.js','backgrounds']){
     cpSync(join(source,'reader-v2',file),join(frontend,'reader-v2',file),{recursive:true});
 }
 put(frontend,'snapshot-v2/protocol.mjs',readFileSync(join(source,'snapshot-v2/protocol.mjs')));
-const settings={pin,primary:new URL('/data/',live).href,
-    eventsURL:new URL('/versions',live).href,backup:backup.href,historyAttachments:withHistory};
+const prefix=cloudDataset?'/'+dataset:'';
+const events=new URL(prefix+'/versions',live);
+if(cloudDataset)events.protocol='wss:';
+const settings={pin,primary:new URL(prefix+'/data/',live).href,
+    eventsURL:events.href,backup:backup.href,historyAttachments:withHistory,
+    ...(cloudDataset?{eventsMode:'websocket'}:{})};
 put(frontend,'reader-v2/live-settings.mjs','export default '+JSON.stringify(settings)+';\n');
 const indexPath=join(frontend,'reader-v2/index.html');
 const index=readFileSync(indexPath,'utf8');
@@ -91,7 +110,7 @@ const uiPath=join(frontend,'reader-v2/ui.mjs');
 writeFileSync(uiPath,readFileSync(uiPath,'utf8').replaceAll(existingTitle,'合成平台驗收'));
 assert(index.includes('connect-src https:;'));
 writeFileSync(indexPath,index.replaceAll(existingTitle,'合成平台驗收').replace('connect-src https:;',
-    "connect-src 'self' "+live.origin+' '+backup.origin+';').replace(/<title>[^<]*<\/title>/,
+    "connect-src 'self' "+live.origin+' '+backup.origin+(cloudDataset?' '+events.origin:'')+';').replace(/<title>[^<]*<\/title>/,
     '<title>Reader 合成平台驗收</title>'));
 put(frontend,'_headers',`/*
   Referrer-Policy: no-referrer
@@ -108,4 +127,4 @@ url.hash=secret+'.'+await trustFingerprint(pin);
 writeFileSync(join(out,'synthetic-unlock.txt'),url.href+'\n',{mode:0o600,flag:'wx'});
 put(backupRoot,'.nojekyll','');
 console.log(JSON.stringify({built:true,syntheticOnly:true,cloudflare:'cloudflare-pages',
-    github:'github-pages',funnelAssets:'live-assets',backupRevision:1,liveRevisions:[2,3]}));
+    github:'github-pages',funnelAssets:'live-assets',backupRevision:first,liveRevisions:[first+1,first+2]}));
