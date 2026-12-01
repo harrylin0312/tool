@@ -174,9 +174,9 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
     return inFlight;
   },get visible(){return visible;}};
 }
-export function readUnlockLink(){
-  const dataset=new URLSearchParams(location.search).get('dataset');
-  const [secret,publisherPin,...extra]=location.hash.slice(1).split('.');
+export function readUnlockLink(url=location){
+  const dataset=new URLSearchParams(url.search).get('dataset');
+  const [secret,publisherPin,...extra]=url.hash.slice(1).split('.');
   check(!extra.length&&(publisherPin===undefined||/^[a-f0-9]{64}$/.test(publisherPin)),'Invalid publisher pin');
   check(typeof dataset==='string'&&/^[a-f0-9]{32}$/.test(dataset)&&/^[a-f0-9]{64}$/.test(secret),'Missing dataset or key');
   return {dataset,secret,...(publisherPin?{publisherPin}:{})};
