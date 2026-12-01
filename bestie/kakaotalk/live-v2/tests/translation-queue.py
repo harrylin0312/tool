@@ -30,6 +30,8 @@ class TranslationQueue(unittest.TestCase):
                     message(repo, 4, 40, "회수")
                     message(repo, 5, 50, json.dumps({"feedType": 14, "hidden": True, "logId": 4}), 0, 5)
                     message(repo, 1, 10, "예전")
+                    message(repo, 6, 60, "ㅋㅋㅠㅠ")
+                    message(repo, 7, 70, "🇰🇷 ㄱㄱ")
                 with repo.transaction():
                     ids = dict(repo.db.execute("SELECT native_id,id FROM objects WHERE kind='message'"))
             retry_path = root / "retry.sqlite"

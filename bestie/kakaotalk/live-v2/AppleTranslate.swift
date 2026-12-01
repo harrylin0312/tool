@@ -68,12 +68,16 @@ struct AppleTranslate {
         else { exit(2) }
         do {
             let session = TranslationSession(installedSource: source, target: target)
-            var lines = body.components(separatedBy: "\n")
+            var lines = body.precomposedStringWithCanonicalMapping.components(separatedBy: "\n")
             let indices = lines.indices.filter { lines[$0].range(of: #"[가-힣]"#, options: .regularExpression) != nil }
             let protected = lines.map(protect)
             let translated = Set(indices)
             for index in lines.indices where !translated.contains(index) {
                 lines[index] = try restore(protected[index].text, replacements: protected[index].replacements)
+            }
+            if indices.isEmpty {
+                print(lines.joined(separator: "\n"))
+                return
             }
             let requests = indices.map { index in
                 TranslationSession.Request(sourceText: protected[index].text, clientIdentifier: String(index))

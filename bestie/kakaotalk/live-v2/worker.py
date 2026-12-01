@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "native-v2"))
 from core.authority import trusted_capture
@@ -20,7 +21,7 @@ from core.source import NativeSnapshot, SourceError
 from core.sync import run
 
 LOCALE = "zh-Hant"
-HANGUL = re.compile("[가-힣ㄱ-ㅎㅏ-ㅣ]")
+HANGUL = re.compile("[가-힣]")
 
 
 class ApprovedSnapshot(NativeSnapshot):
@@ -89,7 +90,7 @@ def pending_translations(repo, message=None):
     else:
         rows = repo.db.execute(query + " AND o.id=?", (LOCALE, message))
     return [row for row in rows if str(row["native_id"]) not in recalls
-            and isinstance(row["body"], str) and HANGUL.search(row["body"])]
+            and isinstance(row["body"], str) and HANGUL.search(unicodedata.normalize("NFC", row["body"]))]
 
 
 def translate(root, config, retry):
