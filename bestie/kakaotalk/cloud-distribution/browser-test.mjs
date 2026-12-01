@@ -74,14 +74,21 @@ try{
   await pushed;
   await page.getByText('合成平台驗收 revision '+(first+2),{exact:true}).waitFor({timeout:20000});
   await page.getByText('合成歷史譯文 '+(first+2),{exact:false}).waitFor({timeout:20000});
+  await context.setOffline(true);
+  await delay(2750);
+  await publish(first+3,'4');
+  assert.equal(await page.getByText('合成平台驗收 revision '+(first+3),{exact:true}).count(),0);
+  await context.setOffline(false);
+  await page.getByText('合成平台驗收 revision '+(first+3),{exact:true}).waitFor({timeout:20000});
+  await page.getByText('合成歷史譯文 '+(first+3),{exact:false}).waitFor({timeout:20000});
   await context.close();
   const cloudCold=await pageFor(false);
-  await cloudCold.page.getByText('合成平台驗收 revision '+(first+2),{exact:true}).waitFor({timeout:20000});
+  await cloudCold.page.getByText('合成平台驗收 revision '+(first+3),{exact:true}).waitFor({timeout:20000});
   await cloudCold.context.close();
   const offline=await pageFor(true);
   await offline.page.getByText('合成平台驗收 revision '+first,{exact:true}).waitFor({timeout:20000});
   await offline.context.close();
-  console.log(JSON.stringify({publicWebSocket:true,samePage:true,cloudColdOpen:true,simulatedGithubColdOpen:true,historyAttachment:true,quota429Injected:true,uploadInterruptedAndResumed:true}));
+  console.log(JSON.stringify({publicWebSocket:true,samePage:true,reconnectCatchup:true,cloudColdOpen:true,simulatedGithubColdOpen:true,historyAttachment:true,quota429Injected:true,uploadInterruptedAndResumed:true}));
 }finally{
   await browser?.close();
   rmSync(dir,{recursive:true,force:true});

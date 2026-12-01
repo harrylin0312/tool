@@ -80,5 +80,30 @@ class TranslationQueue(unittest.TestCase):
                 self.assertEqual(translate(root, cfg, retry), {"translation": "idle", "remaining": 0})
 
 
+    def test_history_gets_a_turn_after_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repo_path = root / "repo.sqlite"
+            retry_path = root / "retry.sqlite"
+            cfg = {"repo": repo_path, "translator": ["local-test-translator"]}
+            with Repository(repo_path, initialize=True) as repo:
+                with repo.transaction(write=True):
+                    for native in range(1, 12):
+                        repo.put("10", "message", {"id": str(native), "sent_at": native, "body": f"번역 {native}",
+                                                  "type": 1}, "fixture", True)
+            def succeed(command, **kwargs):
+                return subprocess.CompletedProcess(command, 0, kwargs["input"])
+            with closing(sqlite3.connect(retry_path)) as retry, patch("worker.subprocess.run", succeed):
+                retry.execute("CREATE TABLE translation_retry (message,input_version,attempts,due,PRIMARY KEY(message,input_version))")
+                for _ in range(8):
+                    self.assertEqual(translate(root, cfg, retry)["translation"], "written")
+            with closing(sqlite3.connect(retry_path)) as retry, patch("worker.subprocess.run", succeed):
+                self.assertEqual(translate(root, cfg, retry)["translation"], "written")
+            with Repository(repo_path) as repo:
+                with repo.transaction():
+                    translated = {row[0] for row in repo.db.execute("SELECT text FROM translations")}
+            self.assertEqual(translated, {"번역 1", *(f"번역 {n}" for n in range(4, 12))})
+
+
 if __name__ == "__main__":
     unittest.main()

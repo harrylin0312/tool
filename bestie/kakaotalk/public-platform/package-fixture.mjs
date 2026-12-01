@@ -88,6 +88,7 @@ async function release(target,n){
 const initial=await release(backupRoot,first);
 await release(join(liveRoot,'2'),first+1);
 await release(join(liveRoot,'3'),first+2);
+if(cloudDataset)await release(join(liveRoot,'4'),first+3);
 const pin={dataset,spki,digest:initial.digest,generation,revision:String(first),end:initial.end,
     transitions:[{generation,revision:'1'}]};
 for(const file of ['index.html','ui.mjs','deployment.mjs','controller.mjs','adapter.mjs','history-attachment.mjs','history-loader.mjs','arrivals.mjs',

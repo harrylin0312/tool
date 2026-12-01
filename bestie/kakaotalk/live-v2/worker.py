@@ -64,7 +64,7 @@ def capture(root, config):
             "lastSuccessfulCaptureAt": captured_at}
 
 
-def pending_translations(repo):
+def pending_translations(repo, message=None):
     recalls = set()
     for native, body in repo.db.execute("""SELECT native_id,json_extract(data,'$.body') FROM objects
             WHERE kind='message' AND CAST(json_extract(data,'$.type') AS TEXT)='0' AND CAST(json_extract(data,'$.status') AS TEXT)='5'"""):
@@ -80,11 +80,14 @@ def pending_translations(repo):
         if (feed.get("feedType") == 14 and feed.get("hidden") is True and type(target) is int
                 and 0 < target < int(native)):
             recalls.add(str(target))
-    rows = repo.db.execute("""SELECT o.id,o.input_version,o.native_id,json_extract(o.data,'$.body') AS body
+    query = """SELECT o.id,o.input_version,o.native_id,json_extract(o.data,'$.body') AS body
         FROM objects o WHERE o.kind='message' AND o.presence='observed' AND CAST(json_extract(o.data,'$.type') AS TEXT)='1'
         AND NOT EXISTS (SELECT 1 FROM translations t WHERE t.message=o.id AND t.locale IN (?, 'zh-TW')
-                        AND t.original_version=o.input_version)
-        ORDER BY CAST(json_extract(o.data,'$.sent_at') AS INTEGER) DESC,o.rowid DESC""", (LOCALE,)).fetchall()
+                        AND t.original_version=o.input_version)"""
+    if message is None:
+        rows = repo.db.execute(query + " ORDER BY CAST(json_extract(o.data,'$.sent_at') AS INTEGER) DESC,o.rowid DESC", (LOCALE,))
+    else:
+        rows = repo.db.execute(query + " AND o.id=?", (LOCALE, message))
     return [row for row in rows if str(row["native_id"]) not in recalls
             and isinstance(row["body"], str) and HANGUL.search(row["body"])]
 
@@ -102,11 +105,15 @@ def translate(root, config, retry):
         if (root / "translation.pause").exists():
             return {"translation": "paused", "remaining": len(pending)}
         now = time.time()
-        for row in pending:
+        ready = [row for row in pending if failures.get((row["id"], row["input_version"]), (0, 0))[1] <= now]
+        if ready:
+            retry.execute("CREATE TABLE IF NOT EXISTS translation_scheduler (id INTEGER PRIMARY KEY, recent_streak INTEGER NOT NULL)")
+            previous = retry.execute("SELECT recent_streak FROM translation_scheduler WHERE id=1").fetchone()
+            streak = previous[0] if previous else 0
+            use_history = streak >= 8 and len(ready) > 1
+            row = ready[-1] if use_history else ready[0]
             key = (row["id"], row["input_version"])
-            attempts, due = failures.get(key, (0, 0))
-            if now < due:
-                continue
+            attempts, _ = failures.get(key, (0, 0))
             started = time.monotonic()
             try:
                 translated = subprocess.run(config["translator"], input=row["body"], text=True, capture_output=True,
@@ -123,15 +130,15 @@ def translate(root, config, retry):
             if (root / "translation.pause").exists():
                 return {"translation": "paused", "remaining": len(pending)}
             with repo.transaction():
-                still_pending = { (candidate["id"], candidate["input_version"])
-                                  for candidate in pending_translations(repo) }
-            if key not in still_pending:
-                return {"translation": "discarded", "remaining": len(still_pending)}
+                candidate = pending_translations(repo, row["id"])
+                if not candidate or candidate[0]["input_version"] != row["input_version"]:
+                    return {"translation": "discarded", "remaining": len(pending_translations(repo))}
             # Repository.translate independently rejects a changed input version.
             repo.translate(row["id"], LOCALE, row["input_version"], translated)
             retry.execute("DELETE FROM translation_retry WHERE message=? AND input_version=?", key)
+            retry.execute("INSERT OR REPLACE INTO translation_scheduler VALUES (1,?)", (0 if use_history else min(8, streak+1),))
             retry.commit()
-            return {"translation": "written", "remaining": len(still_pending)-1,
+            return {"translation": "written", "remaining": len(pending)-1,
                     "translationMs": round((time.monotonic()-started)*1000)}
     return {"translation": "deferred" if pending else "idle", "remaining": len(pending)}
 

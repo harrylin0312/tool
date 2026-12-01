@@ -82,14 +82,21 @@ async function stage(state,spool){
   return true;
 }
 
-export async function uploadOnce(state,spool,origin,tokenFile){
+export async function uploadOnce(state,spool,origin,tokenFile,{minimumStageMs=0}={}){
   const target=new URL(origin);
   if(target.protocol!=='https:'||target.origin!==origin)throw Error('Exact HTTPS origin required');
   const token=readFileSync(tokenFile,'utf8').trim();
   if(token.length<32||token.length>192)throw Error('Invalid local upload token');
   mkdirSync(spool,{mode:0o700,recursive:true});
-  const pending=join(spool,'pending');
-  if(!existsSync(pending)&&!await stage(state,spool))return null;
+  const pending=join(spool,'pending'),confirmed=join(spool,'confirmed.json');
+  if(!existsSync(pending)){
+    if(minimumStageMs&&existsSync(confirmed)){
+      const {confirmedAt}=JSON.parse(readFileSync(confirmed));
+      const age=Date.now()-confirmedAt;
+      if(age>=0&&age<minimumStageMs)return null;
+    }
+    if(!await stage(state,spool))return null;
+  }
   const plan=JSON.parse(readFileSync(join(pending,'plan.json')));
   const load=hash=>{
     if(!/^[a-f0-9]{64}$/.test(hash))throw Error('Invalid spool hash');
@@ -114,8 +121,8 @@ export async function uploadOnce(state,spool,origin,tokenFile){
   };
   const result=await upload({base:new URL('/'+pin.dataset+'/',target),token,plan,blobs,beforeRequest});
   const written=join(spool,'confirmed.tmp');
-  writeFileSync(written,JSON.stringify(result),{mode:0o600});
-  renameSync(written,join(spool,'confirmed.json'));
+  writeFileSync(written,JSON.stringify({...result,confirmedAt:Date.now()}),{mode:0o600});
+  renameSync(written,confirmed);
   rmSync(pending,{force:true,recursive:true});
   return result;
 }
@@ -124,10 +131,12 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   process.umask(0o077);
   const [state,spool,origin,tokenFile,mode]=process.argv.slice(2);
   if(!tokenFile||mode&&mode!=='--watch')throw Error('Usage: upload.mjs STATE PRIVATE_SPOOL HTTPS_ORIGIN PRIVATE_TOKEN_FILE [--watch]');
+  const minimumStageMs=Number(process.env.KAKAO_CLOUD_MIN_STAGE_MS??0);
+  if(!Number.isSafeInteger(minimumStageMs)||minimumStageMs<0||minimumStageMs>60000)throw Error('Invalid publication interval');
   let backoff=4000;
   do{
     try{
-      const result=await uploadOnce(state,spool,origin,tokenFile);
+      const result=await uploadOnce(state,spool,origin,tokenFile,{minimumStageMs});
       if(result||!mode)console.log(JSON.stringify(result));
       backoff=4000;
     }catch(error){

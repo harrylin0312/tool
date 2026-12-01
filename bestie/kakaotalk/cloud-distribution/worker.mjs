@@ -142,15 +142,17 @@ export class CipherDistribution extends DurableObject {
             if(previous&&BigInt(plan.revision)<=BigInt(previous.revision))return {error:'nonmonotonic',code:409};
             if(previous&&Date.now()-previous.stamp<Number(this.env.MIN_COMMIT_MS))return {error:'rate',code:429};
             if(missing().length)return {error:'missing dependencies',code:409};
+            const newPaths=[];
             for(const [path,digest] of plan.files){
                 const existing=this.one('SELECT digest FROM paths WHERE name=?',path);
                 if(existing&&existing.digest!==digest)return {error:'immutable path',code:409};
+                if(!existing)newPaths.push([path,digest]);
             }
             const prior=previous?this.one('SELECT files FROM releases WHERE digest=?',previous.digest):null;
             const old=new Map(prior?JSON.parse(prior.files):[]);
             const changed=plan.files.filter(([path,digest])=>old.get(path)!==digest);
             const stamp=Date.now();
-            for(const [path,digest] of plan.files)this.sql.exec('INSERT OR IGNORE INTO paths VALUES (?,?)',path,digest);
+            for(const [path,digest] of newPaths)this.sql.exec('INSERT INTO paths VALUES (?,?)',path,digest);
             this.sql.exec('INSERT INTO releases VALUES (?,?,?,?)',plan.digest,plan.revision,stamp,JSON.stringify(plan.files));
             this.sql.exec('INSERT OR REPLACE INTO head VALUES (1,?,?,?)',plan.digest,plan.revision,stamp);
             return {ready:true,broadcast:true,changed};
