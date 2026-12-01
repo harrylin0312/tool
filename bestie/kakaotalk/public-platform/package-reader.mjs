@@ -3,9 +3,9 @@ import {createHash} from 'node:crypto';
 import {copyFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 
-const [product, trustFile, output, frontOrigin, liveOrigin, backupBase, historyOption] = process.argv.slice(2);
+const [product, trustFile, output, frontOrigin, liveOrigin, backupBase, ...options] = process.argv.slice(2);
 assert(product && trustFile && output && frontOrigin && liveOrigin && backupBase,
-    'Usage: package-reader.mjs PRODUCT TRUST_JSON NEW_OUTPUT FRONT_ORIGIN LIVE_ORIGIN BACKUP_BASE [--history-attachments]');
+    'Usage: package-reader.mjs PRODUCT TRUST_JSON NEW_OUTPUT FRONT_ORIGIN LIVE_ORIGIN BACKUP_BASE [--history-attachments] [--cloud-distribution]');
 function https(value) {
     const url = new URL(value);
     assert(url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash);
@@ -24,13 +24,19 @@ assert(Array.isArray(pin.transitions) && pin.transitions.length > 0 && pin.trans
     Object.keys(step).sort().join(',') === 'generation,revision' &&
     /^[a-f0-9]{32}$/.test(step.generation) && typeof step.revision === 'string' && /^\d+$/.test(step.revision)));
 
-assert(historyOption===undefined||historyOption==='--history-attachments');
+assert(options.every(value=>['--history-attachments','--cloud-distribution'].includes(value)));
+const cloud=options.includes('--cloud-distribution');
+const history=options.includes('--history-attachments');
+const prefix=cloud?'/'+pin.dataset:'';
+const events=new URL(prefix+'/versions',live);
+if(cloud)events.protocol='wss:';
 const settings = 'export default ' + JSON.stringify({
-    pin, primary: new URL('/data/', live).href, eventsURL: new URL('/versions', live).href, backup: backup.href, ...(historyOption?{historyAttachments:true}:{}),
+    pin,primary:new URL(prefix+'/data/',live).href,eventsURL:events.href,backup:backup.href,
+    ...(history?{historyAttachments:true}:{}),...(cloud?{eventsMode:'websocket'}:{}),
 }) + ';\n';
 const html = readFileSync(join(product, 'reader-v2/index.html'), 'utf8');
 assert(html.includes('connect-src https:;'));
-const fixedHTML = html.replace('connect-src https:;', "connect-src 'self' " + live.origin + ' ' + backup.origin + ';');
+const fixedHTML = html.replace('connect-src https:;', "connect-src 'self' " + live.origin + ' ' + backup.origin + (cloud?' '+events.origin:'') + ';');
 const worker = readFileSync(join(product, 'reader-v2/sw.js'), 'utf8');
 const versionExpression = /const VERSION='([^']+)';/;
 assert(versionExpression.test(worker));

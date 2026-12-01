@@ -1,0 +1,19 @@
+name = "kakao-cipher-v3-isolated"
+main = "worker.mjs"
+compatibility_date = "2026-11-25"
+workers_dev = true
+preview_urls = false
+
+[vars]
+READER_ORIGIN = "https://reader-v3-fixture.pages.dev"
+ALLOWED_DATASETS = "d5b4353bea300abd4074cc84a63c1fcb"
+MAX_BYTES = "134217728"
+MIN_COMMIT_MS = "2500"
+
+[[durable_objects.bindings]]
+name = "CIPHER"
+class_name = "CipherDistribution"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CipherDistribution"]

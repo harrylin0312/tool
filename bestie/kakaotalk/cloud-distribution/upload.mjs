@@ -1,0 +1,127 @@
+import {createHash} from 'node:crypto';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
+import {consume,hex} from '../snapshot-v2/protocol.mjs';
+import {pinnedPublisher} from '../reader-v2/authenticity.mjs';
+import {openArrivals} from '../reader-v2/arrivals.mjs';
+
+export const digestOf=bytes=>createHash('sha256').update(bytes).digest('hex');
+
+export function releasePlan(revision,blobs){
+  const manifest=blobs.get('manifest.json'),digest=digestOf(manifest);
+  return {revision,digest,files:[...blobs].filter(([path])=>path!=='manifest.json')
+    .map(([path,bytes])=>[path,digestOf(bytes)])};
+}
+
+export async function upload({base,token,plan,blobs,beforeRequest=()=>{}}){
+  const json=JSON.stringify(plan);
+  const data=new Map([...blobs.values()].map(bytes=>[digestOf(bytes),bytes]));
+  let requests=0,uploadBytes=0;
+  async function send(path,method,body){
+    beforeRequest();
+    requests++;uploadBytes+=Buffer.byteLength(body);
+    const r=await fetch(new URL('ingest/'+path,base),{method,body,
+      headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(30000),redirect:'error'});
+    if(!r.ok)throw Error('Upload '+path.split('/')[0]+' returned '+r.status);
+    return r;
+  }
+  const {missing}=await (await send('missing','POST',json)).json();
+  if(!Array.isArray(missing)||missing.some(x=>!data.has(x)))throw Error('Cloud returned unknown missing content');
+  for(const hash of missing)await send('blob/'+hash,'PUT',data.get(hash));
+  const result=await (await send('commit','POST',json)).json();
+  if(result.digest!==plan.digest||result.revision!==plan.revision)throw Error('Invalid cloud commit receipt');
+  const status=await (await send('status','POST','{}')).json();
+  if(status.head?.digest!==plan.digest||status.head?.revision!==plan.revision)throw Error('Cloud head does not match receipt');
+  return {revision:plan.revision,digest:plan.digest,requests,uploadBytes,filesUploaded:missing.length,
+    connections:status.connections,storageBytes:status.storageBytes};
+}
+
+async function stage(state,spool){
+  const read=name=>readFileSync(join(state,name));
+  const config=JSON.parse(read('publisher/config.json')),pin=JSON.parse(read('trust.json'));
+  const key=read('reader.key').toString().trim();
+  const blobs=new Map([['manifest.json',read('live-head.json')]]);
+  const add=path=>{
+    if(!blobs.has(path))blobs.set(path,readFileSync(join(config.dest,path)));
+    return blobs.get(path);
+  };
+  const snapshot=await consume(blobs.get('manifest.json'),key,pin.dataset,hash=>add('blocks/'+hash));
+  const {manifest,digest}=snapshot;
+  const index=add('events/'+digest+'.bin');
+  await pinnedPublisher(pin,pin.dataset)(snapshot,{index,signature:hex(add('signatures/'+digest+'.bin'))});
+  await openArrivals({dataset:pin.dataset,...snapshot},key,index);
+  const sidecar='history-attachments/'+digest+'.json';
+  if(existsSync(join(config.dest,sidecar))){
+    const {openAttachment}=await import('../reader-v2/history-attachment.mjs');
+    const publicKey=await crypto.subtle.importKey('spki',Buffer.from(pin.spki,'hex'),
+      {name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+    await openAttachment({...snapshot,secret:key,publicKey},add(sidecar));
+  }
+  const plan=releasePlan(manifest.revision,blobs);
+  const confirmed=join(spool,'confirmed.json');
+  if(existsSync(confirmed)&&JSON.parse(readFileSync(confirmed)).digest===plan.digest)return false;
+  const temp=mkdtempSync(join(spool,'.stage-'));
+  try{
+    for(const [,bytes] of blobs)writeFileSync(join(temp,digestOf(bytes)),bytes,{mode:0o600});
+    writeFileSync(join(temp,'plan.json'),JSON.stringify(plan),{mode:0o600});
+    renameSync(temp,join(spool,'pending'));
+  }finally{rmSync(temp,{recursive:true,force:true});}
+  return true;
+}
+
+export async function uploadOnce(state,spool,origin,tokenFile){
+  const target=new URL(origin);
+  if(target.protocol!=='https:'||target.origin!==origin)throw Error('Exact HTTPS origin required');
+  const token=readFileSync(tokenFile,'utf8').trim();
+  if(token.length<32||token.length>192)throw Error('Invalid local upload token');
+  mkdirSync(spool,{mode:0o700,recursive:true});
+  const pending=join(spool,'pending');
+  if(!existsSync(pending)&&!await stage(state,spool))return null;
+  const plan=JSON.parse(readFileSync(join(pending,'plan.json')));
+  const load=hash=>{
+    if(!/^[a-f0-9]{64}$/.test(hash))throw Error('Invalid spool hash');
+    const bytes=readFileSync(join(pending,hash));
+    if(digestOf(bytes)!==hash)throw Error('Spool integrity mismatch');
+    return bytes;
+  };
+  const blobs=new Map([['manifest.json',load(plan.digest)],...plan.files.map(([path,hash])=>[path,load(hash)])]);
+  const pin=JSON.parse(readFileSync(join(state,'trust.json')));
+  const budgetFile=join(spool,'request-budget.json');
+  const beforeRequest=()=>{
+    const day=new Date().toISOString().slice(0,10);
+    const stored=existsSync(budgetFile)?JSON.parse(readFileSync(budgetFile)):null;
+    const count=stored?.day===day?stored.count:0;
+    if(count>=15000)throw Error('Publisher daily budget exhausted');
+    writeFileSync(budgetFile+'.tmp',JSON.stringify({day,count:count+1}),{mode:0o600});
+    renameSync(budgetFile+'.tmp',budgetFile);
+  };
+  const result=await upload({base:new URL('/'+pin.dataset+'/',target),token,plan,blobs,beforeRequest});
+  const written=join(spool,'confirmed.tmp');
+  writeFileSync(written,JSON.stringify(result),{mode:0o600});
+  renameSync(written,join(spool,'confirmed.json'));
+  rmSync(pending,{force:true,recursive:true});
+  return result;
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  process.umask(0o077);
+  const [state,spool,origin,tokenFile,mode]=process.argv.slice(2);
+  if(!tokenFile||mode&&mode!=='--watch')throw Error('Usage: upload.mjs STATE PRIVATE_SPOOL HTTPS_ORIGIN PRIVATE_TOKEN_FILE [--watch]');
+  let backoff=4000;
+  do{
+    try{
+      const result=await uploadOnce(state,spool,origin,tokenFile);
+      if(result||!mode)console.log(JSON.stringify(result));
+      backoff=4000;
+    }catch(error){
+      if(!mode)throw error;
+      console.warn(JSON.stringify({state:'retry',backoffMs:backoff}));
+      await delay(backoff);
+      backoff=Math.min(120000,backoff*2);
+      continue;
+    }
+    if(mode)await delay(backoff);
+  }while(mode);
+}

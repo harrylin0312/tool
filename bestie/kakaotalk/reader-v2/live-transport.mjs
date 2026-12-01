@@ -1,8 +1,15 @@
 import {fetchBytes,httpsSource} from './cache.mjs';
 import {hex,check} from '../snapshot-v2/protocol.mjs';
 
-export function liveTransport({primary:primaryBase=null,backup=null}={}){
-  const primary=primaryBase?httpsSource(primaryBase):
+let cloudParts=new Map();
+export function liveTransport({primary:primaryBase=null,backup=null,eventsMode='sse'}={}){
+  const cloudFetch=(url,max,signal)=>{
+    const path=new URL(url).pathname.split('/data/').at(-1);
+    const present=cloudParts.get(path);
+    if(present&&present.length<=max&&!signal?.aborted)return Promise.resolve(present);
+    return fetchBytes(url,max,signal);
+  };
+  const primary=primaryBase?httpsSource(primaryBase,eventsMode==='websocket'?cloudFetch:fetchBytes):
     httpsSource('./data/',(url,max,signal)=>fetchBytes(url,max,signal,'same-origin'));
   const mirror=backup?httpsSource(backup):null;
   const withProof=source=>({...source,async proof(digest){
@@ -13,7 +20,9 @@ export function liveTransport({primary:primaryBase=null,backup=null}={}){
   return {source:withProof(primary),fallback:mirror?withProof(mirror):null};
 }
 
-export function watchLive(reader,{eventsURL='./versions'}={}){
+export function watchLive(reader,{eventsURL='./versions',eventsMode='sse'}={}){
+  if(eventsMode==='websocket')return watchCloud(reader,eventsURL);
+  check(eventsMode==='sse','Invalid events mode');
   const versions=new URL(eventsURL,location.href);
   check(versions.protocol==='https:'&&!versions.username&&!versions.password&&!versions.search&&!versions.hash,
     'Invalid Live event URL');
@@ -46,6 +55,66 @@ export function watchLive(reader,{eventsURL='./versions'}={}){
   }
   window.addEventListener('online',resume);
   window.addEventListener('offline',refresh);
+  document.addEventListener('visibilitychange',resume);
+  resume();
+}
+
+function watchCloud(reader,eventsURL){
+  const url=new URL(eventsURL,location.href);
+  check(url.protocol==='wss:'&&!url.username&&!url.password&&!url.search&&!url.hash,'Invalid cloud event URL');
+  let socket,timer,queued,lastDigest,delay=2000;
+  const active=()=>navigator.onLine&&!document.hidden;
+  const refresh=()=>void reader.refresh({offline:!navigator.onLine});
+  function disconnect(){
+    clearTimeout(timer);
+    clearTimeout(queued);
+    queued=null;
+    lastDigest=null;
+    cloudParts.clear();
+    const prior=socket;
+    socket=null;
+    prior?.close();
+  }
+  function connect(){
+    if(!active()||socket)return;
+    const connection=socket=new WebSocket(url);
+    connection.onopen=()=>{delay=2000;};
+    connection.onmessage=event=>{
+      if(connection!==socket||!active()||typeof event.data!=='string'||event.data.length>100000)return;
+      let packet;
+      try{packet=JSON.parse(event.data);}catch{return;}
+      if(!/^[a-f0-9]{64}$/.test(packet?.digest)||packet.digest===lastDigest)return;
+      lastDigest=packet.digest;
+      const nextParts=new Map();
+      if(Array.isArray(packet.files))for(const row of packet.files){
+        if(!Array.isArray(row)||row.length!==2||typeof row[0]!=='string'||typeof row[1]!=='string')continue;
+        if(!/^(?:manifest\.json|blocks\/[a-f0-9]{64}|(?:events|signatures)\/[a-f0-9]{64}\.bin|history-attachments\/[a-f0-9]{64}\.json)$/.test(row[0]))continue;
+        try{nextParts.set(row[0],Uint8Array.from(atob(row[1]),char=>char.charCodeAt(0)));}catch{}
+      }
+      cloudParts=nextParts;
+      if(!queued)queued=setTimeout(()=>{queued=null;if(active())refresh();},300+Math.random()*700);
+    };
+    connection.onerror=()=>connection.close();
+    connection.onclose=()=>{
+      if(connection!==socket)return;
+      socket=null;
+      lastDigest=null;
+      cloudParts.clear();
+      if(!active())return;
+      timer=setTimeout(()=>{refresh();connect();},delay+Math.random()*1000);
+      delay=Math.min(120000,delay*2);
+    };
+  }
+  function resume(){
+    if(document.hidden){disconnect();return;}
+    refresh();
+    if(active()){
+      clearTimeout(timer);
+      connect();
+    }else disconnect();
+  }
+  window.addEventListener('online',resume);
+  window.addEventListener('offline',resume);
   document.addEventListener('visibilitychange',resume);
   resume();
 }

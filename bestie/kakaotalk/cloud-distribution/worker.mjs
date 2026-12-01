@@ -1,0 +1,176 @@
+import {DurableObject} from 'cloudflare:workers';
+
+const digestRE=/^[a-f0-9]{64}$/;
+const fileRE=/^(?:blocks\/[a-f0-9]{64}|(?:events|signatures)\/[a-f0-9]{64}\.bin|history-attachments\/[a-f0-9]{64}\.json)$/;
+const versionRE=/^[1-9]\d{0,19}$/;
+const datasetRE=/^[a-f0-9]{32}$/;
+const cap=2*1024*1024;
+const controlCap=96*1024;
+const streamingCap=48*1024;
+const fail=(status,error)=>Response.json({error},{status});
+const toHex=bytes=>Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
+const sha=async body=>toHex(await crypto.subtle.digest('SHA-256',body));
+const encoder=new TextEncoder();
+const base64=buffer=>{
+    const bytes=new Uint8Array(buffer);
+    let text='';
+    for(let offset=0;offset<bytes.length;offset+=8192)text+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
+    return btoa(text);
+};
+
+async function authorized(request,env){
+    const value=request.headers.get('Authorization');
+    if(!env.INGEST_SECRET||!value?.startsWith('Bearer ')||value.length>200)return false;
+    const [expected,actual]=await Promise.all([sha(encoder.encode(env.INGEST_SECRET)),sha(encoder.encode(value.slice(7)))]);
+    let difference=0;
+    for(let index=0;index<expected.length;index++)difference|=expected.charCodeAt(index)^actual.charCodeAt(index);
+    return difference===0;
+}
+
+async function readBounded(request,limit){
+    const size=Number(request.headers.get('Content-Length'));
+    if(!Number.isSafeInteger(size)||size<=0||size>limit)return null;
+    const body=await request.arrayBuffer();
+    return body.byteLength===size?body:null;
+}
+function validPlan(plan){
+    return plan&&typeof plan.revision==='string'&&versionRE.test(plan.revision)&&typeof plan.digest==='string'&&digestRE.test(plan.digest)&&Array.isArray(plan.files)&&
+      plan.files.length>=3&&plan.files.length<=560&&new Set(plan.files.map(row=>row?.[0])).size===plan.files.length&&
+      plan.files.every(row=>Array.isArray(row)&&row.length===2&&fileRE.test(row[0])&&digestRE.test(row[1])&&
+        (!row[0].startsWith('blocks/')||row[0].slice(7)===row[1]))&&
+      ['events/'+plan.digest+'.bin','signatures/'+plan.digest+'.bin'].every(file=>plan.files.some(row=>row[0]===file));
+}
+
+export default {
+    async fetch(request,env){
+        const url=new URL(request.url);
+        const [,dataset,...segments]=url.pathname.split('/');
+        if(url.search||!datasetRE.test(dataset)||!segments.length||!env.ALLOWED_DATASETS?.split(',').includes(dataset))return fail(404,'route');
+        const route=segments.join('/');
+        const write=route.startsWith('ingest/');
+        if(write){
+            if(request.method!=='PUT'&&request.method!=='POST')return fail(405,'method');
+            if(!await authorized(request,env))return fail(401,'publisher');
+        }else{
+            if(request.method!=='GET')return fail(405,'method');
+            if(request.headers.get('Origin')!==env.READER_ORIGIN||request.headers.has('Authorization')||
+               request.headers.has('Cookie'))return fail(403,'origin');
+            if(route!=='versions'&&route!=='data/manifest.json'&&!fileRE.test(route.slice(5)))return fail(404,'route');
+            if(route!=='versions'&&!route.startsWith('data/'))return fail(404,'route');
+        }
+        const object=env.CIPHER.get(env.CIPHER.idFromName(dataset));
+        const response=await object.fetch(request);
+        if(write||response.status===101)return response;
+        const result=new Response(response.body,response);
+        result.headers.set('Access-Control-Allow-Origin',env.READER_ORIGIN);
+        result.headers.set('Vary','Origin');
+        result.headers.set('X-Content-Type-Options','nosniff');
+        return result;
+    },
+};
+
+export class CipherDistribution extends DurableObject {
+    constructor(ctx,env){
+        super(ctx,env);
+        this.sql=ctx.storage.sql;
+        this.sql.exec('CREATE TABLE IF NOT EXISTS blobs (digest TEXT PRIMARY KEY, body BLOB NOT NULL, born INTEGER NOT NULL)');
+        this.sql.exec('CREATE TABLE IF NOT EXISTS releases (digest TEXT PRIMARY KEY, revision TEXT NOT NULL, stamp INTEGER NOT NULL, files TEXT NOT NULL)');
+        this.sql.exec('CREATE TABLE IF NOT EXISTS head (singleton INTEGER PRIMARY KEY, digest TEXT NOT NULL, revision TEXT NOT NULL, stamp INTEGER NOT NULL)');
+        this.sql.exec('CREATE TABLE IF NOT EXISTS paths (name TEXT PRIMARY KEY, digest TEXT NOT NULL)');
+    }
+    one(query,...args){return this.sql.exec(query,...args).toArray()[0];}
+    head(){return this.one('SELECT digest,revision,stamp FROM head WHERE singleton=1');}
+    async fetch(request){
+        const route=new URL(request.url).pathname.split('/').slice(2).join('/');
+        if(route==='versions'){
+            if(request.headers.get('upgrade')?.toLowerCase()!=='websocket')return fail(426,'upgrade');
+            if(this.ctx.getWebSockets().length>=600)return fail(503,'connections');
+            const {0:client,1:server}=new WebSocketPair();
+            this.ctx.acceptWebSocket(server);
+            const latest=this.head();
+            if(latest)server.send(JSON.stringify({revision:latest.revision,digest:latest.digest}));
+            return new Response(null,{status:101,webSocket:client});
+        }
+        if(route.startsWith('data/')){
+            const file=route.slice(5);
+            const entry=file==='manifest.json'?this.head():this.one('SELECT digest FROM paths WHERE name=?',file);
+            const item=entry&&this.one('SELECT body FROM blobs WHERE digest=?',entry.digest);
+            if(!item)return fail(404,'missing');
+            return new Response(item.body,{headers:{'Content-Type':'application/octet-stream',
+                'Cache-Control':file==='manifest.json'?'no-store':'public, max-age=86400',
+                'ETag':'"'+entry.digest+'"'}});
+        }
+        if(route.startsWith('ingest/blob/')&&request.method==='PUT'){
+            const digest=route.slice(12);
+            if(!digestRE.test(digest))return fail(400,'digest');
+            if(this.one('SELECT 1 AS present FROM blobs WHERE digest=?',digest))return new Response(null,{status:204});
+            const bytes=await readBounded(request,cap);
+            if(!bytes)return fail(413,'blob bound');
+            if(await sha(bytes)!==digest)return fail(422,'blob digest');
+            if(this.sql.databaseSize+bytes.byteLength>Number(this.env.MAX_BYTES))return fail(507,'storage budget');
+            this.sql.exec('INSERT OR IGNORE INTO blobs VALUES (?,?,?)',digest,bytes,Date.now());
+            return new Response(null,{status:204});
+        }
+        if(route==='ingest/status'&&request.method==='POST'){
+            return Response.json({head:this.head()??null,connections:this.ctx.getWebSockets().length,storageBytes:this.sql.databaseSize});
+        }
+        if(route==='ingest/gc'&&request.method==='POST'){
+            const threshold=Date.now()-48*3600000;
+            this.ctx.storage.transactionSync(()=>{
+                this.sql.exec('DELETE FROM releases WHERE stamp<? AND digest NOT IN (SELECT digest FROM releases ORDER BY stamp DESC LIMIT 2)',threshold);
+                this.sql.exec('DELETE FROM paths WHERE name NOT IN (SELECT json_extract(item.value,\'$[0]\') FROM releases r, json_each(r.files) item)');
+                this.sql.exec('DELETE FROM blobs WHERE born<? AND digest NOT IN (SELECT digest FROM releases UNION SELECT digest FROM paths)',threshold);
+            });
+            return Response.json({storageBytes:this.sql.databaseSize});
+        }
+        if((route!=='ingest/commit'&&route!=='ingest/missing')||request.method!=='POST')return fail(404,'route');
+        const bytes=await readBounded(request,controlCap);
+        if(!bytes)return fail(413,'control bound');
+        let plan;
+        try{plan=JSON.parse(new TextDecoder().decode(bytes));}catch{return fail(400,'JSON');}
+        if(!validPlan(plan))return fail(400,'plan');
+        const list=[...new Set([plan.digest,...plan.files.map(row=>row[1])])];
+        const missing=()=>list.filter(digest=>!this.one('SELECT 1 AS present FROM blobs WHERE digest=?',digest));
+        if(route==='ingest/missing')return Response.json({missing:missing()});
+        const outcome=this.ctx.storage.transactionSync(()=>{
+            const previous=this.head();
+            if(previous?.digest===plan.digest)return previous.revision===plan.revision?{ready:true}:{error:'revision mismatch',code:409};
+            if(previous&&BigInt(plan.revision)<=BigInt(previous.revision))return {error:'nonmonotonic',code:409};
+            if(previous&&Date.now()-previous.stamp<Number(this.env.MIN_COMMIT_MS))return {error:'rate',code:429};
+            if(missing().length)return {error:'missing dependencies',code:409};
+            for(const [path,digest] of plan.files){
+                const existing=this.one('SELECT digest FROM paths WHERE name=?',path);
+                if(existing&&existing.digest!==digest)return {error:'immutable path',code:409};
+            }
+            const prior=previous?this.one('SELECT files FROM releases WHERE digest=?',previous.digest):null;
+            const old=new Map(prior?JSON.parse(prior.files):[]);
+            const changed=plan.files.filter(([path,digest])=>old.get(path)!==digest);
+            const stamp=Date.now();
+            for(const [path,digest] of plan.files)this.sql.exec('INSERT OR IGNORE INTO paths VALUES (?,?)',path,digest);
+            this.sql.exec('INSERT INTO releases VALUES (?,?,?,?)',plan.digest,plan.revision,stamp,JSON.stringify(plan.files));
+            this.sql.exec('INSERT OR REPLACE INTO head VALUES (1,?,?,?)',plan.digest,plan.revision,stamp);
+            return {ready:true,broadcast:true,changed};
+        });
+        if(!outcome.ready)return fail(outcome.code,outcome.error);
+        if(outcome.broadcast){
+            const sockets=this.ctx.getWebSockets();
+            if(sockets.length){
+                const candidates=[['manifest.json',plan.digest],...outcome.changed];
+                let budget=0;
+                const packet={revision:plan.revision,digest:plan.digest};
+                if(candidates.every(([,digest])=>{
+                    budget+=this.one('SELECT length(body) AS bytes FROM blobs WHERE digest=?',digest).bytes;
+                    return budget<=streamingCap;
+                })){
+                    packet.files=candidates.map(([path,digest])=>
+                        [path,base64(this.one('SELECT body FROM blobs WHERE digest=?',digest).body)]);
+                }
+                const message=JSON.stringify(packet);
+                for(const socket of sockets)try{socket.send(message);}catch{}
+            }
+        }
+        return Response.json({revision:plan.revision,digest:plan.digest});
+    }
+    webSocketMessage(socket){socket.close(1008,'Read only');}
+    webSocketClose(socket,code){try{socket.close(code===1006?1000:code);}catch{}}
+}
