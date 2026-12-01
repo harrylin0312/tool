@@ -63,6 +63,7 @@ export async function runMobileUat({browser,options,type,fixture,url,ready,state
     const dates=await dateData(page);
     assert.ok(dates.length>1&&dates.every(d=>/^\d{4}\/\d{2}\/\d{2}$/.test(d)));
     assert.equal(new Set(dates).size,dates.length);
+    await page.locator('#latest').click();
     await page.reload();await ready(page,1);
     const tail=await locate(page,750).evaluateHandle(node=>node);
     for(let i=0;i<2;i++){
@@ -88,6 +89,7 @@ export async function runMobileUat({browser,options,type,fixture,url,ready,state
     assert.equal(await page.locator('#latest span').count(),0);
     assert.ok(Math.abs(await offset(page,672)-anchor)<=2);
     assert.equal(await sameNode.evaluate(node=>node.isConnected),true);
+    assert.equal(await locate(page,673).locator('.quoteOriginal').textContent(),'UAT-REVISED-QUOTE');
     setInterrupted(true);await renew(page);await state(page,'保留版本 2');
     assert.equal(await sameNode.evaluate(node=>node.isConnected),true);
     assert.ok(Math.abs(await offset(page,672)-anchor)<=2);
@@ -100,7 +102,24 @@ export async function runMobileUat({browser,options,type,fixture,url,ready,state
       return Math.abs(row.getBoundingClientRect().top-stream.getBoundingClientRect().top-want)<=2;
     },{key:selector(672).slice(1),want:anchor});
     await sameNode.dispose();
-    report('UAT-03/04/06','PASS','edited/translated rows and historical backfill preserve anchor and DOM; background failure retains content; dates are unique across chunks');
+    await page.reload();await ready(page,2);
+    await page.waitForFunction(({key,want})=>{
+      const stream=document.querySelector('#stream'),row=document.getElementById(key);
+      return row&&Math.abs(row.getBoundingClientRect().top-stream.getBoundingClientRect().top-want)<=2;
+    },{key:selector(672).slice(1),want:anchor});
+    const dateLabel=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'})
+      .format(new Date((1795651200+224*163)*1000)).replaceAll('-','/');
+    await page.waitForFunction(expected=>{
+      const floating=document.querySelector('#currentDate'),stream=document.querySelector('#stream');
+      const viewport=stream.getBoundingClientRect();
+      const inline=[...stream.querySelectorAll('.day')].some(el=>{
+        const box=el.getBoundingClientRect();
+        return el.textContent===expected&&box.bottom>viewport.top&&box.top<viewport.bottom;
+      });
+      return floating.hidden?inline:floating.textContent===expected;
+    },dateLabel);
+    assert.equal(await page.evaluate(()=>Object.values(sessionStorage).some(value=>value.includes(location.hash.slice(1)))),false);
+    report('UAT-03/04/06','PASS','edited/translated rows and historical backfill preserve anchor and DOM across refresh and reload; background failure retains content; dates are unique across chunks');
 
     await search(page,'UAT-NEW-3');
     await locate(page,753).locator('.quote').click();

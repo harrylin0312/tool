@@ -18,7 +18,7 @@ execFileSync('sh',[join(root,'reader-v2/pack.sh'),site]);
 const stagedCount=readdirSync(join(site,'reader-v2/backgrounds')).length;
 assert.equal(stagedCount,25);
 assert.deepEqual(readFileSync(join(site,'snapshot-v2/protocol.mjs')),readFileSync(join(root,'snapshot-v2/protocol.mjs')));
-assert.deepEqual(readdirSync(join(site,'reader-v2')).sort(),['adapter.mjs','arrivals.mjs','backgrounds','bookmarks.mjs','cache.mjs','controller.mjs','deployment.mjs','index.html','reading.mjs','sw.js','ui.mjs']);
+assert.deepEqual(readdirSync(join(site,'reader-v2')).sort(),['adapter.mjs','arrivals.mjs','authenticity.mjs','backgrounds','bookmarks.mjs','cache.mjs','controller.mjs','deployment.mjs','index.html','live-settings.mjs','live-transport.mjs','reading.mjs','sw.js','ui.mjs']);
 execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost',
   '-addext','subjectAltName=IP:127.0.0.1','-keyout',join(temp,'key'),'-out',join(temp,'cert')],{stdio:'ignore'});
 chmodSync(join(temp,'key'),0o600);
@@ -124,7 +124,11 @@ async function fixture(count,{mobile=false,compact=false}={}){
       backfill.value.object.data.sent_at=String(epoch+1000);
       const translated=message(count-81,count);
       translated.value.translations=[{message:translated.value.object.id,original_version:'1',locale:'zh-Hant',text:'UAT-TRANSLATION '.repeat(60)}];
-      revisions.push(edited,backfill,translated);
+      const requoted=message(count-77,count);
+      requoted.value.object.version='2';
+      requoted.value.reply={child:requoted.value.object.id,target_native:String(count-82),
+        preview:'UAT-REVISED-QUOTE',evidence:'native'};
+      revisions.push(edited,backfill,translated,requoted);
     }
     const delta=await encryptSegment({...batch,mode:'delta',start:manifest.end,end:String(mobile?110:101+i),
       replace_legacy_and_mappings:false,records:revisions},dataset,secret,524288,store);
@@ -202,16 +206,21 @@ try{
     const messages=await page.locator('#stream [id^="m-"]').count();
     assert.ok(messages<=480);
     const pane=page.locator('#stream');
-    // Repeated ordinary boundary crossings retain prior DOM and append in chronological order.
-    for(let i=0;i<8;i++){
-      const previous=await pane.locator('[id^="m-"]').count();
-      await pane.evaluate(e=>e.scrollTop=e.scrollHeight);
-      await page.waitForFunction(n=>document.querySelectorAll('#stream [id^="m-"]').length>n,previous);
+    // Continue across both boundaries, even when the DOM window stops growing.
+    let peak=messages;
+    for(const forward of [true,false]){
+      for(let i=0;i<(forward?10:7);i++){
+        const edge=forward?'lastElementChild':'firstElementChild';
+        const previous=await pane.evaluate((el,edge)=>el[edge].id,edge);
+        await pane.evaluate((el,forward)=>el.scrollTop=forward?el.scrollHeight:0,forward);
+        await page.waitForFunction(({edge,previous})=>document.querySelector('#stream')[edge].id!==previous,
+          {edge,previous});
+        peak=Math.max(peak,await pane.locator('[id^="m-"]').count());
+      }
     }
-    const expanded=await pane.locator('[id^="m-"]').count();
-    assert.ok(expanded>=2000);
+    assert.ok(peak<=720);
     await page.locator('#latest').click();await page.locator('#latest').waitFor({state:'hidden'});
-    report('STRESS','PASS',{initial,messages,expanded,dom,duration,heap});
+    report('STRESS','PASS',{initial,messages,peak,dom,duration,heap});
     await ctx.close();
   }else if(suite==='mobile-uat'){
     const {runMobileUat}=await import('./mobile-uat-browser.mjs');

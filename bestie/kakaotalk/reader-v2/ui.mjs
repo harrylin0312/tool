@@ -29,7 +29,7 @@ const displayedTranslation=text=>chineseNicknames?localizedTranslation(text):tex
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
 function toast(t){clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,2200)}
 function renderMessage(m,cont=false){if(m.type==='system')return `<div class="system" id="m-${m.id}">${esc(m.o)}</div>`;const q=m.reply?find(m.reply):null;const quote=q?`<div class="quoteWrap"><button class="quote" data-jump="${q.id}" aria-label="跳轉至被回覆訊息"><div class="quoteTitle">↳ 回覆 ${esc(name(q))}</div><div class="quoteOriginal">${esc(m.replyPreview||q.o||labels[q.type]||'其他訊息')}</div>${q.t?`<div class="quoteTranslation">${esc(displayedTranslation(q.t))}</div>`:''}</button></div>`:'';const missingQuote=!q&&(m.replyNative||m.replyPreview)?`<div class="quoteWrap"><div class="quote"><div class="quoteTitle">↳ 原訊息暫不可用</div><div class="quoteOriginal">${esc(m.replyPreview||'')}</div></div></div>`:'';const content=m.recalled?`<div class="original muted">${esc(m.o)}</div>`:m.type==='text'?`<div class="original">${esc(m.o)}</div><div class="translation">${esc(displayedTranslation(m.t)||'翻譯尚未完成')}</div>`:`<div class="media">${icon(labels[m.type]?m.type:'file')} ${esc(labels[m.type]||labels.unknown)}</div>`;const count=threadCounts.get(m.id)||0;return `<article class="msg${cont?' cont':''}" id="m-${m.id}">${cont?'<div class="avatarSpacer"></div>':avatar(m)}<div class="body">${cont?'':`<div class="author">${esc(name(m))}${m.historical?' <span class="muted">· 歷史紀錄</span>':''}</div>`}<div class="line"><div class="bubble" data-message="${m.id}" tabindex="0" aria-label="${esc(name(m))} 的訊息，長按或按 Enter 開啟操作">${quote}${missingQuote}${content}</div><span class="time">${saved.has(m.id)?icon('saved'):''}${m.time}</span></div>${count&&!view?`<button class="thread" data-thread="${m.id}" aria-label="開啟討論串，${count} 則回覆">${icon('reply')} ${count}</button>`:''}</div></article>`}
-const CHUNK=240;
+const CHUNK=240, WINDOW_ROWS=3*CHUNK;
 let firstRow=0,lastRow=0,rows=[],mainAnchor=null,currentDigest=null,currentGeneration=null;
 let unread=new Set(),unreadUnknown=false,divider=null,coldPosition=true,openingDigest=null;
 let lastScroll=0,readingUntil=0,layoutAnchor=null;
@@ -44,17 +44,48 @@ function trackLayout(){
   const date=view?null:find(layoutAnchor?.id)?.d;
   const inline=date?stream.querySelector(`.day[data-date="${date}"]`)?.getBoundingClientRect():null;
   const viewport=stream.getBoundingClientRect();
-  currentDate.hidden=!date||Boolean(inline&&inline.top>=viewport.top&&inline.bottom<=viewport.bottom);
+  currentDate.hidden=!date||Boolean(inline&&inline.bottom>viewport.top+1&&inline.top<viewport.bottom);
   if(!currentDate.hidden){
     const label=formatDate(date);
     if(currentDate.textContent!==label)currentDate.textContent=label;
   }
 }
+let width=stream.clientWidth,height=stream.clientHeight;
 new ResizeObserver(()=>{
-  restoreAnchor(layoutAnchor);
+  if(width===stream.clientWidth&&height===stream.clientHeight)return;
+  width=stream.clientWidth;height=stream.clientHeight;
+  // If native scrolling has already moved past the saved offset, keep the newer position.
+  if(Math.abs(stream.scrollTop-lastScroll)<2)restoreAnchor(layoutAnchor);
   trackLayout();
 }).observe(stream);
-document.fonts?.ready.then(()=>{restoreAnchor(layoutAnchor);trackLayout();});
+document.fonts?.ready.then(()=>{
+  if(Math.abs(stream.scrollTop-lastScroll)<2)restoreAnchor(layoutAnchor);
+  trackLayout();
+});
+let viewportSave=0;
+const viewportKey=namespace+'-viewport';
+function rememberViewport(){
+  if(currentDigest===null)return;
+  const mark=anchor();
+  try{
+    sessionStorage.setItem(viewportKey,JSON.stringify({mark,thread:view,main:mainAnchor?.mark??null,tail:!view&&atBottom()}));
+  }catch{}
+}
+function queueViewportSave(){
+  if(!viewportSave)viewportSave=setTimeout(()=>{viewportSave=0;rememberViewport();},250);
+}
+function previousViewport(){
+  try{
+    const data=JSON.parse(sessionStorage.getItem(viewportKey));
+    const valid=mark=>mark&&/^(message|history)_[a-f0-9]{64}$/.test(mark.id)&&
+      Number.isFinite(mark.offset)&&Math.abs(mark.offset)<=1e6;
+    if(data?.tail===false&&valid(data.mark)){
+      return {mark:data.mark,thread:typeof data.thread==='string'?data.thread:null,main:valid(data.main)?data.main:null};
+    }
+  }catch{}
+  return null;
+}
+window.addEventListener('pagehide',rememberViewport);
 const signatures=new WeakMap();
 function rowsForView(){return messages.filter(m=>view?m.thread===view&&m.id!==view:m.main)}
 function anchor(){
@@ -123,6 +154,13 @@ function paint(){
 function loadEarlier(start,mark=anchor()){
   if(start>=firstRow)return;
   const oldStart=firstRow;
+  if(!view&&lastRow-start>WINDOW_ROWS){
+    firstRow=start;
+    lastRow=start+WINDOW_ROWS;
+    paint();
+    restoreAnchor(mark);
+    return;
+  }
   const prefix=document.createDocumentFragment();
   for(const [,html] of entries(start,oldStart))prefix.append(nodeFor(html));
   const oldHead=rows[oldStart];
@@ -136,6 +174,14 @@ function loadEarlier(start,mark=anchor()){
 }
 function loadLater(){
   const end=Math.min(rows.length,lastRow+CHUNK);
+  if(!view&&end-firstRow>WINDOW_ROWS){
+    const mark=anchor();
+    lastRow=end;
+    firstRow=end-WINDOW_ROWS;
+    paint();
+    restoreAnchor(mark);
+    return;
+  }
   const suffix=document.createDocumentFragment();
   for(const [,html] of entries(lastRow,end,false))suffix.append(nodeFor(html));
   stream.append(suffix);lastRow=end;syncDivider();
@@ -305,7 +351,7 @@ stream.addEventListener('scroll',()=>{
     if(firstRow>0&&stream.scrollTop<120)loadEarlier(Math.max(0,firstRow-CHUNK));
     else if(lastRow<rows.length&&stream.scrollHeight-stream.scrollTop-stream.clientHeight<120)loadLater();
   }
-  trackLayout();updateLatest();
+  trackLayout();updateLatest();queueViewportSave();
 },{passive:true});stream.addEventListener('contextmenu',e=>{const b=e.target.closest('[data-message]');if(b&&!e.target.closest('button')){e.preventDefault();cancelPress();showMenu(b.dataset.message,e.clientX,e.clientY)}});stream.addEventListener('keydown',e=>{const b=e.target.closest('[data-message]');if(b&&e.target===b&&['Enter',' ','ContextMenu'].includes(e.key)){e.preventDefault();const r=b.getBoundingClientRect();showMenu(b.dataset.message,r.left,r.bottom)}});
 async function copy(t){try{await navigator.clipboard.writeText(t);toast('已複製')}catch{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch{}a.remove();toast(ok?'已複製':'此瀏覽器不允許剪貼簿操作')}}
 for(const b of document.querySelectorAll('[data-panel]')){b.innerHTML=icon(b.dataset.panel);b.setAttribute('aria-pressed','false');b.onclick=()=>active===b.dataset.panel?closePanel():openPanel(b.dataset.panel)}$('#backThread').innerHTML=icon('left');$('#backThread').onclick=returnMain;$('#panelClose').innerHTML=icon('close');$('#panelClose').onclick=closePanel;$('#panelBack').innerHTML=icon('left');$('#panelBack').onclick=()=>{person=null;searchResults()};$('#shade').onclick=closeMenu;latest.onclick=()=>{
@@ -333,7 +379,7 @@ $('#status').addEventListener('click',async()=>{
   const token=cacheRecovery;
   if(!confirm('確認使用正確的解鎖連結後，才清除無法驗證的本機資料。清除後會失去這份本機版本下界，首次重新連線可能收到已認證的舊版本。確定繼續？'))return;
   try{await reader.discardUnreadableCache(token);await reader.refresh();}
-  catch{toast('快取已更動，請重試')}
+  catch{toast('快取已更動，請到設定更新資料後再次確認')}
 });
 function applyReaderState({phase,visible,recovery,stage}){
   if(phase==='arrivals'){
@@ -383,6 +429,14 @@ function applyReaderState({phase,visible,recovery,stage}){
   messageIndex=new Map(messages.map(m=>[m.id,m]));threadCounts=new Map();
   for(const m of messages)if(m.thread)threadCounts.set(m.thread,(threadCounts.get(m.thread)||0)+1);
   if(view&&!find(view)){view=null;$('#backThread').hidden=true;$('#title').textContent='안 고독한 유지방';$('#status').textContent=readerStatus;}
+  const resume=first?previousViewport():null;
+  if(resume?.thread&&find(resume.thread)&&find(resume.mark.id)?.thread===resume.thread){
+    view=resume.thread;
+    mainAnchor=resume.main?{mark:resume.main}:null;
+    $('#backThread').hidden=false;
+    $('#title').textContent='討論串';
+    $('#status').textContent=`${threadCounts.get(view)??0} 則回覆`;
+  }
   if(first){const last=messages.filter(m=>m.main&&m.d).at(-1);if(last){selectedDay=last.d;month=last.d.slice(0,7);}}
   rows=rowsForView();
   const preserved=loaded?rows.findIndex(m=>m.id===loaded):-1;
@@ -400,8 +454,14 @@ function applyReaderState({phase,visible,recovery,stage}){
   unreadUnknown=visible.unreadUnknown;
   stopReading();
   if(first||(switched&&preserved<0&&anchorIndex<0)){
-    resetView();
-    if(!view)goBottom(false);
+    if(resume&&rows.some(row=>row.id===resume.mark.id)){
+      coldPosition=false;
+      resetView(resume.mark.id);
+      restoreAnchor(resume.mark);
+    }else{
+      resetView();
+      if(!view)goBottom(false);
+    }
   }else{
     firstRow=view?0:preserved>=0?preserved:Math.max(0,anchorIndex<0?rows.length-CHUNK:anchorIndex-12);
     const preservedEnd=loadedEnd?rows.findIndex(m=>m.id===loadedEnd):-1;
@@ -409,6 +469,13 @@ function applyReaderState({phase,visible,recovery,stage}){
     if(anchorIndex>=0){
       firstRow=Math.min(firstRow,anchorIndex);
       lastRow=Math.max(lastRow,anchorIndex+1);
+    }
+    if(!view&&lastRow-firstRow>WINDOW_ROWS){
+      if(bottom)firstRow=lastRow-WINDOW_ROWS;
+      else{
+        firstRow=Math.max(firstRow,anchorIndex-CHUNK);
+        lastRow=Math.min(lastRow,firstRow+WINDOW_ROWS);
+      }
     }
     paint();
     if(bottom)goBottom(false);else restoreAnchor(mark);
