@@ -19,3 +19,34 @@ export function migrateBookmarks(ids, mappings, sourceRef, messages) {
   }
   return [...result];
 }
+
+// Matches the P2 source reference derived from ["local-bilingual-html"].
+const reviewedSource='0b418c51f8f75174621121c662bfd2a7bd083fd18a26f70d36b2dc8464c6cd83';
+const legacyId=value=>typeof value==='string'&&/^m\d{1,40}$/.test(value);
+export const MAX_BOOKMARK_IMPORT_BYTES=64*1024;
+
+export function resolveBookmarkImport(packet,dataset,mappings,messages) {
+  if(!packet || packet.version!==1 || packet.dataset!==dataset ||
+    !/^[a-f0-9]{32}$/.test(dataset) || !Array.isArray(packet.legacyIds) ||
+    !packet.legacyIds.length || packet.legacyIds.length>1024 || !packet.legacyIds.every(legacyId) ||
+    !Array.isArray(packet.pairs) || packet.pairs.length>packet.legacyIds.length){
+    throw Error('無法辨識這個聊天室的舊收藏遷移檔');
+  }
+  let origin;
+  try{origin=new URL(packet.origin);}catch{throw Error('舊收藏來源無效');}
+  if(origin.protocol!=='https:'||origin.origin!==packet.origin||
+      typeof packet.path!=='string'||!/^\/(?!\/)[^?#]*$/.test(packet.path)){
+    throw Error('舊收藏來源無效');
+  }
+  const requested=new Set(packet.legacyIds), targets=new Map(), localIds=new Set();
+  for(const pair of packet.pairs){
+    if(!Array.isArray(pair)||pair.length!==2||!requested.has(pair[0])||!legacyId(pair[1])||
+        targets.has(pair[0])||localIds.has(pair[1])){
+      throw Error('舊收藏遷移檔有重複或不明的對照');
+    }
+    targets.set(pair[0],pair[1]);
+    localIds.add(pair[1]);
+  }
+  const matched=migrateBookmarks([...localIds],mappings,reviewedSource,messages);
+  return {matched,unresolved:requested.size-matched.length};
+}

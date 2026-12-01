@@ -39,6 +39,8 @@ async function reset(count){
     message(5,'{"feedType":9}','0'),
     {section:'legacy',value:{id:id('history',1),version:'1',data:{body:'reviewed history',author:'legacy',precision:'unknown',timestamp:null,confidence:'reviewed'}}},
     {section:'mapping',value:{source_ref:sourceRef,legacy_id:'previous-1',object_id:id('message',1)}},
+    {section:'mapping',value:{source_ref:'0b418c51f8f75174621121c662bfd2a7bd083fd18a26f70d36b2dc8464c6cd83',
+      legacy_id:'m7',object_id:id('message',7)}},
     ...Array.from({length:count-5},(_,i)=>message(i+6,'sample message '+i))];
   const batch={mode:'snapshot',schema_version:'2',generation,start:'0',end:'1',replace_legacy_and_mappings:true,records};
   const checkpoint=await encryptSegment(batch,dataset,secret,2**19,(h,b)=>blocks.set(h,b));
@@ -246,6 +248,31 @@ try{
       await page.locator('#chineseNicknames').check();
       await page.locator('#panelClose').click();
       assert.equal(await root.locator('.translation').textContent(),localized);
+    });
+    await execute('reviewed browser export merges prior bookmarks and preserves explicit removals',async()=>{
+      await page.locator('[data-panel=bookmark]').click();
+      const packet={version:1,dataset,origin:'https://old.example.test',path:'/chat/',legacyIds:['m77','m99'],
+        pairs:[['m77','m7']]};
+      const select=source=>page.locator('#legacyBookmarkFile').setInputFiles({
+        name:'bookmarks.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(source)),
+      });
+      const imported=page.locator('#panelBody .result [data-jump="'+id('message',7)+'"]').first();
+      await select({...packet,dataset:'0'.repeat(32)});
+      await page.getByText('無法辨識這個聊天室的舊收藏遷移檔',{exact:true}).waitFor();
+      assert.equal(await imported.count(),0);
+      await select(packet);
+      await imported.waitFor();
+      await page.getByText('新增 1 筆收藏，1 筆待核對',{exact:true}).waitFor();
+      await page.locator('#panelBody [data-jump="'+id('message',1)+'"]').first().waitFor();
+      await page.locator('#panelBody [data-save="'+id('message',7)+'"]').click();
+      assert.equal(await imported.count(),0);
+      await page.reload();
+      await waitRevision(page,1);
+      await page.locator('[data-panel=bookmark]').click();
+      await select(packet);
+      await page.getByText('新增 0 筆收藏，1 筆待核對',{exact:true}).waitFor();
+      assert.equal(await imported.count(),0);
+      await page.locator('#panelClose').click();
     });
     if(type==='chromium')await execute('mobile touch hold release preserves menu and saves bookmark',async()=>{
       const cdp=await ctx.newCDPSession(page);

@@ -52,3 +52,16 @@
 這段只讀當前頁的舊書籤，輸出沒有聊天本文或解鎖連結。正式對照依序用已驗證的正式舊 ID、本機 HTML 舊 ID 及 P2 穩定 ID；以既有 `migrateBookmarks` 的單對單檢查驗證。舊正式快照的解鎖材料經私人檔案的 stdin 提供給既有比較器。未確認的 ID 保留待審。
 
 驗收範圍不含真實停機新到訊、舊列編輯與收回、iPhone 私人 HTTPS 或正式收藏遷移。正式庫、既有 R2-A 與對外站未變更。
+
+### 為 Reader 產生舊收藏遷移檔
+
+有舊頁面的完整解鎖連結、同一 origin 與路徑匯出的收藏 JSON、舊頁面加密 HTML，以及已用於 P2 對照的本機歷史 HTML 後，可在私有目錄執行：
+
+```sh
+node r2b-integration/compare_official.mjs "$OLD_ENCRYPTED_HTML" "$LOCAL_HTML" "$IMPORT_JSON" \
+  --bookmarks "$BROWSER_EXPORT_JSON" "$DATASET_ID" < "$PRIVATE_OLD_LINK_FILE"
+```
+
+`DATASET_ID` 是目的 Reader 網址的 `dataset` 查詢值。輸出以 0600 新檔建立，只包含匯出的舊 ID、唯一核對到的本機別名及資料集識別。比較器驗證舊快照密文與匯出來源，並以相同時間、作者及原文重建唯一映射。原本不帶 `--bookmarks` 的唯讀稽核模式仍可使用。
+
+在目的 Reader 的「書籤 → 我的收藏 → 匯入舊收藏」選擇產物。Reader 只以目前已驗證的 P2 映射解析穩定 ID，保留既有收藏和設定，並回報新增及待核對筆數。已匯入後手動取消的項目在重跑時不會被加回。正式舊連結與原設定檔匯出仍由使用者提供。

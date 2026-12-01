@@ -4,7 +4,7 @@ import {liveTransport,watchLive} from './live-transport.mjs';
 import {openArrivals} from './arrivals.mjs';
 import {createReader,readUnlockLink,scheduleRefresh} from './controller.mjs';
 import {readingStore} from './reading.mjs';
-import {migrateBookmarks} from './bookmarks.mjs';
+import {MAX_BOOKMARK_IMPORT_BYTES,migrateBookmarks,resolveBookmarkImport} from './bookmarks.mjs';
 import {httpsSource} from './cache.mjs';
 import {DATA_BASE,SPECIAL_AUTHOR_IDS,LEGACY_BOOKMARK_SOURCES} from './deployment.mjs';
 'use strict';
@@ -287,7 +287,34 @@ function openPanel(p){resultLimit=120;closeMenu();active=p;panel.hidden=false;do
 let resultLimit=120;
 function moreRows(count){return count>resultLimit?'<button class="action" data-more-results>顯示更多</button>':''}
 function searchResults(){const q=query.trim().normalize('NFKC').toLocaleLowerCase();const match=s=>String(s).normalize('NFKC').toLocaleLowerCase().includes(q);const people=q?Object.entries(authors).filter(([id,a])=>match(a.n)):[];const rows=messages.filter(m=>m.type!=='system'&&(person?m.a===person:q&&(match(m.o)||match(m.t)||match(localizedTranslation(m.t))))).sort(sort).reverse();$('#panelBack').hidden=!person;$('#panelTitle').textContent=person?authors[person].n:'搜尋';$('#query').hidden=!!person;$('#results').innerHTML=(!person&&people.length?`<div class="section">用戶 · ${people.length}</div>`+people.map(([id,a])=>`<div class="result">${avatar({a:id})}<button class="content" data-person="${id}">${esc(a.n)}<div class="sub">查看所有發言</div></button><button class="arrow" data-person="${id}" aria-label="查看發言">${icon('right')}</button></div>`).join(''):'')+`<div class="section">${person?'所有發言':'訊息'} · ${rows.length}</div>`+(rows.length?rows.slice(0,resultLimit).map(m=>result(m)).join('')+moreRows(rows.length):`<div class="empty">${q?'沒有符合的訊息':'輸入人名或原文／翻譯關鍵字'}</div>`)}
-function bookmarks(){let day='';const rows=messages.filter(m=>m.type!=='system'&&(tab==='manual'?saved.has(m.id):specialAuthor!==null&&m.a===specialAuthor)).sort(sort).reverse();pb.innerHTML=`<div class="tabbar"><button data-tab="manual" class="${tab==='manual'?'on':''}">我的收藏</button><button data-tab="yudi" class="${tab==='yudi'?'on':''}">유디❤️</button></div>`+(rows.length?rows.slice(0,resultLimit).map(m=>{let h='';if(day!==m.d){day=m.d;h=`<div class="section">${day.replaceAll('-',' / ')}</div>`}return h+result(m,true)}).join('')+moreRows(rows.length):'<div class="empty">目前沒有收藏</div>')}
+function bookmarks(){let day='';const rows=messages.filter(m=>m.type!=='system'&&(tab==='manual'?saved.has(m.id):specialAuthor!==null&&m.a===specialAuthor)).sort(sort).reverse();pb.innerHTML=`<div class="tabbar"><button data-tab="manual" class="${tab==='manual'?'on':''}">我的收藏</button><button data-tab="yudi" class="${tab==='yudi'?'on':''}">유디❤️</button></div>`+(tab==='manual'?'<button type="button" class="action" id="chooseLegacyBookmarks">匯入舊收藏</button><input id="legacyBookmarkFile" type="file" accept=".json,application/json" hidden>':'')+(rows.length?rows.slice(0,resultLimit).map(m=>{let h='';if(day!==m.d){day=m.d;h=`<div class="section">${day.replaceAll('-',' / ')}</div>`}return h+result(m,true)}).join('')+moreRows(rows.length):'<div class="empty">目前沒有收藏</div>')}
+function addMigratedBookmarks(ids){
+  const storedMarkers=load('-migrated',[]);
+  const marker=new Set(Array.isArray(storedMarkers)?storedMarkers:[]);
+  const pending=ids.filter(id=>!marker.has(id));
+  const storedBookmarks=load('-saved',[...saved]);
+  const existing=new Set(Array.isArray(storedBookmarks)?storedBookmarks:saved);
+  const added=pending.filter(id=>!existing.has(id)).length;
+  if(pending.length){
+    const next=new Set([...existing,...pending]);
+    if(!save('-saved',[...next]))throw Error('本機儲存不可用，請重新匯入');
+    saved=next;
+    if(!save('-migrated',[...new Set([...marker,...pending])]))throw Error('已儲存收藏，但無法記錄匯入進度');
+  }
+  return added;
+}
+let legacyBookmarkMappings=[];
+async function importLegacyBookmarks(file){
+  if(file.size>MAX_BOOKMARK_IMPORT_BYTES)throw Error('舊收藏遷移檔過大');
+  const data=JSON.parse(await file.text());
+  const {matched,unresolved}=resolveBookmarkImport(data,datasetKey,legacyBookmarkMappings,messages);
+  const count=addMigratedBookmarks(matched);
+  const mark=anchor();
+  paint();
+  restoreAnchor(mark);
+  if(active==='bookmark')bookmarks();
+  toast(`新增 ${count} 筆收藏，${unresolved} 筆待核對`);
+}
 function calendar(){const [y,m]=month.split('-').map(Number);const first=new Date(y,m-1,1).getDay(),days=new Date(y,m,0).getDate();const has=new Set(messages.filter(x=>x.main&&x.d).map(x=>x.d));pb.innerHTML=`<div class="monthNav"><button data-month="-1" aria-label="上個月">${icon('left')}</button><b>${y} 年 ${m} 月</b><button data-month="1" aria-label="下個月">${icon('right')}</button></div><div class="dayGrid">${['日','一','二','三','四','五','六'].map(s=>`<span class="muted">${s}</span>`).join('')}${'<span></span>'.repeat(first)}${Array.from({length:days},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0');return `<button data-day="${d}" ${has.has(d)?'':'disabled'} class="${has.has(d)?'has':''} ${d===selectedDay?'selected':''}">${i+1}</button>`}).join('')}</div><div class="note">有底色的日期包含聊天記錄。</div><label class="section" for="day">日期</label><input class="field" type="date" id="day" value="${selectedDay}"><div class="section">時間（選填）</div><input class="field" type="time" id="time"><button class="action primary" id="datego">跳轉</button><div class="note">定位到指定日期，當下或之後的第一則訊息。</div>`;$('#day').onchange=e=>{if(e.target.value){selectedDay=e.target.value;month=selectedDay.slice(0,7);calendar()}}}
 function settings(){pb.innerHTML=`<label class="setting">使用中文暱稱 <input id="chineseNicknames" type="checkbox" ${chineseNicknames?"checked":""}></label><div class="section">聊天背景</div><div class="swatches">${['#161616','#354d5d','#4b3e4b','#3e4239'].map(c=>`<button data-bg="${c}" class="${!prefs.custom&&!prefs.preset&&prefs.color===c?'on':''}" style="background:${c}" aria-label="背景 ${c}"></button>`).join('')}</div><div class="section">背景圖片</div><div class="preset-grid"><button type="button" id="custombg" class="custom-tile ${prefs.custom?'on':''}" aria-pressed="${Boolean(prefs.custom)}" aria-label="選擇自訂背景圖片"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg><span>自訂圖片</span>${prefs.custom?'<span class="tick">✓</span>':''}</button>${presets.map((p,i)=>`<button data-preset="${p.id}" class="${!prefs.custom&&prefs.preset===p.id?'on':''}" aria-pressed="${!prefs.custom&&prefs.preset===p.id}" aria-label="背景圖片 ${i+1}"><img src="${p.thumb}" alt="背景 ${i+1}" loading="lazy" decoding="async">${!prefs.custom&&prefs.preset===p.id?'<span class="tick">✓</span>':''}</button>`).join('')}</div><input type="file" id="wallfile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><div class="setting"><span>亮度 <span id="brightval">${prefs.brightness}%</span></span><input aria-label="背景亮度" type="range" id="brightness" min="20" max="100" value="${prefs.brightness}"></div><div class="setting"><span>模糊 <span id="blurval">${prefs.blur}px</span></span><input aria-label="背景模糊" type="range" id="blur" min="0" max="20" value="${prefs.blur}"></div><button class="action" id="resetbg">恢復預設背景</button><div class="note">自訂圖片只在本機處理。預設圖片選擇後才載入完整版。</div><div class="section">連線與資料</div><div class="setting"><span>資料來源</span><span class="muted">P3 加密快照</span></div><div class="setting"><span>P3 快照</span><span class="muted">${esc(readerStatus)}</span></div><div class="note">密文快取保存在本機，解密金鑰只保留於網址片段及頁面記憶體。瀏覽器可能將完整網址保留在歷史紀錄。</div><button class="action" id="refreshData">更新資料</button><div class="note">重新開啟網頁需要解鎖連結。</div>`;for(const k of ['brightness','blur'])$('#'+k).oninput=e=>{prefs[k]=+e.target.value;applyBg();$('#'+(k==='blur'?'blurval':'brightval')).textContent=prefs[k]+(k==='blur'?'px':'%');save('-prefs',prefs)}}
 function applyBg(){$('#wall').style.backgroundColor=prefs.color;$('#wall').style.backgroundImage=prefs.custom&&bgUrl?`url("${bgUrl}")`:(!prefs.custom&&presets.find(p=>p.id===prefs.preset)?`url("${presets.find(p=>p.id===prefs.preset).full}")`:'none');$('#wall').style.filter=`blur(${prefs.blur}px)`;$('#wallShade').style.background=`rgba(0,0,0,${1-prefs.brightness/100})`}
@@ -360,8 +387,13 @@ for(const b of document.querySelectorAll('[data-panel]')){b.innerHTML=icon(b.dat
   goBottom();
 };
 $('#retryLoad').onclick=()=>reader?.refresh({offline:!navigator.onLine});
-$('#app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if('moreResults' in d){resultLimit+=120;if(active==='search')searchResults();else bookmarks();return}if(d.jump){jump(d.jump);return}if(d.thread){thread(d.thread);return}if(d.save){toggle(d.save);return}if(d.person){person=d.person;searchResults();return}if(d.tab){tab=d.tab;bookmarks();return}if(d.menu){const id=ctx,m=find(id),a=d.menu;closeMenu();if(!m)return;if(a==='save')toggle(id);else copy(a==='original'?m.o:a==='translated'?displayedTranslation(m.t):m.o+'\n'+displayedTranslation(m.t));return}if(d.day){selectedDay=d.day;calendar();return}if(d.month){const [y,m]=month.split('-').map(Number),dt=new Date(y,m-1+Number(d.month),1);month=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');calendar();return}if(b.id==='datego'){const day=$('#day').value,t=$('#time').value||'00:00',m=messages.filter(m=>m.main&&m.d===day&&m.time>=t).sort(sort)[0];m?jump(m.id):toast('該日期與時間沒有後續訊息');return}if(b.id==='custombg'){$('#wallfile').click();return}if(d.preset&&presets.some(p=>p.id===d.preset)){prefs.preset=d.preset;prefs.custom=false;save('-prefs',prefs);applyBg();settings();return}if(d.bg){prefs.color=d.bg;prefs.custom=false;prefs.preset=null;save('-prefs',prefs);applyBg();settings();return}if(b.id==='resetbg'){prefs={color:'#161616',custom:false,preset:null,brightness:100,blur:0};save('-prefs',prefs);setBlob(null);imageStore('delete').catch(()=>{});settings();return}if(b.id==='refreshData'){closePanel();reader?.refresh();return}});
-$('#app').addEventListener('change',async e=>{if(e.target.id==='chineseNicknames'){
+$('#app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if('moreResults' in d){resultLimit+=120;if(active==='search')searchResults();else bookmarks();return}if(d.jump){jump(d.jump);return}if(d.thread){thread(d.thread);return}if(d.save){toggle(d.save);return}if(d.person){person=d.person;searchResults();return}if(d.tab){tab=d.tab;bookmarks();return}if(d.menu){const id=ctx,m=find(id),a=d.menu;closeMenu();if(!m)return;if(a==='save')toggle(id);else copy(a==='original'?m.o:a==='translated'?displayedTranslation(m.t):m.o+'\n'+displayedTranslation(m.t));return}if(d.day){selectedDay=d.day;calendar();return}if(d.month){const [y,m]=month.split('-').map(Number),dt=new Date(y,m-1+Number(d.month),1);month=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');calendar();return}if(b.id==='datego'){const day=$('#day').value,t=$('#time').value||'00:00',m=messages.filter(m=>m.main&&m.d===day&&m.time>=t).sort(sort)[0];m?jump(m.id):toast('該日期與時間沒有後續訊息');return}if(b.id==='chooseLegacyBookmarks'){$('#legacyBookmarkFile').click();return}if(b.id==='custombg'){$('#wallfile').click();return}if(d.preset&&presets.some(p=>p.id===d.preset)){prefs.preset=d.preset;prefs.custom=false;save('-prefs',prefs);applyBg();settings();return}if(d.bg){prefs.color=d.bg;prefs.custom=false;prefs.preset=null;save('-prefs',prefs);applyBg();settings();return}if(b.id==='resetbg'){prefs={color:'#161616',custom:false,preset:null,brightness:100,blur:0};save('-prefs',prefs);setBlob(null);imageStore('delete').catch(()=>{});settings();return}if(b.id==='refreshData'){closePanel();reader?.refresh();return}});
+$('#app').addEventListener('change',async e=>{if(e.target.id==='legacyBookmarkFile'&&e.target.files[0]){
+  const file=e.target.files[0];
+  e.target.value='';
+  try{await importLegacyBookmarks(file)}catch(error){toast(error instanceof SyntaxError?'無法讀取舊收藏遷移檔':error.message)}
+  return;
+}if(e.target.id==='chineseNicknames'){
   chineseNicknames=e.target.checked;
   if(!save('-chinese-nicknames',chineseNicknames))toast('本機儲存不可用，設定僅本次有效');
   const mark=anchor();
@@ -415,16 +447,12 @@ function applyReaderState({phase,visible,recovery,stage}){
   const prior=anchor(),previousRows=rows,loaded=rows[firstRow]?.id,loadedEnd=rows[lastRow-1]?.id,hasTail=lastRow===rows.length;
   messages=visible.model.messages;authors=visible.model.authors;specialAuthor=visible.model.specialAuthor;
   if(specialAuthor&&authors[specialAuthor])authors[specialAuthor]={...authors[specialAuthor],image:specialAvatar,c:'#ad828f'};
+  legacyBookmarkMappings=visible.model.mappings;
   const migration=LEGACY_BOOKMARK_SOURCES[datasetKey];
 
   if(migration)try{
     const moved=migrateBookmarks(JSON.parse(localStorage.getItem(migration.storageKey)??'[]'),visible.model.mappings,migration.sourceRef,messages);
-    const marker=new Set(load('-migrated',[]));
-
-    if(moved.some(id=>!marker.has(id))){
-      for(const id of moved)if(!marker.has(id))saved.add(id);
-      if(save('-saved',[...saved]))save('-migrated',[...new Set([...marker,...moved])]);
-    }
+    addMigratedBookmarks(moved);
   }catch{}
   messageIndex=new Map(messages.map(m=>[m.id,m]));threadCounts=new Map();
   for(const m of messages)if(m.thread)threadCounts.set(m.thread,(threadCounts.get(m.thread)||0)+1);
