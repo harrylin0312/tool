@@ -176,7 +176,7 @@ export async function runTargeted({browser,options,type,fixture,url,ready,state,
     await ask(newer,true);
     await verified(newer,4);
     await ask(older,true);
-    await older.getByText('快取已更動，請重試',{exact:true}).waitFor();
+    await older.getByText('快取已更動，請到設定更新資料後再次確認',{exact:true}).waitFor();
     await ask(older,true);
     assert.equal((await record(newer)).digest,newest);
     release.head=release.heads[2];
