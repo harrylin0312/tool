@@ -1,15 +1,15 @@
 # 歷史補充附件 v1
 
-此規格只定義可選附件。P2、P3 封套、P4 既有發布者簽署與 Reader 驗證順序維持原契約。隔離程式及測試使用合成資料，待另行接入公開白名單、發布與 Reader。
+此規格只定義可選附件。P2、P3 封套、P4 既有發布者簽署與 Reader 驗證順序維持原契約。隔離候選已接入發布、閘道、備援及 Reader。正式環境尚未啟用。
 
-- 檔案路徑預定為 `/data/history-attachments/<manifest-envelope-sha256>.json`，Live 與備援以相同位元組供應。讀取時先完成主快照的既有驗證，再依精確摘要請求。404、不可解密、錯誤簽署或不符版本時維持既有顯示。禁止用其他主版本的附件補缺。
+- 檔案路徑為 `/data/history-attachments/<manifest-envelope-sha256>.json`，Live 與備援以相同位元組供應。讀取時先完成主快照的既有驗證，再依精確摘要請求。404、不可解密、錯誤簽署或不符版本時維持既有顯示。禁止用其他主版本的附件補缺。
 - 固定 JSON 陣列，以 UTF-8 編碼、無多餘空白。關聯 `scope` 為 `[dataset, generation, revision, end, manifestDigest]`。兩個 ID 是 16 位元組小寫十六進位，revision 與 end 是與主 Manifest 相同的規範十進位字串，摘要是 32 位元組小寫十六進位，來自主封套原始位元組。外層為 `[1, scope, nonceHex, ciphertextHex, signatureHex]`，上限 512 KiB。
 - 以 32 位元組 Reader secret 為 HKDF-SHA-256 IKM，dataset 解成 16 位元組 salt，UTF-8 info 固定為 `kakao-reader/history-attachment/v1/aes-gcm`，衍生專用 AES-256-GCM 金鑰。每次密封使用獨立的 96-bit 隨機 nonce 及 128-bit tag。AAD 是 UTF-8(JSON(`["kakao-reader/history-attachment/aad",1,scope]`))。相同版本一旦發行，即保留同一份附件位元組。若審核集合改變，應隨下一個主發布版本提供。
 - 使用與主快照可信 pin 相同的 P-256 發布者公鑰。ECDSA-SHA-256 簽署 UTF-8(JSON(`["kakao-reader/history-attachment/publisher",1,scope,nonceHex,ciphertextSha256]`))，簽章使用 64 位元組 IEEE P1363。驗簽先於解密。附件與原 P3 分用金鑰用途、簽署 domain 及 AAD。
 - 明文為 `[translations,references]`。譯文每筆 `[historyId,historyVersion,bodySha256,zhHantText]`，人工引用每筆 `[fromMessageId,toMessageId,fromInputVersion,toInputVersion,source]`，來源固定 `manual-review`。兩表最多各 128 筆。同表 ID 唯一，按第一欄排序。譯文須符合歷史版本和原文 SHA-256。人工關係須符合兩端正文版本，且兩端均可見、未收回。已有原生引用時無條件優先（即使目標暫不可見）。Reader 輸出明示歷史譯文及人工核對引用，附件禁止攜帶原文、作者、引用預覽或帳號資訊。
 - 快取以正式資料集與主封套 SHA-256 組合鍵保存密文。候選套用前重新檢查當前已驗證版本。這可拒絕跨版重播；刻意略過附件只會回到既有資料呈現。上線前核對接入、UI、收回與離線快取。
 
-隔離審查以 ECMAScript `JSON.stringify` 的陣列輸出為唯一規範編碼。接收端拒絕 BOM、多餘空白及其他非規範表示，也以合成金鑰確認其他簽署用途的有效簽章無法通過附件驗證。隔離測試共 5 項；正式發布、快取及 Reader 整合留待審查。
+隔離審查以 ECMAScript `JSON.stringify` 的陣列輸出為唯一規範編碼。接收端拒絕 BOM、多餘空白及其他非規範表示，也以合成金鑰確認其他簽署用途的有效簽章無法通過附件驗證。隔離密碼協定測試共 5 項，另有三來源瀏覽器及備援續接測試。
 
 ## 隔離 UAT 接入方式
 
