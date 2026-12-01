@@ -1,8 +1,9 @@
 import {fetchBytes,httpsSource} from './cache.mjs';
 import {hex,check} from '../snapshot-v2/protocol.mjs';
 
-export function liveTransport({backup=null}={}){
-  const primary=httpsSource('./data/',(url,max,signal)=>fetchBytes(url,max,signal,'same-origin'));
+export function liveTransport({primary:primaryBase=null,backup=null}={}){
+  const primary=primaryBase?httpsSource(primaryBase):
+    httpsSource('./data/',(url,max,signal)=>fetchBytes(url,max,signal,'same-origin'));
   const mirror=backup?httpsSource(backup):null;
   const withProof=source=>({...source,async proof(digest){
     const [signature,index]=await Promise.all([source.signature(digest),source.events(digest)]);
@@ -12,7 +13,10 @@ export function liveTransport({backup=null}={}){
   return {source:withProof(primary),fallback:mirror?withProof(mirror):null};
 }
 
-export function watchLive(reader){
+export function watchLive(reader,{eventsURL='./versions'}={}){
+  const versions=new URL(eventsURL,location.href);
+  check(versions.protocol==='https:'&&!versions.username&&!versions.password&&!versions.search&&!versions.hash,
+    'Invalid Live event URL');
   let timer,stream;
   const refresh=()=>{if(!document.hidden)void reader.refresh({offline:!navigator.onLine});};
   function polling(interval=3000){
@@ -21,7 +25,7 @@ export function watchLive(reader){
   }
   function connect(){
     if(stream||typeof EventSource!=='function'||!navigator.onLine||document.hidden)return;
-    const connection=stream=new EventSource('./versions');
+    const connection=stream=new EventSource(versions.href);
     connection.onopen=()=>{polling(30000);refresh();};
     connection.onmessage=refresh;
     connection.onerror=()=>{

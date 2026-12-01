@@ -1,5 +1,5 @@
 // Shell only. Never cache snapshot data, navigation queries, keys or arbitrary requests.
-const VERSION='p4-c-live-4';
+const VERSION='p4-c-live-5';
 const SCOPE=new URL(self.registration.scope);
 const CACHE='kakao-reader-shell:'+SCOPE.pathname+':'+VERSION;
 const paths=['index.html','ui.mjs','deployment.mjs','controller.mjs','adapter.mjs','arrivals.mjs','reading.mjs','bookmarks.mjs','cache.mjs','authenticity.mjs','live-transport.mjs','live-settings.mjs','../snapshot-v2/protocol.mjs','backgrounds/manifest.json',...Array.from({length:12},(_,i)=>'backgrounds/bg-'+String(i+1).padStart(2,'0')+'-thumb.webp')];
