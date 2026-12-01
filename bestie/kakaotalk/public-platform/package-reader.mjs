@@ -48,9 +48,20 @@ for (let i = 1; i <= 12; i++) {
     const prefix = 'reader-v2/backgrounds/bg-' + String(i).padStart(2, '0');
     indexAssets.push(prefix + '.webp', prefix + '-thumb.webp');
 }
+const reviewedAuthor=process.env.KAKAO_READER_SPECIAL_AUTHOR;
+const deploymentAsset='reader-v2/deployment.mjs';
+const originalDeployment=readFileSync(join(product,deploymentAsset),'utf8');
+let deployment=originalDeployment;
+if(reviewedAuthor){
+    assert(/^(?:[1-9]\d{0,19}|author_[a-f0-9]{64})$/.test(reviewedAuthor),'Invalid reviewed author ID');
+    const slot='export const SPECIAL_AUTHOR_IDS=Object.freeze({});';
+    assert(originalDeployment.includes(slot),'Missing author configuration slot');
+    deployment=originalDeployment.replace(slot,
+        'export const SPECIAL_AUTHOR_IDS=Object.freeze('+JSON.stringify({[pin.dataset]:reviewedAuthor})+');');
+}
 const versionHash = createHash('sha256');
 for (const value of [fixedHTML, settings, worker]) versionHash.update(value);
-for (const file of indexAssets) versionHash.update(readFileSync(join(product, file)));
+for (const file of indexAssets) versionHash.update(file===deploymentAsset?deployment:readFileSync(join(product, file)));
 const version = versionHash.digest('hex').slice(0, 16);
 mkdirSync(output, {mode: 0o700});
 function put(file, bytes) {
@@ -61,7 +72,8 @@ function put(file, bytes) {
 for (const file of indexAssets) {
     const path = join(output, file);
     mkdirSync(dirname(path), {recursive: true});
-    copyFileSync(join(product, file), path);
+    if(file===deploymentAsset)put(file,deployment);
+    else copyFileSync(join(product, file), path);
 }
 put('reader-v2/index.html', fixedHTML);
 put('reader-v2/live-settings.mjs', settings);
