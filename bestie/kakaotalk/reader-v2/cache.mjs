@@ -1,3 +1,4 @@
+import {MAX_HISTORY_ATTACHMENT} from './history-attachment.mjs';
 import {MAX_INDEX} from './arrivals.mjs';
 import {check, consume, openManifest, freshness, sha, MAX_MANIFEST} from '../snapshot-v2/protocol.mjs';
 
@@ -126,6 +127,7 @@ export function httpsSource(base='./data/',fetcher=fetchBytes,pageURL=location.h
   return {manifest:()=>fetcher(new URL('manifest.json',url),MAX_MANIFEST),
     signature:hash=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid Manifest digest');return fetcher(new URL('signatures/'+hash+'.bin',url),64);},
     events:(hash,signal)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid Manifest digest');return fetcher(new URL('events/'+hash+'.bin',url),MAX_INDEX,signal);},
+    historyAttachment:(hash,signal)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid Manifest digest');return fetcher(new URL('history-attachments/'+hash+'.json',url),MAX_HISTORY_ATTACHMENT,AbortSignal.any([AbortSignal.timeout(3000),signal]));},
     block:(hash,length)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid hash');return fetcher(new URL('blocks/'+hash,url),length);}};
 }
 export function sameOriginSource(base='./data/',fetcher=fetchBytes) {

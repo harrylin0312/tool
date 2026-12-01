@@ -21,7 +21,7 @@ function respond(req,res){
     res.setHeader('X-Content-Type-Options','nosniff');
     if(req.method!=='GET'){res.writeHead(405).end();return;}
     const route=req.url;
-    if(route!=='/versions'&&!/^\/data\/(?:manifest\.json|blocks\/[a-f0-9]{64}|(?:events|signatures)\/[a-f0-9]{64}\.bin)$/.test(route)){
+    if(route!=='/versions'&&!/^\/data\/(?:manifest\.json|blocks\/[a-f0-9]{64}|history-attachments\/[a-f0-9]{64}\.json|(?:events|signatures)\/[a-f0-9]{64}\.bin)$/.test(route)){
         res.writeHead(404).end();return;
     }
     if(!available(observed)){res.writeHead(503).end();return;}

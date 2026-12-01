@@ -1,3 +1,4 @@
+import {historyAttachmentLoader} from './history-loader.mjs';
 import liveSettings from './live-settings.mjs';
 import {pinnedPublisher,trustFingerprint} from './authenticity.mjs';
 import {liveTransport,watchLive} from './live-transport.mjs';
@@ -28,7 +29,7 @@ const localizedTranslation=text=>text.replace(
 const displayedTranslation=text=>chineseNicknames?localizedTranslation(text):text;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
 function toast(t){clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,2200)}
-function renderMessage(m,cont=false){if(m.type==='system')return `<div class="system" id="m-${m.id}">${esc(m.o)}</div>`;const q=m.reply?find(m.reply):null;const quote=q?`<div class="quoteWrap"><button class="quote" data-jump="${q.id}" aria-label="跳轉至被回覆訊息"><div class="quoteTitle">↳ 回覆 ${esc(name(q))}</div><div class="quoteOriginal">${esc(m.replyPreview||q.o||labels[q.type]||'其他訊息')}</div>${q.t?`<div class="quoteTranslation">${esc(displayedTranslation(q.t))}</div>`:''}</button></div>`:'';const missingQuote=!q&&(m.replyNative||m.replyPreview)?`<div class="quoteWrap"><div class="quote"><div class="quoteTitle">↳ 原訊息暫不可用</div><div class="quoteOriginal">${esc(m.replyPreview||'')}</div></div></div>`:'';const content=m.recalled?`<div class="original muted">${esc(m.o)}</div>`:m.type==='text'?`<div class="original">${esc(m.o)}</div><div class="translation">${esc(displayedTranslation(m.t)||'翻譯尚未完成')}</div>`:`<div class="media">${icon(labels[m.type]?m.type:'file')} ${esc(labels[m.type]||labels.unknown)}</div>`;const count=threadCounts.get(m.id)||0;return `<article class="msg${cont?' cont':''}" id="m-${m.id}">${cont?'<div class="avatarSpacer"></div>':avatar(m)}<div class="body">${cont?'':`<div class="author">${esc(name(m))}${m.historical?' <span class="muted">· 歷史紀錄</span>':''}</div>`}<div class="line"><div class="bubble" data-message="${m.id}" tabindex="0" aria-label="${esc(name(m))} 的訊息，長按或按 Enter 開啟操作">${quote}${missingQuote}${content}</div><span class="time">${saved.has(m.id)?icon('saved'):''}${m.time}</span></div>${count&&!view?`<button class="thread" data-thread="${m.id}" aria-label="開啟討論串，${count} 則回覆">${icon('reply')} ${count}</button>`:''}</div></article>`}
+function renderMessage(m,cont=false){if(m.type==='system')return `<div class="system" id="m-${m.id}">${esc(m.o)}</div>`;const q=m.reply?find(m.reply):null;const quote=q?`<div class="quoteWrap"><button class="quote" data-jump="${q.id}" aria-label="跳轉至被回覆訊息"><div class="quoteTitle">↳ ${esc(m.replySource||'回覆')} ${esc(name(q))}</div><div class="quoteOriginal">${esc(m.replyPreview||q.o||labels[q.type]||'其他訊息')}</div>${q.t?`<div class="quoteTranslation">${q.translationSource?`<span class="muted">${esc(q.translationSource)} · </span>`:''}${esc(displayedTranslation(q.t))}</div>`:''}</button></div>`:'';const missingQuote=!q&&(m.replyNative||m.replyPreview)?`<div class="quoteWrap"><div class="quote"><div class="quoteTitle">↳ 原訊息暫不可用</div><div class="quoteOriginal">${esc(m.replyPreview||'')}</div></div></div>`:'';const content=m.recalled?`<div class="original muted">${esc(m.o)}</div>`:m.type==='text'?`<div class="original">${esc(m.o)}</div><div class="translation">${m.translationSource?`<span class="muted">${esc(m.translationSource)} · </span>`:''}${esc(displayedTranslation(m.t)||'翻譯尚未完成')}</div>`:`<div class="media">${icon(labels[m.type]?m.type:'file')} ${esc(labels[m.type]||labels.unknown)}</div>`;const count=threadCounts.get(m.id)||0;return `<article class="msg${cont?' cont':''}" id="m-${m.id}">${cont?'<div class="avatarSpacer"></div>':avatar(m)}<div class="body">${cont?'':`<div class="author">${esc(name(m))}${m.historical?' <span class="muted">· 歷史紀錄</span>':''}</div>`}<div class="line"><div class="bubble" data-message="${m.id}" tabindex="0" aria-label="${esc(name(m))} 的訊息，長按或按 Enter 開啟操作">${quote}${missingQuote}${content}</div><span class="time">${saved.has(m.id)?icon('saved'):''}${m.time}</span></div>${count&&!view?`<button class="thread" data-thread="${m.id}" aria-label="開啟討論串，${count} 則回覆">${icon('reply')} ${count}</button>`:''}</div></article>`}
 const CHUNK=240, WINDOW_ROWS=3*CHUNK;
 let firstRow=0,lastRow=0,rows=[],mainAnchor=null,currentDigest=null,currentGeneration=null;
 let unread=new Set(),unreadUnknown=false,divider=null,coldPosition=true,openingDigest=null;
@@ -281,7 +282,7 @@ function toggle(id){
   if(active==='bookmark')bookmarks();
   toast(ok?(saved.has(id)?'已加入書籤':'已取消收藏'):'本機儲存不可用，僅本次有效');
 }
-function result(m,canSave=false){return `<div class="result">${avatar(m)}<button class="content" data-jump="${m.id}"><div class="meta"><b>${esc(name(m))}</b><span>${m.d.slice(5)} ${m.time}</span></div>${esc(m.o||labels[m.type]||'其他訊息')}${m.t?`<div class="sub">${esc(displayedTranslation(m.t))}</div>`:''}</button>${canSave?`<button class="save ${saved.has(m.id)?'on':''}" data-save="${m.id}" aria-label="${saved.has(m.id)?'取消收藏':'收藏'}">${icon(saved.has(m.id)?'saved':'bookmark')}</button>`:''}<button class="arrow" data-jump="${m.id}" aria-label="跳轉至訊息">${icon('right')}</button></div>`}
+function result(m,canSave=false){return `<div class="result">${avatar(m)}<button class="content" data-jump="${m.id}"><div class="meta"><b>${esc(name(m))}</b><span>${m.d.slice(5)} ${m.time}</span></div>${esc(m.o||labels[m.type]||'其他訊息')}${m.t?`<div class="sub">${m.translationSource?`<span class="muted">${esc(m.translationSource)} · </span>`:''}${esc(displayedTranslation(m.t))}</div>`:''}</button>${canSave?`<button class="save ${saved.has(m.id)?'on':''}" data-save="${m.id}" aria-label="${saved.has(m.id)?'取消收藏':'收藏'}">${icon(saved.has(m.id)?'saved':'bookmark')}</button>`:''}<button class="arrow" data-jump="${m.id}" aria-label="跳轉至訊息">${icon('right')}</button></div>`}
 function closePanel(){active='';panel.hidden=true;document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed','false'))}
 function openPanel(p){resultLimit=120;closeMenu();active=p;panel.hidden=false;document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.panel===p)));$('#panelBack').hidden=true;$('#panelTitle').textContent={search:'搜尋',bookmark:'書籤',calendar:'日期跳轉',settings:'設定'}[p];if(p==='search'){person=null;pb.innerHTML=`<input class="field" id="query" type="search" aria-label="搜尋用戶或訊息" placeholder="搜尋用戶或訊息" value="${esc(query)}"><div id="results"></div>`;searchResults();$('#query').addEventListener('input',e=>{query=e.target.value;resultLimit=120;searchResults()})}else if(p==='bookmark')bookmarks();else if(p==='calendar')calendar();else settings()}
 let resultLimit=120;
@@ -436,7 +437,7 @@ function applyReaderState({phase,visible,recovery,stage}){
   if(!view)$('#status').textContent=readerStatus;
   if(phase!=='ready'||!visible)return;
   const switched=currentGeneration!==visible.generation;
-  if(currentDigest===visible.digest){showProgress(visible);return}
+  if(currentDigest===visible.digest&&messages===visible.model.messages){showProgress(visible);return}
   const first=currentDigest===null;
   if(first)openingDigest=visible.digest;
   else coldPosition=false;
@@ -526,7 +527,9 @@ if(unlock&&validPin){
     await verify(snapshot,proof);
     return openArrivals({dataset,...snapshot},secret,proof.index);
   }:null;
-  reader=createReader({...unlock,...transport,authenticate,reading:readingStore(dataset),
+  const loadHistoryAttachment=pin&&liveSettings.historyAttachments===true?
+    historyAttachmentLoader({spki:pin.spki,secret,...transport}):null;
+  reader=createReader({...unlock,...transport,authenticate,loadHistoryAttachment,reading:readingStore(dataset),
     specialAuthorId:SPECIAL_AUTHOR_IDS[dataset]??null,onState:applyReaderState});
   unlock=null;
   if(pin)watchLive(reader,liveSettings);

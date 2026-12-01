@@ -1,22 +1,59 @@
 import {execFileSync} from 'node:child_process';
 import {createPublicKey,sign} from 'node:crypto';
-import {existsSync,mkdirSync,readFileSync} from 'node:fs';
+import {closeSync,constants,existsSync,fstatSync,mkdirSync,openSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {atomic,destination,run} from '../snapshot-v2/publisher.mjs';
-import {check,consume,freshness,openManifest,sha} from '../snapshot-v2/protocol.mjs';
+import {check,consume,freshness,openManifest,projection,sha} from '../snapshot-v2/protocol.mjs';
 import {sealArrivals,openArrivals} from '../reader-v2/arrivals.mjs';
 import {pinnedPublisher,signaturePayload} from '../reader-v2/authenticity.mjs';
 
+import {adapt} from '../reader-v2/adapter.mjs';
+import {sealAttachment,openAttachment,selectHistoryForModel,MAX_HISTORY_ATTACHMENT} from '../reader-v2/history-attachment.mjs';
+
 const indexer=fileURLToPath(new URL('../reader-v2/index-events.py',import.meta.url));
 
-export function releases(root,config,secret,key){
+export function releases(root,config,secret,key,{historyAttachments=false}={}){
   const dest=destination(config.dest);
   const head=join(root,'live-head.json');
   const indexPath=join(config.dest,'events'),signPath=join(config.dest,'signatures');
   mkdirSync(indexPath,{recursive:true,mode:0o700});
   mkdirSync(signPath,{recursive:true,mode:0o700});
   const spki=createPublicKey(key).export({type:'spki',format:'der'}).toString('hex');
+  let historyKeyPair;
+  async function attachHistory({manifest,digest,view}){
+    const path=join(config.dest,'history-attachments'),file=digest+'.json';
+    if(!historyAttachments||existsSync(join(path,file)))return;
+    const approvalPath=join(root,'history-approved.json');
+    let fd;
+    try{fd=openSync(approvalPath,constants.O_RDONLY|constants.O_NOFOLLOW);}
+    catch(error){if(error.code==='ENOENT')return;throw error;}
+    let approval;
+    try{
+      const stat=fstatSync(fd);
+      check(stat.isFile()&&!(stat.mode&0o077)&&stat.size<=MAX_HISTORY_ATTACHMENT,'Expected a bounded private history review file');
+      approval=readFileSync(fd);
+    }finally{closeSync(fd);}
+    const {dataset,translations,references}=JSON.parse(approval.toString('utf8'));
+    check(dataset===manifest.dataset,'Unexpected history approval dataset');
+    const body=[translations,references];
+    const model=adapt(projection(view));
+    const selected=await selectHistoryForModel(model,body);
+    const valid=[translations.filter(row=>selected.translations.has(row[0])),
+      references.filter(row=>selected.references.has(row[0]))];
+    if(!valid.some(rows=>rows.length))return;
+    const algorithm={name:'ECDSA',namedCurve:'P-256'};
+    historyKeyPair??=Promise.all([
+      crypto.subtle.importKey('pkcs8',key.export({type:'pkcs8',format:'der'}),algorithm,false,['sign']),
+      crypto.subtle.importKey('spki',Buffer.from(spki,'hex'),algorithm,false,['verify']),
+    ]);
+    const [privateKey,publicKey]=await historyKeyPair;
+    const context={manifest,digest,secret};
+    const encrypted=await sealAttachment({...context,privateKey},valid);
+    await openAttachment({...context,publicKey},encrypted);
+    mkdirSync(path,{recursive:true,mode:0o700});
+    atomic(path,file,encrypted,{exclusive:true});
+  }
   function proof(digest){
     return {index:readFileSync(join(indexPath,digest+'.bin')),signature:readFileSync(join(signPath,digest+'.bin')).toString('hex')};
   }
@@ -52,6 +89,7 @@ export function releases(root,config,secret,key){
       atomic(signPath,file,signature,{exclusive:true});
     }
     const verified=await verify(envelope);
+    try{await attachHistory(verified);}catch{console.log(JSON.stringify({stage:'history-attachment',state:'skipped'}));}
     atomic(root,'live-head.json',envelope);
     current=verified;
     return true;

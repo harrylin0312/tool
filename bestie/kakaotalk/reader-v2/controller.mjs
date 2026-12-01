@@ -1,3 +1,4 @@
+import {applyHistoryAttachment} from './history-attachment.mjs';
 import {projection,check} from '../snapshot-v2/protocol.mjs';
 import {adapt} from './adapter.mjs';
 import {ReaderSession,IndexedCipherCache,httpsSource,CacheAuthenticationError} from './cache.mjs';
@@ -6,10 +7,29 @@ import {baseline,extendProgress,readProgress} from './reading.mjs';
 import {openArrivals,unseenArrivals} from './arrivals.mjs';
 
 // UI-neutral controller. No mock fallback, no persistent key, no automatic author-name matching.
-export function createReader({dataset,secret,specialAuthorId=null,cache=new IndexedCipherCache(),source=httpsSource(),fallback=null,authenticate=null,reading=null,onState=()=>{}}){
+export function createReader({dataset,secret,specialAuthorId=null,cache=new IndexedCipherCache(),source=httpsSource(),fallback=null,authenticate=null,loadHistoryAttachment=null,reading=null,onState=()=>{}}){
   let visible=null,inFlight=null,pending=null,cursor=null;
   let indexJob=null,nextIndex=null,progress=null,readQueue=Promise.resolve(),progressValid=true;
-  let eligible=new Map();
+  let eligible=new Map(),historyJob=null;
+  function fetchHistory(snapshot,offline){
+    if(!authenticate||!loadHistoryAttachment||(historyJob?.digest===snapshot.digest&&(historyJob.body||historyJob.offline===offline&&performance.now()<historyJob.retryAt)))return;
+    historyJob?.abort.abort();
+    const job=historyJob={digest:snapshot.digest,offline,retryAt:performance.now()+30000,abort:new AbortController()};
+    void (async()=>{
+      try{
+        const attachment=await loadHistoryAttachment(snapshot,job.abort.signal,offline);
+        if(!attachment||job.abort.signal.aborted||visible?.digest!==job.digest){
+          return;
+        }
+        job.body=true;
+        const model=await applyHistoryAttachment(visible.model,attachment);
+        if(!job.abort.signal.aborted&&visible?.digest===job.digest&&model!==visible.model){
+          visible={...visible,model};
+          onState({phase:'ready',visible});
+        }
+      }catch{}
+    })();
+  }
   function unreadState(){
     if(!reading||!visible)return {};
     const limit=BigInt(visible.watermark);
@@ -118,6 +138,7 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
       onState({phase:'ready',visible});
       if(!same)performance.measure('reader-update',{start:started,end:performance.now()});
       queueIndex(manifest,digest,watermark,offline,snapshot.arrivalIndex);
+      fetchHistory(snapshot,offline);
       return visible;
     }catch(error){
       if(visible)visible={...visible,state:'retained'};

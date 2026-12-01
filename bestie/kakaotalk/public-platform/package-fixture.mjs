@@ -18,6 +18,8 @@ assert.equal(new Set([front.origin,live.origin,backup.origin]).size,3);
 const source=resolve(product), out=resolve(output);
 const at=path=>import(pathToFileURL(join(source,path)));
 const {encryptSegment,random,sealManifest,sha}=await at('snapshot-v2/protocol.mjs');
+const {sealAttachment}=await at('reader-v2/history-attachment.mjs');
+const withHistory=process.env.KAKAO_TEST_HISTORY_ATTACHMENT==='1';
 const {sealArrivals}=await at('reader-v2/arrivals.mjs');
 const {signaturePayload,trustFingerprint}=await at('reader-v2/authenticity.mjs');
 
@@ -27,6 +29,8 @@ const backupRoot=join(out,'github-pages');
 const liveRoot=join(out,'live-assets');
 const dataset=random(16),secret=random(32),generation=random(16);
 const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const historyKey=withHistory?await crypto.subtle.importKey('pkcs8',pair.privateKey.export({type:'pkcs8',format:'der'}),
+    {name:'ECDSA',namedCurve:'P-256'},false,['sign']):null;
 const spki=pair.publicKey.export({type:'spki',format:'der'}).toString('hex');
 function put(target,file,bytes){
     const path=join(target,file);
@@ -41,6 +45,14 @@ async function release(target,n){
             precision:'unknown',timestamp:null,
         },
     }}];
+    const messageId=n=>'message_'+String(n).repeat(64);
+    if(withHistory)for(const id of [2,3]){
+        records.push({section:'object',value:{
+            object:{id:messageId(id),native_id:String(id),kind:'message',input_version:'1',version:'1',presence:'observed',
+                data:{type:'1',scope:'1',sent_at:String(1700000000+id),body:'合成人工引用 '+id}},
+            reply:n===3&&id===3?{child:messageId(3),target_native:'2',preview:'原生引用',evidence:'native'}:null,thread_member:null,translations:[],
+        }});
+    }
     const checkpoint=await encryptSegment({mode:'snapshot',schema_version:'2',generation,start:'0',
         end:revision,replace_legacy_and_mappings:true,records},dataset,secret,2**18,
         (id,bytes)=>put(target,'blocks/'+id,bytes));
@@ -52,6 +64,10 @@ async function release(target,n){
     put(target,'events/'+digest+'.bin',index);
     put(target,'signatures/'+digest+'.bin',sign('sha256',signaturePayload(manifest,digest,await sha(index)),
         {key:pair.privateKey,dsaEncoding:'ieee-p1363'}));
+    if(withHistory)put(target,'history-attachments/'+digest+'.json',await sealAttachment({
+        manifest,digest,secret,privateKey:historyKey,
+    },[[[records[0].value.id,revision,await sha(new TextEncoder().encode(records[0].value.data.body)),
+        '合成歷史譯文 '+revision]],[[messageId(3),messageId(2),'1','1','manual-review']]]));
     return {digest,end:revision};
 }
 const initial=await release(backupRoot,1);
@@ -59,13 +75,13 @@ await release(join(liveRoot,'2'),2);
 await release(join(liveRoot,'3'),3);
 const pin={dataset,spki,digest:initial.digest,generation,revision:'1',end:initial.end,
     transitions:[{generation,revision:'1'}]};
-for(const file of ['index.html','ui.mjs','deployment.mjs','controller.mjs','adapter.mjs','arrivals.mjs',
+for(const file of ['index.html','ui.mjs','deployment.mjs','controller.mjs','adapter.mjs','history-attachment.mjs','history-loader.mjs','arrivals.mjs',
     'reading.mjs','bookmarks.mjs','cache.mjs','authenticity.mjs','live-transport.mjs','sw.js','backgrounds']){
     cpSync(join(source,'reader-v2',file),join(frontend,'reader-v2',file),{recursive:true});
 }
 put(frontend,'snapshot-v2/protocol.mjs',readFileSync(join(source,'snapshot-v2/protocol.mjs')));
 const settings={pin,primary:new URL('/data/',live).href,
-    eventsURL:new URL('/versions',live).href,backup:backup.href};
+    eventsURL:new URL('/versions',live).href,backup:backup.href,historyAttachments:withHistory};
 put(frontend,'reader-v2/live-settings.mjs','export default '+JSON.stringify(settings)+';\n');
 const indexPath=join(frontend,'reader-v2/index.html');
 const index=readFileSync(indexPath,'utf8');

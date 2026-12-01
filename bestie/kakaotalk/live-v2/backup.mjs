@@ -1,11 +1,12 @@
 // Copies a signed live release byte-for-byte. P3's live publisher owns revision assignment.
-import {copyFileSync,mkdirSync,readFileSync} from 'node:fs';
+import {copyFileSync,existsSync,mkdirSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {atomic,destination} from '../snapshot-v2/publisher.mjs';
 import {check,consume,freshness,MAX_MANIFEST,sha} from '../snapshot-v2/protocol.mjs';
 import {decide,settings} from '../snapshot-v2/policy.mjs';
 import {openArrivals,MAX_INDEX} from '../reader-v2/arrivals.mjs';
 import {pinnedPublisher} from '../reader-v2/authenticity.mjs';
+import {openAttachment} from '../reader-v2/history-attachment.mjs';
 import {fetchBytes,httpsSource} from '../reader-v2/cache.mjs';
 
 export async function backup(root,config,secret,pin,command,target){
@@ -20,6 +21,16 @@ export async function backup(root,config,secret,pin,command,target){
   const index=events(digest);
   await verify(current,{index,signature:signature(digest).toString('hex')});
   const arrivals=await openArrivals(context,secret,index);
+  const historyFile=digest=>join(config.dest,'history-attachments',digest+'.json');
+  const history=async snapshot=>{
+    const file=historyFile(snapshot.digest);
+    if(!existsSync(file))return null;
+    const bytes=readFileSync(file);
+    const publicKey=await crypto.subtle.importKey('spki',Buffer.from(pin.spki,'hex'),
+      {name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+    await openAttachment({...snapshot,secret,publicKey},bytes);
+    return bytes;
+  };
   let previous=null;
   try{previous=JSON.parse(readFileSync(join(root,'backup-confirmed.json')));}
   catch(error){if(error.code!=='ENOENT')throw error;}
@@ -37,6 +48,11 @@ export async function backup(root,config,secret,pin,command,target){
     check(cipher.length<=MAX_INDEX,'Index too large');
     await verify(remoteView,{index:cipher,signature:Buffer.from(proof).toString('hex')});
     await openArrivals({...remoteView,dataset:config.dataset},secret,cipher);
+    const attachment=await history(remoteView);
+    if(attachment){
+      const mirrored=await remote.historyAttachment(remoteDigest,new AbortController().signal);
+      check(Buffer.from(mirrored).equals(attachment),'Mirror did not serve the selected history attachment');
+    }
     atomic(root,'backup-confirmed.json',JSON.stringify({digest:remoteDigest,manifest:remoteView.manifest,confirmedAt:Date.now()}));
     return {confirmed:remoteView.manifest.revision};
   }
@@ -52,6 +68,11 @@ export async function backup(root,config,secret,pin,command,target){
     for(const block of segment.blocks)copyFileSync(join(config.dest,'blocks',block.hash),join(target,'blocks',block.hash));
   atomic(join(target,'events'),digest+'.bin',index);
   atomic(join(target,'signatures'),digest+'.bin',signature(digest));
+  const attachment=await history(current);
+  if(attachment){
+    mkdirSync(join(target,'history-attachments'),{mode:0o700});
+    atomic(join(target,'history-attachments'),digest+'.json',attachment);
+  }
   atomic(target,'manifest.json',head);
   atomic(root,'backup-candidate.json',head);
   return {exported:manifest.revision};

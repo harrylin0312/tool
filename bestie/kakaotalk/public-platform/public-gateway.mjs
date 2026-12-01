@@ -13,7 +13,7 @@ const access = readFileSync(join(state, 'access.key'), 'utf8').trim();
 assert(/^[a-f0-9]{64}$/.test(access));
 const authorization = 'Basic ' + Buffer.from('reader:' + access).toString('base64');
 const ca = readFileSync(join(state, 'tls.crt'));
-const routes = /^\/(?:versions|data\/(?:manifest\.json|blocks\/[a-f0-9]{64}|(?:events|signatures)\/[a-f0-9]{64}\.bin))$/;
+const routes = /^\/(?:versions|data\/(?:manifest\.json|blocks\/[a-f0-9]{64}|history-attachments\/[a-f0-9]{64}\.json|(?:events|signatures)\/[a-f0-9]{64}\.bin))$/;
 
 const server = createServer((incoming, outgoing) => {
     if (incoming.headers.origin !== readerOrigin || incoming.headers.authorization || incoming.headers.cookie) {

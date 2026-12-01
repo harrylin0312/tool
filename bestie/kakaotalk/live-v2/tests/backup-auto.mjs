@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
+import {sha} from '../../snapshot-v2/protocol.mjs';
 
 const product=fileURLToPath(new URL('../../',import.meta.url));
 const temp=mkdtempSync(join(tmpdir(),'kakao-backup-regression-'));
@@ -54,17 +55,27 @@ try{
     '-addext','subjectAltName=IP:127.0.0.1','-keyout',at('key'),'-out',at('cert')],silent);
   server=createServer({key:readFileSync(at('key')),cert:readFileSync(at('cert'))},(req,res)=>{
     const name=req.url.slice(1);
-    if(!/^(?:manifest\.json|blocks\/[a-f0-9]{64}|(?:events|signatures)\/[a-f0-9]{64}\.bin)$/.test(name))
+    if(!/^(?:manifest\.json|blocks\/[a-f0-9]{64}|history-attachments\/[a-f0-9]{64}\.json|(?:events|signatures)\/[a-f0-9]{64}\.bin)$/.test(name))
       return res.writeHead(404).end();
     try{res.end(git('remote','show','main:'+rel+'/'+name));}catch{res.writeHead(404).end();}
   });
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   execFileSync('python3',[join(product,'snapshot-v2/tests/fixture.py'),at('repo.sqlite'),'initial','5'],silent);
   writeFileSync(at('plan.json'),JSON.stringify({repo:at('repo.sqlite'),
-    backupURL:'https://127.0.0.1:'+server.address().port+'/',
+    backupURL:'https://127.0.0.1:'+server.address().port+'/',historyAttachments:true,
     backupDeploy:[process.execPath,at('deploy.cjs'),at('attempted'),join(product,'live-v2/pages-deploy.mjs'),at('transport'),rel]}));
-  for(const [command,...args] of [['init',at('plan.json')],['once']])
-    execFileSync(process.execPath,[join(product,'live-v2/manage.mjs'),command,at('state'),...args],silent);
+  const run=(command,...args)=>execFileSync(process.execPath,[join(product,'live-v2/manage.mjs'),command,at('state'),...args],silent);
+  run('init',at('plan.json'));
+  const dataset=JSON.parse(readFileSync(at('state/publisher/config.json'))).dataset;
+  const [historyId,version,body]=JSON.parse(execFileSync('python3',['-c',`
+import json, sqlite3, sys
+db=sqlite3.connect(sys.argv[1])
+history_id, version, raw=db.execute("SELECT id,version,data FROM legacy_views").fetchone()
+print(json.dumps([history_id, str(version), json.loads(raw)["body"]]))
+`,at('repo.sqlite')]));
+  writeFileSync(at('state/history-approved.json'),JSON.stringify({dataset,
+    translations:[[historyId,version,await sha(new TextEncoder().encode(body)),'歷史合成譯文']],references:[]}),{mode:0o600});
+  run('once');
   assert.deepEqual(await start(),{state:'retry',retryMs:15000,step:'deploy',gitStep:'access',reason:'timeout'});
   assert(existsSync(at('state/backup-pending/manifest.json')));
   assert(!existsSync(at('state/backup-confirmed.json')));
@@ -75,7 +86,10 @@ try{
   assert.equal(confirmed.manifest.revision,'1');
   assert.deepEqual(git('remote','show','main:'+rel+'/manifest.json'),readFileSync(at('state/live-head.json')));
   const files=git('remote','diff','--name-only','main^','main').toString().trim().split('\n');
-  assert(files.length>=4&&files.every(file=>file.startsWith(rel+'/')));
+  assert(files.length>=5&&files.every(file=>file.startsWith(rel+'/')));
+  assert(files.includes(rel+'/history-attachments/'+confirmed.digest+'.json'));
+  assert.deepEqual(git('remote','show','main:'+rel+'/history-attachments/'+confirmed.digest+'.json'),
+    readFileSync(at('state/encrypted/history-attachments/'+confirmed.digest+'.json')));
   console.log('PASS signed backup, failed deployment, process restart, exact Git scope and HTTPS confirmation');
 }finally{
   await stop();

@@ -19,12 +19,13 @@ const git=(step,dir,...args)=>{
   }
 };
 const top=readdirSync(stage).sort();
-assert.deepEqual(top,['blocks','events','manifest.json','signatures']);
+const optionalFolder=top.includes('history-attachments')?['history-attachments']:[];
+assert.deepEqual(top,['blocks','events',...optionalFolder,'manifest.json','signatures']);
 assert(lstatSync(join(stage,'manifest.json')).isFile());
-for(const folder of ['blocks','events','signatures']){
+for(const folder of ['blocks','events','signatures',...optionalFolder]){
   const path=join(stage,folder);
   assert(lstatSync(path).isDirectory());
-  const pattern=folder==='blocks'?/^[a-f0-9]{64}$/:/^[a-f0-9]{64}\.bin$/;
+  const pattern=folder==='blocks'?/^[a-f0-9]{64}$/:folder==='history-attachments'?/^[a-f0-9]{64}\.json$/:/^[a-f0-9]{64}\.bin$/;
   const files=readdirSync(path);
   assert(files.length&&files.every(file=>pattern.test(file)&&lstatSync(join(path,file)).isFile()));
 }
@@ -47,7 +48,7 @@ try {
     assert(!existing||existing.isFile(),'Refuse non-regular backup destination');
     copyFileSync(origin,target);
   }
-  for(const folder of ['blocks','events','signatures']){
+  for(const folder of ['blocks','events','signatures',...optionalFolder]){
     const local=join(path,folder);
     try{mkdirSync(local);}catch(error){if(error.code!=='EEXIST')throw error;}
     assert(lstatSync(local).isDirectory());

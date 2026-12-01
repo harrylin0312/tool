@@ -54,7 +54,7 @@ export function adapt(p,options={}){
     if(threadNative&&!root)diagnostics.push({id:o.id,issue:"missing-thread-root"});
     if(d.scope==="2"&&!root)diagnostics.push({id:o.id,issue:"unresolved-thread-only"});
     if(o.presence!=="observed")diagnostics.push({id:o.id,issue:"presence-unverified"});
-    messages.push({id:o.id,nativeId:o.native_id,a,...time(d.sent_at),o:body,t:!isRecalled&&type==="text"?translations.get(o.id)?.text??"":"",type,feedType,rawType:d.type??null,scope:d.scope??null,presence:o.presence,main,thread:root===o.id?null:root,threadNative:threadNative??null,reply:isRecalled?null:reply,replyPreview:isRecalled?"":targetRecalled?RECALLED:str(r?.preview),replyNative:isRecalled?null:r?.target_native??null,recalled:isRecalled,root:false});
+    messages.push({id:o.id,nativeId:o.native_id,a,...time(d.sent_at),o:body,t:!isRecalled&&type==="text"?translations.get(o.id)?.text??"":"",type,feedType,rawType:d.type??null,scope:d.scope??null,presence:o.presence,inputVersion:o.input_version,hasNativeReply:Boolean(r&&(r.target_native||r.preview||r.evidence==='observed')),main,thread:root===o.id?null:root,threadNative:threadNative??null,reply:isRecalled?null:reply,replyPreview:isRecalled?"":targetRecalled?RECALLED:str(r?.preview),replyNative:isRecalled?null:r?.target_native??null,recalled:isRecalled,root:false});
   }
   const roots=new Set(messages.map(m=>m.thread).filter(Boolean));
   for(const m of messages)m.root=roots.has(m.id);

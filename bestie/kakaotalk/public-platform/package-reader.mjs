@@ -3,9 +3,9 @@ import {createHash} from 'node:crypto';
 import {copyFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 
-const [product, trustFile, output, frontOrigin, liveOrigin, backupBase] = process.argv.slice(2);
+const [product, trustFile, output, frontOrigin, liveOrigin, backupBase, historyOption] = process.argv.slice(2);
 assert(product && trustFile && output && frontOrigin && liveOrigin && backupBase,
-    'Usage: package-reader.mjs PRODUCT TRUST_JSON NEW_OUTPUT FRONT_ORIGIN LIVE_ORIGIN BACKUP_BASE');
+    'Usage: package-reader.mjs PRODUCT TRUST_JSON NEW_OUTPUT FRONT_ORIGIN LIVE_ORIGIN BACKUP_BASE [--history-attachments]');
 function https(value) {
     const url = new URL(value);
     assert(url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash);
@@ -24,8 +24,9 @@ assert(Array.isArray(pin.transitions) && pin.transitions.length > 0 && pin.trans
     Object.keys(step).sort().join(',') === 'generation,revision' &&
     /^[a-f0-9]{32}$/.test(step.generation) && typeof step.revision === 'string' && /^\d+$/.test(step.revision)));
 
+assert(historyOption===undefined||historyOption==='--history-attachments');
 const settings = 'export default ' + JSON.stringify({
-    pin, primary: new URL('/data/', live).href, eventsURL: new URL('/versions', live).href, backup: backup.href,
+    pin, primary: new URL('/data/', live).href, eventsURL: new URL('/versions', live).href, backup: backup.href, ...(historyOption?{historyAttachments:true}:{}),
 }) + ';\n';
 const html = readFileSync(join(product, 'reader-v2/index.html'), 'utf8');
 assert(html.includes('connect-src https:;'));
@@ -34,7 +35,7 @@ const worker = readFileSync(join(product, 'reader-v2/sw.js'), 'utf8');
 const versionExpression = /const VERSION='([^']+)';/;
 assert(versionExpression.test(worker));
 const indexAssets = ['reader-v2/ui.mjs', 'reader-v2/deployment.mjs', 'reader-v2/controller.mjs',
-    'reader-v2/adapter.mjs', 'reader-v2/arrivals.mjs', 'reader-v2/reading.mjs', 'reader-v2/bookmarks.mjs',
+    'reader-v2/adapter.mjs', 'reader-v2/history-attachment.mjs', 'reader-v2/history-loader.mjs', 'reader-v2/arrivals.mjs', 'reader-v2/reading.mjs', 'reader-v2/bookmarks.mjs',
     'reader-v2/cache.mjs', 'reader-v2/authenticity.mjs', 'reader-v2/live-transport.mjs',
     'reader-v2/backgrounds/manifest.json', 'snapshot-v2/protocol.mjs'];
 for (let i = 1; i <= 12; i++) {
