@@ -19,6 +19,8 @@
 }
 ```
 
+背景 Git 應使用私有運行根目錄下的獨立 bare metadata。經核准後，用 `git init --bare TRANSPORT` 建立空倉庫，設定 `origin` 為已核准的 GitHub remote，再在該倉庫設定發布者 Git identity。使用與備援 LaunchAgent 相同的帳號及 PATH 驗證 `git -C TRANSPORT rev-parse --git-dir` 和 `git -C TRANSPORT ls-remote --exit-code origin refs/heads/main`。設定中的 `approved-pages-checkout` 指向這個私有 transport。正式開發副本仍可供操作者使用。備援 job 存取 Downloads 專案可能在 Git 開始時逾時。
+
 使用 `node live-v2/manage.mjs install STATE backup` 與 `start STATE backup`。備援程序持有獨立鎖，沿用 P3 備援節奏。它先從可信 Live head 匯出已驗簽的版本，再把完整的待發布目錄持久保存。Git 將加密檔、簽章及封套在同一限定路徑提交，保留以往的不可變檔。第一次 HTTPS 讀回通過後才更新確認水位並清除待發布版。部署或 CDN 讀回失敗會退避重試，程序重啟可接回原版本。啟用自動程序後，手動 export／confirm 只在停止它且無待發布資料時操作，目的地由單一發布者管理。
 
 必要驗收用獨立 Git 及 HTTPS 測試床完成，覆蓋首次部署失敗、程序重啟後從同一版續跑、Git 路徑範圍、完整 HTTPS 驗簽及 Git 與 Live 封套逐位元相同。正式 GitHub Pages 批准後才開啟正式備援 LaunchAgent。

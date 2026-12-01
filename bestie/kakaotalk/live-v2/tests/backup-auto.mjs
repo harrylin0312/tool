@@ -33,13 +33,22 @@ function start(){
 try{
   execFileSync('git',['init','--bare','--initial-branch=main',at('remote')],silent);
   execFileSync('git',['clone',at('remote'),at('checkout')],silent);
+  execFileSync('git',['init','--bare',at('transport')],silent);
+  git('transport','remote','add','origin',at('remote'));
   git('checkout','config','user.email','backup-regression@example.test');
   git('checkout','config','user.name','Backup Regression');
+  git('transport','config','user.email','backup-regression@example.test');
+  git('transport','config','user.name','Backup Regression');
   git('checkout','commit','--allow-empty','-m','Initial');
   git('checkout','push','origin','main');
   writeFileSync(at('deploy.cjs'),`const fs=require('node:fs'),cp=require('node:child_process');
     const [marker,program,repo,target,stage]=process.argv.slice(2);
-    if(!fs.existsSync(marker)){fs.writeFileSync(marker,'1');process.exit(1);}
+    if(!fs.existsSync(marker)){
+      fs.writeFileSync(marker,'1');
+      console.error('pages-deploy access timeout');
+      console.error('private text must not leave stderr');
+      process.exit(1);
+    }
     cp.execFileSync(process.execPath,[program,repo,target,stage],{stdio:'inherit'});`);
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost',
     '-addext','subjectAltName=IP:127.0.0.1','-keyout',at('key'),'-out',at('cert')],silent);
@@ -53,10 +62,10 @@ try{
   execFileSync('python3',[join(product,'snapshot-v2/tests/fixture.py'),at('repo.sqlite'),'initial','5'],silent);
   writeFileSync(at('plan.json'),JSON.stringify({repo:at('repo.sqlite'),
     backupURL:'https://127.0.0.1:'+server.address().port+'/',
-    backupDeploy:[process.execPath,at('deploy.cjs'),at('attempted'),join(product,'live-v2/pages-deploy.mjs'),at('checkout'),rel]}));
+    backupDeploy:[process.execPath,at('deploy.cjs'),at('attempted'),join(product,'live-v2/pages-deploy.mjs'),at('transport'),rel]}));
   for(const [command,...args] of [['init',at('plan.json')],['once']])
     execFileSync(process.execPath,[join(product,'live-v2/manage.mjs'),command,at('state'),...args],silent);
-  assert.deepEqual(await start(),{state:'retry',retryMs:15000});
+  assert.deepEqual(await start(),{state:'retry',retryMs:15000,step:'deploy',gitStep:'access',reason:'timeout'});
   assert(existsSync(at('state/backup-pending/manifest.json')));
   assert(!existsSync(at('state/backup-confirmed.json')));
   await stop();

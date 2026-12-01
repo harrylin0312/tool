@@ -1,7 +1,6 @@
 import {execFile} from 'node:child_process';
 import {existsSync,mkdtempSync,readFileSync,renameSync,rmSync,statSync} from 'node:fs';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
 import {backup} from './backup.mjs';
@@ -20,8 +19,10 @@ if(target.protocol!=='https:'||target.username||target.password||target.search||
     !target.pathname.endsWith('/')||!Array.isArray(config.backupDeploy)||!config.backupDeploy.length||
     !config.backupDeploy.every(arg=>typeof arg==='string'&&arg.length))throw Error('Invalid backup deployment settings');
 const pending=state('backup-pending');
+let step='export';
 const confirm=()=>backup(root,publisher,secret,pin,'backup-confirm',target.href);
 async function cycle(){
+  step='export';
   if(!existsSync(pending)){
     const temp=mkdtempSync(state('.backup-export-'));
     try{
@@ -31,12 +32,15 @@ async function cycle(){
       renameSync(stage,pending);
     }finally{rmSync(temp,{force:true,recursive:true});}
   }
+  step='confirm';
   const selected=await openManifest(readFileSync(join(pending,'manifest.json')),secret,publisher.dataset);
   const expected=BigInt(selected.revision);
   let verified=await confirm().catch(()=>null);
   if(!verified||BigInt(verified.confirmed)<expected){
     const [command,...args]=config.backupDeploy;
+    step='deploy';
     await exec(command,[...args,pending],{timeout:120000});
+    step='confirm';
     verified=await confirm();
   }
   if(BigInt(verified.confirmed)<expected)throw Error('Backup selected version not available');
@@ -50,8 +54,11 @@ for(;;){
     if(result.state!=='idle')console.log(JSON.stringify(result));
     retryMs=15000;
     await delay(30000);
-  }catch{
-    console.log(JSON.stringify({state:'retry',retryMs}));
+  }catch(error){
+    const details=step==='deploy'&&typeof error.stderr==='string'
+      ? /^pages-deploy (access|fetch|worktree|stage|inspect|commit|push|cleanup) (timeout|unavailable|failed)$/m.exec(error.stderr)
+      : null;
+    console.log(JSON.stringify({state:'retry',retryMs,step,...(details&&{gitStep:details[1],reason:details[2]})}));
     await delay(retryMs);
     retryMs=Math.min(retryMs*2,300000);
   }
