@@ -67,7 +67,7 @@ const id=(k,n)=>k+'_'+n.toString(16).padStart(64,'0');
 const legacySource='ab'.repeat(32);
 const malicious='<svg onload="window.qaXss=true"><a href="javascript:window.qaXss=true">測試</a></svg>';
 writeFileSync(join(site,'reader-v2/deployment.mjs'),`export const DATA_BASE = "${origin(data)}/snapshot/";
-export const SPECIAL_AUTHOR_IDS={"${dataset}":"501"};
+export const SPECIAL_AUTHOR_IDS={"${dataset}":"${id('author',501)}"};
 export const LEGACY_BOOKMARK_SOURCES={"${dataset}":{sourceRef:"${legacySource}",storageKey:"qa-legacy"}};
 `);
 const ko=['오늘 가족이랑 공원에 다녀왔어요.','저녁에 시간이 되면 같이 이야기해요.','좋아요 ❤️','어제 알려 준 이야기를 다시 읽었어요. ','정말 고마워요. 다음 주에 또 봐요!'];
@@ -110,6 +110,7 @@ async function fixture(count,{mobile=false,compact=false}={}){
       const record=message(count+offset,count);
       record.value.object.data.sent_at=String(epoch+Math.floor(count/3)*163+offset*86400);
       record.value.object.data.body=('UAT-NEW-'+offset+' ').repeat(compact?1:180);
+      if(offset===1)record.value.object.data.author='501';
       if(offset===3)record.value.reply={child:record.value.object.id,target_native:String(count+1),preview:'引用第一則',evidence:'native'};
       return record;
     }):[message(count+i,count)];
@@ -122,13 +123,15 @@ async function fixture(count,{mobile=false,compact=false}={}){
       const backfill=message(count+4,count);
       backfill.value.object.data.body='UAT-BACKFILL';
       backfill.value.object.data.sent_at=String(epoch+1000);
-      const translated=message(count-81,count);
+      const translated=message(count-94,count);
       translated.value.translations=[{message:translated.value.object.id,original_version:'1',locale:'zh-Hant',text:'UAT-TRANSLATION '.repeat(60)}];
       const requoted=message(count-77,count);
       requoted.value.object.version='2';
       requoted.value.reply={child:requoted.value.object.id,target_native:String(count-82),
         preview:'UAT-REVISED-QUOTE',evidence:'native'};
-      revisions.push(edited,backfill,translated,requoted);
+      const nearAnchor=message(count-81,count);
+      nearAnchor.value.translations=[{message:nearAnchor.value.object.id,original_version:'1',locale:'zh-Hant',text:'UAT-NEAR-ANCHOR '.repeat(60)}];
+      revisions.push(edited,backfill,translated,requoted,nearAnchor);
     }
     const delta=await encryptSegment({...batch,mode:'delta',start:manifest.end,end:String(mobile?110:101+i),
       replace_legacy_and_mappings:false,records:revisions},dataset,secret,524288,store);
@@ -228,7 +231,15 @@ try{
     }
     assert.ok(peak<=720);
     assert.ok(maxDrift<=2);
-    await page.locator('#latest').click();await page.locator('#latest').waitFor({state:'hidden'});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.locator('#latest').click();
+    const lastId='m-'+id('message',50003);
+    await page.waitForFunction(id=>{
+      const pane=document.querySelector('#stream'),last=document.getElementById(id);
+      return last&&last.getBoundingClientRect().bottom<=pane.getBoundingClientRect().bottom&&
+        pane.scrollHeight-pane.scrollTop-pane.clientHeight<=1;
+    },lastId);
+    await page.locator('#latest').waitFor({state:'hidden'});
     report('STRESS','PASS',{initial,messages,peak,maxDrift,dom,duration,heap});
     await ctx.close();
   }else if(suite==='mobile-uat'){
@@ -345,7 +356,26 @@ try{
     // Authors 501 and 502 share a display name, but only 501 may populate the configured tab.
     const identity=await page.locator('#panelBody .content').evaluateAll(nodes=>nodes.map(n=>n.dataset.jump));
     assert.ok(identity.length&&identity.every(s=>Number(BigInt('0x'+s.split('_')[1])%16n)===0));
-    report('STABLE-AUTHOR','PASS','同名作者未落入已指定原生作者的清單');
+    assert.equal(await page.locator('#panelBody [data-save]').count(),0);
+    const ordinary=id('message',1);
+    const color=await page.locator('#m-'+ordinary+' .avatar').first().evaluate(el=>getComputedStyle(el).backgroundColor);
+    assert.notEqual(color,'rgb(119, 119, 119)');
+    const [r,g,b]=color.match(/\d+/g).map(value=>{
+      const c=Number(value)/255;
+      return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4;
+    });
+    assert.ok(1.05/(0.2126*r+0.7152*g+0.0722*b+0.05)>=4.5);
+    await page.locator('[data-tab=manual]').click();
+    assert.equal(await page.locator('#panelBody .result .avatar').first().evaluate(el=>getComputedStyle(el).backgroundColor),color);
+    await page.locator('[data-panel=search]').click();
+    await page.locator('#query').fill('唯一舊段 QA');
+    assert.equal(await page.locator('#results .result .avatar').first().evaluate(el=>getComputedStyle(el).backgroundColor),color);
+    await page.reload();await ready(page);
+    assert.equal(await page.locator('#m-'+ordinary+' .avatar').first().evaluate(el=>getComputedStyle(el).backgroundColor),color);
+    await page.locator('[data-panel=bookmark]').click();
+    await page.locator('[data-tab=yudi]').click();
+    assert.ok(await page.locator('#panelBody .avatar img').count());
+    report('STABLE-AUTHOR','PASS','同名作者分流、圖片保留、一般頭像跨聊天室、搜尋、收藏與重整一致');
     await page.locator('#panelClose').click();
     await page.locator('[data-panel=search]').click();
     await page.locator('#query').fill('唯一舊段 QA');
@@ -353,8 +383,10 @@ try{
     const anchor=page.locator('#m-'+id('message',1));
     assert.ok(await anchor.isVisible());
     const before=(await anchor.boundingBox()).y;
+    const rootColor=await page.locator('#m-'+id('message',2)+' .avatar').first().evaluate(el=>getComputedStyle(el).backgroundColor);
     await page.locator('[data-thread="'+id('message',2)+'"]').click();
     await page.locator('#m-'+id('message',23)).waitFor();
+    assert.equal(await page.locator('#thread-root .avatar').first().evaluate(el=>getComputedStyle(el).backgroundColor),rootColor);
     await page.locator('#backThread').click();
     assert.ok(Math.abs((await anchor.boundingBox()).y-before)<=2);
     report('THREAD-BACK','PASS','跨段搜尋、Threads 返回保留錨點在 2px 內');

@@ -269,6 +269,23 @@ export async function runMobileUat({browser,options,type,fixture,url,ready,state
       assert.deepEqual(await persisted(),record);
     }finally{await edgeContext.close();}
   };
+  const artistContext=await browser.newContext(options);
+  try{
+    setVersion(1);
+    const artistPage=await artistContext.newPage();
+    await artistPage.goto(url('artist-live'));await ready(artistPage,1);
+    await artistPage.locator('[data-panel=bookmark]').click();
+    await artistPage.locator('[data-tab=yudi]').click();
+    const artistRow=n=>artistPage.locator('#panelBody .content[data-jump="'+id('message',n)+'"]');
+    assert.equal(await artistRow(751).count(),0);
+    assert.doesNotMatch(await artistRow(656).textContent(),/UAT-TRANSLATION/);
+    setVersion(2);await renew(artistPage);await ready(artistPage,2);
+    await artistRow(751).waitFor();
+    assert.match(await artistRow(656).textContent(),/UAT-TRANSLATION/);
+    await artistPage.locator('[data-tab=manual]').click();
+    assert.equal(await artistRow(751).count(),0);
+    report('UAT-YUDI-LIVE','PASS','穩定作者鍵的獨立分頁立即新增發言與補譯，手動收藏維持獨立');
+  }finally{await artistContext.close();}
   await exerciseEdge(false);
   if(type==='chromium')await exerciseEdge(true);
   report('UAT-05-EDGE','PASS',type==='chromium'?

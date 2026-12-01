@@ -34,8 +34,10 @@ export function adapt(p,options={}){
     }
   }
   const special=options.specialAuthorId??null;
-  if(special!==null)check(native(special),"Invalid configured author ID");
-  const specialAuthor=special===null?null:byNative.get("author:"+special)??null;
+  const opaqueAuthor=id(special)&&special.startsWith("author_");
+  if(special!==null)check(opaqueAuthor||native(special),"Invalid configured author ID");
+  const specialAuthor=opaqueAuthor?(objects.get(special)?.kind==="author"?special:null):
+    special===null?null:byNative.get("author:"+special)??null;
   const translations=new Map(),replies=new Map(),members=new Map();
   for(const t of p.translations){const o=objects.get(t.message);check(o?.kind==="message"&&t.original_version===o.input_version&&typeof t.text==="string","Invalid translation");if(t.locale==="zh-Hant"||t.locale==="zh-TW"){const prior=translations.get(t.message);if(!prior||t.locale==="zh-Hant")translations.set(t.message,t);}}
   for(const r of p.replies){check(objects.get(r.child)?.kind==="message"&&!replies.has(r.child),"Invalid reply");replies.set(r.child,r);}

@@ -3,7 +3,7 @@
 // Remote host must permit CORS GET requests. Never put a secret in this file.
 export const DATA_BASE='./data/';
 
-// Reviewed native author ID strings, keyed by dataset. No display-name inference.
+// Reviewed stable author keys (or legacy native IDs), keyed by dataset. No display-name inference.
 export const SPECIAL_AUTHOR_IDS=Object.freeze({});
 
 // Optional reviewed alias source for each dataset, with the same-origin prior
