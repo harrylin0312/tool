@@ -370,7 +370,15 @@ async function restoreReaderState(file){
     const match=typeof background==='string'&&background.match(/^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
     if(!match)throw Error('無法辨識背景圖片');
     const blob=new Blob([Uint8Array.from(atob(match[2]),char=>char.charCodeAt(0))],{type:match[1]});
-    await imageStore('put',await processImage(blob));
+    const url=URL.createObjectURL(blob);
+    try{
+      const image=new Image();
+      image.src=url;
+      await image.decode();
+      if(!image.naturalWidth||!image.naturalHeight||Math.max(image.naturalWidth,image.naturalHeight)>1920)
+        throw Error('背景圖片尺寸不符');
+      await imageStore('put',blob);
+    }finally{URL.revokeObjectURL(url);}
   }
   if(reading)await migrationReading.merge(currentGeneration,()=>reading);
   const nextPrefs={color:p.color,preset:p.preset,brightness:p.brightness,blur:p.blur,custom:p.custom&&Boolean(background)};
@@ -385,7 +393,31 @@ async function restoreReaderState(file){
 }
 function settings(){pb.innerHTML=`<label class="setting">使用中文暱稱 <input id="chineseNicknames" type="checkbox" ${chineseNicknames?"checked":""}></label><div class="section">聊天背景</div><div class="swatches">${['#161616','#354d5d','#4b3e4b','#3e4239'].map(c=>`<button data-bg="${c}" class="${!prefs.custom&&!prefs.preset&&prefs.color===c?'on':''}" style="background:${c}" aria-label="背景 ${c}"></button>`).join('')}</div><div class="section">背景圖片</div><div class="preset-grid"><button type="button" id="custombg" class="custom-tile ${prefs.custom?'on':''}" aria-pressed="${Boolean(prefs.custom)}" aria-label="選擇自訂背景圖片"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg><span>自訂圖片</span>${prefs.custom?'<span class="tick">✓</span>':''}</button>${presets.map((p,i)=>`<button data-preset="${p.id}" class="${!prefs.custom&&prefs.preset===p.id?'on':''}" aria-pressed="${!prefs.custom&&prefs.preset===p.id}" aria-label="背景圖片 ${i+1}"><img src="${p.thumb}" alt="背景 ${i+1}" loading="lazy" decoding="async">${!prefs.custom&&prefs.preset===p.id?'<span class="tick">✓</span>':''}</button>`).join('')}</div><input type="file" id="wallfile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><div class="setting"><span>亮度 <span id="brightval">${prefs.brightness}%</span></span><input aria-label="背景亮度" type="range" id="brightness" min="20" max="100" value="${prefs.brightness}"></div><div class="setting"><span>模糊 <span id="blurval">${prefs.blur}px</span></span><input aria-label="背景模糊" type="range" id="blur" min="0" max="20" value="${prefs.blur}"></div><button class="action" id="resetbg">恢復預設背景</button><div class="note">自訂圖片只在本機處理。預設圖片選擇後才載入完整版。</div><div class="section">連線與資料</div><div class="setting"><span>資料來源</span><span class="muted">P3 加密快照</span></div><div class="setting"><span>P3 快照</span><span class="muted">${esc(readerStatus)}</span></div><div class="note">密文快取保存在本機，解密金鑰只保留於網址片段及頁面記憶體。瀏覽器可能將完整網址保留在歷史紀錄。</div><button class="action" id="refreshData">更新資料</button><div class="note">重新開啟網頁需要解鎖連結。</div>${migrationControls()}`;for(const k of ['brightness','blur'])$('#'+k).oninput=e=>{prefs[k]=+e.target.value;applyBg();$('#'+(k==='blur'?'blurval':'brightval')).textContent=prefs[k]+(k==='blur'?'px':'%');save('-prefs',prefs)}}
 function applyBg(){$('#wall').style.backgroundColor=prefs.color;$('#wall').style.backgroundImage=prefs.custom&&bgUrl?`url("${bgUrl}")`:(!prefs.custom&&presets.find(p=>p.id===prefs.preset)?`url("${presets.find(p=>p.id===prefs.preset).full}")`:'none');$('#wall').style.filter=`blur(${prefs.blur}px)`;$('#wallShade').style.background=`rgba(0,0,0,${1-prefs.brightness/100})`}
-function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open(namespace,1);r.onupgradeneeded=()=>r.result.createObjectStore('settings');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}async function imageStore(mode,blob){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('settings',mode==='get'?'readonly':'readwrite'),s=tx.objectStore('settings');const r=mode==='get'?s.get('background'):mode==='put'?s.put(blob,'background'):s.delete('background');tx.oncomplete=()=>{d.close();resolve(r.result)};tx.onerror=()=>{d.close();reject(tx.error)};tx.onabort=()=>{d.close();reject(tx.error)}})}function setBlob(blob){if(bgUrl)URL.revokeObjectURL(bgUrl);bgUrl=blob?URL.createObjectURL(blob):null;applyBg()}
+function db(){
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open(namespace,1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('settings');
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+    request.onblocked=()=>reject(Error('背景設定儲存區被占用'));
+  });
+}
+async function imageStore(mode,blob){
+  const value=mode==='put'?{type:blob.type,bytes:await blob.arrayBuffer()}:null;
+  const database=await db();
+  try{
+    const result=await new Promise((resolve,reject)=>{
+      const transaction=database.transaction('settings',mode==='get'?'readonly':'readwrite');
+      const store=transaction.objectStore('settings');
+      const request=mode==='get'?store.get('background'):mode==='put'?store.put(value,'background'):store.delete('background');
+      transaction.oncomplete=()=>resolve(request.result);
+      transaction.onerror=()=>reject(transaction.error);
+      transaction.onabort=()=>reject(transaction.error);
+    });
+    return mode==='get'&&result?.bytes instanceof ArrayBuffer?new Blob([result.bytes],{type:result.type}):result;
+  }finally{database.close();}
+}
+function setBlob(blob){if(bgUrl)URL.revokeObjectURL(bgUrl);bgUrl=blob?URL.createObjectURL(blob):null;applyBg()}
 async function processImage(f){if(f.size>20*1024*1024||!['image/jpeg','image/png','image/webp','image/gif'].includes(f.type))throw Error('請選擇 20 MB 以下的 JPEG、PNG、WebP 或 GIF');let bmp=await createImageBitmap(f);try{const scale=Math.min(1,1920/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*scale));c.height=Math.max(1,Math.round(bmp.height*scale));c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);const blob=await new Promise(r=>c.toBlob(r,'image/webp',.85));if(!blob)throw Error('圖片轉換失敗');return blob}finally{bmp.close()}}
 function closeMenu(){ctx=null;$('#menu').hidden=true;$('#shade').hidden=true}function showMenu(id,x,y){if(!find(id))return;ctx=id;const menu=$('#menu');menu.innerHTML=`<button role="menuitem" data-menu="save">${icon(saved.has(id)?'saved':'bookmark')}${saved.has(id)?'取消收藏':'加入書籤'}</button>${find(id).type==='text'?['原文','翻譯','雙語'].map((s,i)=>`<button role="menuitem" data-menu="${['original','translated','both'][i]}">${icon('copy')}複製${s}</button>`).join(''):''}`;menu.hidden=false;$('#shade').hidden=false;const r=$('.viewport').getBoundingClientRect();menu.style.left=Math.max(8,Math.min(x-r.left,r.width-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(y-r.top,r.height-menu.offsetHeight-8))+'px'}function cancelPress(){clearTimeout(timer);timer=null;press=null}
 let holdPointer=null,suppressRelease=0;
