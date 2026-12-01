@@ -26,6 +26,9 @@ test('authenticates the old page, binds the export origin and path, then resolve
     const prepare=(filename,link)=>spawnSync(process.execPath,[script,path('encrypted.html'),path('local.html'),
       path(filename),'--bookmarks',path('export.json'),dataset],{input:link,encoding:'utf8'});
     const token=key.toString('base64url');
+    const malformed=prepare('malformed.json','not a valid link#'+token);
+    assert.notEqual(malformed.status,0);
+    assert(!malformed.stderr.includes(token)&&!existsSync(path('malformed.json')));
     assert.notEqual(prepare('wrong-origin.json','https://unrelated.example.test'+officialPath+'#'+token).status,0);
     assert.notEqual(prepare('wrong-path.json',officialOrigin+'/elsewhere/#'+token).status,0);
     assert.notEqual(prepare('wrong-key.json',officialOrigin+officialPath+'#'+randomBytes(32).toString('base64url')).status,0);

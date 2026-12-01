@@ -13,7 +13,9 @@ const privateLink = readFileSync(0, 'utf8').trim();
 const token = privateLink.split('#').at(-1);
 const bookmarkArgs = [];
 if (option) {
-    const official = new URL(privateLink);
+    let official;
+    try { official = new URL(privateLink); }
+    catch { throw Error('Expected a valid full HTTPS legacy link'); }
     if (official.protocol !== 'https:' || official.username || official.password || !official.hash) {
         throw Error('Expected the full HTTPS legacy link from the same origin and path as the export');
     }
