@@ -76,7 +76,7 @@ swiftc -parse-as-library live-v2/AppleTranslate.swift -o /private/path/apple-tra
 /private/path/apple-translate --status
 ```
 
-Apple adapter 將可辨識的韓文稱謂「유지 언니」「유지님」等處理為「有智」，保留未翻譯的行及原有換行。實測也保留一則 URL 與表情符號。四句合成語料足以驗證韓文到繁體中文可運作，口語、人名歧義及專案語境仍須以授權樣本檢查。外部翻譯得另行批准。
+Apple adapter 把「정유지」譯為「鄭有智」，有明確稱呼的「유지 언니」「유지님」等譯為「有智」，通用詞義交給原翻譯引擎。「유디」「유디디」及相應羅馬拼寫使用標準譯文 `yudi`、`yudidi`。Reader 的「使用中文暱稱」預設開啟，在本機顯示「雨滴」「雨滴滴」，並以目前顯示內容複製。這項設定保存在訪客裝置。以 `node live-v2/tests/terminology.mjs /private/path/apple-translate` 驗證已編譯的 Apple adapter。四句合成語料足以驗證韓文到繁體中文可運作，口語、人名歧義及專案語境仍須以授權樣本檢查。外部翻譯得另行批准。
 
 ### iPhone 與備援操作
 

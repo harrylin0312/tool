@@ -31,7 +31,11 @@ async function reset(count){
   const child=message(3,'thread-child','1','2');
   child.value.thread_member={message:id('message',3),thread_native:'2'};
   child.value.reply={child:id('message',3),target_native:'2',preview:'引用原文'};
-  const records=[author,message(1,'marker-old '+payload),message(2,'root'),child,message(4,'RAW_UNSAFE','999'),
+  const root=message(2,'root');
+  const nicknameText='給yudi、YUDIDI，yudidix、https://example.test/yudi';
+  root.value.translations=[{message:id('message',2),original_version:'1',locale:'zh-Hant',text:nicknameText}];
+  child.value.translations=[{message:id('message',3),original_version:'1',locale:'zh-Hant',text:'看 yudidi'}];
+  const records=[author,message(1,'marker-old '+payload),root,child,message(4,'RAW_UNSAFE','999'),
     message(5,'{"feedType":9}','0'),
     {section:'legacy',value:{id:id('history',1),version:'1',data:{body:'reviewed history',author:'legacy',precision:'unknown',timestamp:null,confidence:'reviewed'}}},
     {section:'mapping',value:{source_ref:sourceRef,legacy_id:'previous-1',object_id:id('message',1)}},
@@ -168,7 +172,10 @@ try{
   } else {
     await reset(100);
     const ctx=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:375,height:812},hasTouch:true});
-    await ctx.addInitScript(()=>localStorage.setItem('prior-fixture','["previous-1"]'));
+    await ctx.addInitScript(()=>{
+      localStorage.setItem('prior-fixture','["previous-1"]');
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.testClipboard=text;}}});
+    });
     ctx.setDefaultTimeout(10000);
     const page=await ctx.newPage();
     await execute('cross-origin CORS, correct key, encrypted cache, XSS and legacy mapping',async()=>{
@@ -197,6 +204,48 @@ try{
       await page.locator('.quote[data-jump="'+id('message',2)+'"]').click();
       await page.locator('#m-'+id('message',2)).waitFor();
       await page.locator('#backThread').click();
+    });
+    await execute('localized nickname display, search, bookmarks and persistent toggle',async()=>{
+      const root=page.locator('#m-'+id('message',2));
+      const standard='給yudi、YUDIDI，yudidix、https://example.test/yudi';
+      const localized='給雨滴、雨滴滴，yudidix、https://example.test/yudi';
+      assert.equal(await root.locator('.translation').textContent(),localized);
+      assert.equal(await root.locator('.original').textContent(),'root');
+      assert.ok((await root.locator('[data-message]').getAttribute('aria-label')).startsWith(payload));
+      await root.locator('[data-message]').press('Enter');
+      await page.locator('[data-menu=translated]').click();
+      assert.equal(await page.evaluate(()=>window.testClipboard),localized);
+      await page.locator('[data-thread="'+id('message',2)+'"]').click();
+      const child=page.locator('#m-'+id('message',3));
+      assert.equal(await child.locator('.translation').textContent(),'看 雨滴滴');
+      assert.equal(await child.locator('.quoteTranslation').textContent(),localized);
+      await page.locator('[data-panel=settings]').click();
+      const urlBefore=page.url();
+      await page.locator('#chineseNicknames').uncheck();
+      assert.equal(page.url(),urlBefore);
+      assert.equal(await child.locator('.quoteTranslation').textContent(),standard);
+      assert.equal(await child.locator('.translation').textContent(),'看 yudidi');
+      await page.locator('#panelClose').click();
+      await page.locator('#backThread').click();
+      await root.locator('[data-message]').press('Enter');
+      await page.locator('[data-menu=translated]').click();
+      assert.equal(await page.evaluate(()=>window.testClipboard),standard);
+      await root.locator('[data-message]').press('Enter');
+      await page.locator('[data-menu=save]').click();
+      await page.locator('[data-panel=bookmark]').click();
+      assert.equal(await page.locator('#panelBody [data-jump="'+id('message',2)+'"] .sub').textContent(),standard);
+      await page.locator('[data-panel=search]').click();
+      for(const term of ['yudidi','雨滴滴']){
+        await page.locator('#query').fill(term);
+        assert.equal(await page.locator('#results [data-jump="'+id('message',2)+'"] .sub').textContent(),standard);
+      }
+      await page.reload();
+      await waitRevision(page,1);
+      assert.equal(await root.locator('.translation').textContent(),standard);
+      await page.locator('[data-panel=settings]').click();
+      await page.locator('#chineseNicknames').check();
+      await page.locator('#panelClose').click();
+      assert.equal(await root.locator('.translation').textContent(),localized);
     });
     if(type==='chromium')await execute('mobile touch hold release preserves menu and saves bookmark',async()=>{
       const cdp=await ctx.newCDPSession(page);
