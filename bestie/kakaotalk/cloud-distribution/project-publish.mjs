@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {createPrivateKey,createPublicKey} from 'node:crypto';
+import {createHash,createPrivateKey,createPublicKey} from 'node:crypto';
 import {mkdtempSync,readFileSync,realpathSync,rmSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -26,8 +26,12 @@ assert(!realpathSync(config.dest).startsWith(realpathSync(join(producerTrust,'..
   'UAT output cannot be under producer state');
 const release=releases(root,config,secret,key,{historyAttachments:settings.historyAttachments===true});
 await release.recover();
-const producerPoint=JSON.parse(readFileSync(witness,'utf8')).committed;
-if(release.current?.manifest.generation===producerPoint.generation&&
+const producerWitness=JSON.parse(readFileSync(witness,'utf8'));
+assert(producerWitness.format===1&&producerWitness.pending===null,'Producer witness is not stable');
+const producerPoint=producerWitness.committed;
+const projectedGeneration=createHash('sha256').update(
+  'kakao-uat-projection-v1:'+pin.dataset+':'+producerPoint.generation).digest('hex').slice(0,32);
+if(release.current?.manifest.generation===projectedGeneration&&
     release.current.manifest.end===String(producerPoint.seq)){
   console.log(JSON.stringify({published:false,unchanged:true}));
 }else{
@@ -35,7 +39,7 @@ if(release.current?.manifest.generation===producerPoint.generation&&
   try{
     const replica=join(work,'snapshot');
     const project=fileURLToPath(new URL('./project-repository.py',import.meta.url));
-    const {generation}=JSON.parse(execFileSync('python3',[project,source,witness,replica],{encoding:'utf8',timeout:120000}));
+    const {generation}=JSON.parse(execFileSync('python3',[project,source,witness,replica,'--dataset',pin.dataset],{encoding:'utf8',timeout:120000}));
     config.repo=join(replica,'repository.sqlite');
     config.witness=join(replica,'repository.witness');
     const published=await release.publish(generation);

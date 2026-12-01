@@ -1,7 +1,9 @@
 """Stage one witnessed P2 snapshot for a secondary publisher; no capture or translation."""
 import argparse
 from contextlib import closing
+import hashlib
 import json
+import re
 import os
 from pathlib import Path
 import shutil
@@ -14,7 +16,7 @@ from core.repository import database_point, safe_path
 from core.witness import Witness
 
 
-def project(source, witness, destination):
+def project(source, witness, destination, dataset=None):
     source, witness, destination = map(Path, (source, witness, destination))
     source = safe_path(source)
     if not source.is_file() or not witness.is_file() or not destination.parent.is_dir():
@@ -36,6 +38,27 @@ def project(source, witness, destination):
             replica.row_factory = sqlite3.Row
             if database_point(replica) != point["committed"] or Witness(witness).read() != point:
                 raise ValueError("Producer advanced during export; retry")
+            if dataset is not None:
+                if not re.fullmatch(r"[a-f0-9]{32}", dataset):
+                    raise ValueError("Invalid UAT dataset")
+                original = point["committed"]["generation"]
+                projected = hashlib.sha256(
+                    f"kakao-uat-projection-v1:{dataset}:{original}".encode()
+                ).hexdigest()[:32]
+                if replica.execute("SELECT 1 FROM events WHERE generation=? LIMIT 1", (projected,)).fetchone():
+                    raise ValueError("Projection generation already exists in source")
+                tail_query = "SELECT chain FROM events WHERE generation=? ORDER BY seq DESC LIMIT 1"
+                original_tail = replica.execute(tail_query, (original,)).fetchone()
+                with replica:
+                    replica.execute("UPDATE events SET generation=? WHERE generation=?", (projected, original))
+                    replica.execute("UPDATE metadata SET value=? WHERE key='generation'", (projected,))
+                committed = database_point(replica)
+                projected_tail = replica.execute(tail_query, (projected,)).fetchone()
+                if (projected_tail != original_tail or committed != {
+                    **point["committed"], "generation": projected, "tail": committed["tail"]
+                }):
+                    raise ValueError("Projection modified the event watermark or witness chain")
+                point = {**point, "committed": committed}
             if replica.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                 raise ValueError("Projection integrity check failed")
         Witness(temporary / "repository.witness").write(point)
@@ -52,5 +75,6 @@ if __name__ == "__main__":
     arguments = argparse.ArgumentParser(description=__doc__)
     for name in ("source", "witness", "destination"):
         arguments.add_argument(name)
+    arguments.add_argument("--dataset")
     options = arguments.parse_args()
-    print(json.dumps(project(options.source, options.witness, options.destination)))
+    print(json.dumps(project(options.source, options.witness, options.destination, options.dataset)))
