@@ -161,6 +161,7 @@ export class ReaderSession {
     if(this.#unreadable===token)this.#unreadable=null;
   }
   async #refresh(offline,onStage,source,retry=true) {
+    onStage('download');
     let cached=null,cacheBlocks=null,baseline=null,cachedView=null,storedDigest=null;
     this.#unreadable=null;
     try {
@@ -252,29 +253,38 @@ export class ReaderSession {
       if(proof)downloaded+=performance.now()-proofStarted;
       const arrivalIndex=this.#authenticate?await this.#authenticate({manifest,digest},proof):null;
       const required=descriptors(manifest),blocks=new Map();
+      const sizes=new Map(required.map(({hash,bytes})=>[hash,bytes]));
+      const total=[...sizes.values()].reduce((sum,bytes)=>sum+bytes,0);
+      let loaded=0;
+      const report=()=>onStage('download',total?Math.min(99,Math.floor(100*loaded/total)):null);
       // All copied blocks have been authenticated by a complete cached consume.
       if(cachedView)for(const b of required)if(cacheBlocks.has(b.hash)){
         const bytes=cacheBlocks.get(b.hash);
         if(bytes.length===b.bytes&&await sha(bytes)===b.hash)blocks.set(b.hash,bytes);
       }
+      loaded=[...blocks.keys()].reduce((sum,hash)=>sum+sizes.get(hash),0);
+      report();
       const completeBase=cachedView&&descriptors(cachedView.manifest).every(b=>blocks.has(b.hash));
       performance.mark('reader-verify-start');
       const snapshot=await consume(envelope,this.#secret,this.#dataset,async(hash,length)=>{
         let bytes=blocks.get(hash)??cacheBlocks?.get(hash);
         if(!isBytes(bytes)||bytes.length!==length||await sha(bytes)!==hash){
-          onStage('download');
           const started=performance.now();
           bytes=await source.block(hash,length);
           downloaded+=performance.now()-started;
-          onStage('verify');
         }
         check(isBytes(bytes)&&bytes.length===length&&await sha(bytes)===hash,'Block integrity check failed');
-        blocks.set(hash,bytes);return bytes;
+        if(!blocks.has(hash)){
+          check(await sha(bytes)===hash,'Block integrity check failed');
+          loaded+=sizes.get(hash);
+          blocks.set(hash,bytes);report();
+        }
+        return bytes;
       },completeBase?cachedView:null);
       performance.measure('reader-verify','reader-verify-start');
       if(arrivalIndex)snapshot.arrivalIndex=arrivalIndex;
       for(const b of required)check(blocks.has(b.hash),'Incomplete cache candidate');
-      onStage('prepare');
+      onStage('prepare',99);
       if(snapshot!==this.#current)await this.#validate(snapshot);
       if(!completeBase||cachedView.digest!==digest||storedDigest!==digest)
         await this.#cache.commit(this.#dataset,storedDigest,{digest,envelope,blocks,...(this.#authenticate?{proof}:{})},cached?.envelope??null);

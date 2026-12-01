@@ -48,7 +48,8 @@ export default {
         const datasets=env.ALLOWED_DATASETS?.split(',')??[];
         if(url.search||!datasetRE.test(dataset)||!segments.length||!datasets.includes(dataset))return fail(404,'route');
         const suffix=dataset.toUpperCase();
-        const origin=env['READER_ORIGIN_'+suffix]??(datasets.length===1?env.READER_ORIGIN:undefined);
+        const origins=(env['READER_ORIGIN_'+suffix]??(datasets.length===1?env.READER_ORIGIN:'')??'').split(',');
+        const origin=request.headers.get('Origin');
         const secret=env['INGEST_SECRET_'+suffix]??(datasets.length===1?env.INGEST_SECRET:undefined);
         const route=segments.join('/');
         const write=route.startsWith('ingest/');
@@ -57,7 +58,7 @@ export default {
             if(!await authorized(request,secret))return fail(401,'publisher');
         }else{
             if(request.method!=='GET')return fail(405,'method');
-            if(!origin||request.headers.get('Origin')!==origin||request.headers.has('Authorization')||
+            if(!origin||!origins.includes(origin)||request.headers.has('Authorization')||
                request.headers.has('Cookie'))return fail(403,'origin');
             if(route!=='versions'&&route!=='data/manifest.json'&&!fileRE.test(route.slice(5)))return fail(404,'route');
             if(route!=='versions'&&!route.startsWith('data/'))return fail(404,'route');

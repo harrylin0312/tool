@@ -118,7 +118,7 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
     const started=performance.now();
     onState({phase:'loading',visible,stage:'download'});
     try{
-      const result=await session.refresh({offline,onStage:stage=>onState({phase:'loading',visible,stage})});
+      const result=await session.refresh({offline,onStage:(stage,percent)=>onState({phase:'loading',visible,stage,percent})});
       const snapshot=result.snapshot;
       const same=visible?.digest===snapshot.digest;
       const model=same?visible.model:models.get(snapshot);

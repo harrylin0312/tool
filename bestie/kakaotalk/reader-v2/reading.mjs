@@ -41,7 +41,7 @@ export function readingStore(dataset) {
 const sequence=value=>typeof value==='string'&&/^(0|[1-9][0-9]{0,19})$/.test(value);
 const messageId=value=>typeof value==='string'&&/^message_[0-9a-f]{64}$/.test(value);
 
-function validateProgress(value){
+export function validateProgress(value){
   if(value===undefined)return null;
   if(value?.version!==1||!sequence(value.covered)||!sequence(value.all)||
     BigInt(value.all)>BigInt(value.covered)||!Array.isArray(value.pending)||

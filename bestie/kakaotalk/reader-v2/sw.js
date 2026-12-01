@@ -2,7 +2,7 @@
 const VERSION='p4-uat-round1';
 const SCOPE=new URL(self.registration.scope);
 const CACHE='kakao-reader-shell:'+SCOPE.pathname+':'+VERSION;
-const paths=['index.html','ui.mjs','deployment.mjs','controller.mjs','adapter.mjs','history-attachment.mjs','history-loader.mjs','arrivals.mjs','reading.mjs','bookmarks.mjs','cache.mjs','authenticity.mjs','live-transport.mjs','live-settings.mjs','../snapshot-v2/protocol.mjs','backgrounds/manifest.json',...Array.from({length:12},(_,i)=>'backgrounds/bg-'+String(i+1).padStart(2,'0')+'-thumb.webp')];
+const paths=['./','ui.mjs','deployment.mjs','controller.mjs','adapter.mjs','history-attachment.mjs','history-loader.mjs','arrivals.mjs','reading.mjs','bookmarks.mjs','cache.mjs','authenticity.mjs','live-transport.mjs','live-settings.mjs','../snapshot-v2/protocol.mjs','backgrounds/manifest.json',...Array.from({length:12},(_,i)=>'backgrounds/bg-'+String(i+1).padStart(2,'0')+'-thumb.webp')];
 const urls=paths.map(p=>new URL(p,SCOPE).href);
 const full=new Set(Array.from({length:12},(_,i)=>new URL('backgrounds/bg-'+String(i+1).padStart(2,'0')+'.webp',SCOPE).href));
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(urls.map(u=>new Request(u,{cache:'reload',credentials:'same-origin',redirect:'error',referrerPolicy:'no-referrer'})));})()));
@@ -10,8 +10,8 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await 
 self.addEventListener('fetch',e=>{
  const req=e.request,u=new URL(req.url);
  if(req.method!=='GET'||u.origin!==SCOPE.origin)return;
- const entry=new URL('index.html',SCOPE).href;
- if(req.mode==='navigate'&&(u.pathname===SCOPE.pathname||u.pathname===new URL(entry).pathname)){
+ const entry=SCOPE.href;
+ if(req.mode==='navigate'&&(u.pathname===SCOPE.pathname||u.pathname===new URL("index.html",SCOPE).pathname)){
    e.respondWith((async()=>{const c=await caches.open(CACHE);return await c.match(entry)||Response.error();})());return;
  }
  if(!urls.includes(u.href)&&!full.has(u.href))return;

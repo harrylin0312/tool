@@ -5,7 +5,7 @@ import {dirname, join} from 'node:path';
 
 const [product, trustFile, output, frontOrigin, liveOrigin, backupBase, ...options] = process.argv.slice(2);
 assert(product && trustFile && output && frontOrigin && liveOrigin && backupBase,
-    'Usage: package-reader.mjs PRODUCT TRUST_JSON NEW_OUTPUT FRONT_ORIGIN LIVE_ORIGIN BACKUP_BASE [--history-attachments] [--cloud-distribution]');
+    'Usage: package-reader.mjs PRODUCT TRUST_JSON NEW_OUTPUT FRONT_ORIGIN LIVE_ORIGIN BACKUP_BASE [--history-attachments] [--cloud-distribution] [--root]');
 function https(value) {
     const url = new URL(value);
     assert(url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash);
@@ -24,9 +24,11 @@ assert(Array.isArray(pin.transitions) && pin.transitions.length > 0 && pin.trans
     Object.keys(step).sort().join(',') === 'generation,revision' &&
     /^[a-f0-9]{32}$/.test(step.generation) && typeof step.revision === 'string' && /^\d+$/.test(step.revision)));
 
-assert(options.every(value=>['--history-attachments','--cloud-distribution'].includes(value)));
+assert(options.every(value=>['--history-attachments','--cloud-distribution','--root'].includes(value)));
 const cloud=options.includes('--cloud-distribution');
 const history=options.includes('--history-attachments');
+const root=options.includes('--root');
+const mapPath=file=>root&&file.startsWith('reader-v2/')?file.slice('reader-v2/'.length):file;
 const prefix=cloud?'/'+pin.dataset:'';
 const events=new URL(prefix+'/versions',live);
 if(cloud)events.protocol='wss:';
@@ -62,15 +64,16 @@ if(reviewedAuthor){
 const versionHash = createHash('sha256');
 for (const value of [fixedHTML, settings, worker]) versionHash.update(value);
 for (const file of indexAssets) versionHash.update(file===deploymentAsset?deployment:readFileSync(join(product, file)));
+versionHash.update(root?'root':'nested');
 const version = versionHash.digest('hex').slice(0, 16);
 mkdirSync(output, {mode: 0o700});
 function put(file, bytes) {
-    const path = join(output, file);
+    const path = join(output, mapPath(file));
     mkdirSync(dirname(path), {recursive: true});
     writeFileSync(path, bytes, {flag: 'wx'});
 }
 for (const file of indexAssets) {
-    const path = join(output, file);
+    const path = join(output, mapPath(file));
     mkdirSync(dirname(path), {recursive: true});
     if(file===deploymentAsset)put(file,deployment);
     else copyFileSync(join(product, file), path);
@@ -83,9 +86,9 @@ put('_headers', `/*
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   X-Robots-Tag: noindex
-/reader-v2/sw.js
+/${mapPath('reader-v2/sw.js')}
   Cache-Control: no-cache
-/reader-v2/live-settings.mjs
+/${mapPath('reader-v2/live-settings.mjs')}
   Cache-Control: no-cache
 `);
 console.log(JSON.stringify({built:true,assetCount:indexAssets.length+4,version}));
