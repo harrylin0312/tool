@@ -28,6 +28,8 @@ async function main(){
   check(!externalCapture||!config.capture,'Choose exactly one capture owner');
   const interval=config.captureSeconds??2;
   check(Number.isFinite(interval)&&interval>=0.25,'Invalid capture interval');
+  const translationInterval=config.translationIntervalSeconds??0.5;
+  check(Number.isFinite(translationInterval)&&translationInterval>=0.5,'Invalid translation interval');
   const publisher=JSON.parse(readFileSync(join(root,'publisher/config.json')));
   const read=name=>readFileSync(join(root,name));
   const secret=read('reader.key').toString().trim(),key=createPrivateKey(read('publisher.pem'));
@@ -36,7 +38,7 @@ async function main(){
   await release.recover();
   let translationBusy=false;
   const clientSet=new Set();
-  let lastCapture=null,lastPublish=null,lastTranslation=null;
+  let lastCapture=null,lastPublish=null,lastTranslation=null,remainingTranslations=null;
   const python=async operation=>JSON.parse((await exec('python3',[work,operation,root],{timeout:120000})).stdout);
   let lastSuccessfulCaptureAt=null;
   const health=()=>{
@@ -46,7 +48,7 @@ async function main(){
     return {serviceOnline:mode==='serve'&&!stopping,sourceCaptureReady:ready,lastSuccessfulCaptureAt,
       lastTrustedRelease:trusted?{revision:trusted.revision,publishedAt:trusted.publishedAt}:null,
       revision:trusted?.revision??null,capture:externalCapture?(ready?'external-ready':'external-stale'):lastCapture,
-      publish:lastPublish,translation:lastTranslation,
+      publish:lastPublish,translation:lastTranslation,remainingTranslations,
       backup:config.backupURL?'configured':'not-configured'};
   };
   const notify=()=>{
@@ -77,6 +79,7 @@ async function main(){
         const result=JSON.parse(line);
         if(lastTranslation!==result.translation||result.translationMs)log('translation',result);
         lastTranslation=result.translation;
+        remainingTranslations=result.remaining??remainingTranslations;
       } catch { lastTranslation='worker-error'; }
       translationBusy=false;
     });
@@ -185,7 +188,7 @@ async function main(){
     startTranslator();
     if(translator&&!translationBusy&&tick>=nextTranslation){
       translationBusy=true;
-      nextTranslation=tick+500;
+      nextTranslation=tick+translationInterval*1000;
       translator.stdin.write('next\n');
       if(mode==='once'){
         while(translator&&translationBusy&&!stopping)await delay(25);

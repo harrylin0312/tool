@@ -10,6 +10,7 @@ import {trustFingerprint} from '../reader-v2/authenticity.mjs';
 import {backup} from './backup.mjs';
 
 const worker=fileURLToPath(new URL('./worker.py',import.meta.url));
+const gateway=fileURLToPath(new URL('../public-platform/public-gateway.mjs',import.meta.url));
 const repository=fileURLToPath(new URL('../../../',import.meta.url));
 const [command,directory,argument]=process.argv.slice(2);
 const execute=(file,args,options={})=>execFileSync(file,args,{stdio:'inherit',...options});
@@ -48,7 +49,11 @@ async function main(){
   }
   check((statSync(base).mode&0o777)===0o700,'Invalid state permissions');
   const settings=JSON.parse(read('settings.json'));
-  const label='local.kakaotalk-reader-v2.'+JSON.parse(read('publisher/config.json')).dataset;
+  const agentCommands=['install','start','stop','restart','status'];
+  const role=agentCommands.includes(command)?argument??'live':'live';
+  check(['live','backup','gateway'].includes(role),'Invalid LaunchAgent role');
+  const label='local.kakaotalk-reader-v2.'+JSON.parse(read('publisher/config.json')).dataset+
+    (role==='live'?'':'.'+role);
   const plist=join(homedir(),'Library/LaunchAgents',label+'.plist');
   const domain='gui/'+process.getuid(),target=domain+'/'+label;
   if(command==='run'||command==='once'){
@@ -71,8 +76,17 @@ async function main(){
     check(process.platform==='darwin','LaunchAgent requires macOS');
     const path=[dirname(process.execPath),dirname(execFileSync('/usr/bin/which',['python3'],{encoding:'utf8'}).trim()),
       '/opt/homebrew/bin','/usr/local/bin','/usr/bin','/bin'].join(':');
-    const args=['/usr/bin/env','python3',worker,'serve',base].map(value=>'<string>'+xml(value)+'</string>').join('');
-    for(const file of ['service.log','service.error.log']){
+    if(role==='backup')check(settings.backupURL&&Array.isArray(settings.backupDeploy),'Configure approved backup deployment first');
+    if(role==='gateway'){
+      check(settings.readerOrigin&&settings.gatewayPort,'Configure the gateway before installation');
+      write('public-gateway.mjs',readFileSync(gateway));
+    }
+    const parameters=role==='gateway'?[process.execPath,join(base,'public-gateway.mjs'),base,String(settings.port??8443),
+      settings.readerOrigin,String(settings.gatewayPort)]:
+      ['/usr/bin/env','python3',worker,role==='backup'?'backup-auto':'serve',base];
+    const args=parameters.map(value=>'<string>'+xml(value)+'</string>').join('');
+    const log=role==='live'?'service':role;
+    for(const file of [log+'.log',log+'.error.log']){
       const name=join(base,file);
       writeFileSync(name,'',{mode:0o600,flag:'a'});
     }
@@ -82,8 +96,8 @@ async function main(){
 <key>Label</key><string>${label}</string><key>ProgramArguments</key><array>${args}</array>
 <key>EnvironmentVariables</key><dict><key>PATH</key><string>${xml(path)}</string></dict>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>10</integer>
-<key>StandardOutPath</key><string>${xml(join(base,'service.log'))}</string>
-<key>StandardErrorPath</key><string>${xml(join(base,'service.error.log'))}</string>
+<key>StandardOutPath</key><string>${xml(join(base,log+'.log'))}</string>
+<key>StandardErrorPath</key><string>${xml(join(base,log+'.error.log'))}</string>
 </dict></plist>\n`,privateMode);
   }else if(command==='start'){
     execute('launchctl',['bootstrap',domain,plist]);

@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {copyFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+
+const [product, trustFile, output, frontOrigin, liveOrigin, backupBase] = process.argv.slice(2);
+assert(product && trustFile && output && frontOrigin && liveOrigin && backupBase,
+    'Usage: package-reader.mjs PRODUCT TRUST_JSON NEW_OUTPUT FRONT_ORIGIN LIVE_ORIGIN BACKUP_BASE');
+function https(value) {
+    const url = new URL(value);
+    assert(url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash);
+    return url;
+}
+const front = https(frontOrigin), live = https(liveOrigin), backup = https(backupBase);
+assert(front.origin === frontOrigin && live.origin === liveOrigin && backup.pathname.endsWith('/'));
+assert.equal(new Set([front.origin, live.origin, backup.origin]).size, 3);
+const pin = JSON.parse(readFileSync(trustFile, 'utf8'));
+const pinKeys = ['dataset', 'digest', 'end', 'generation', 'revision', 'spki', 'transitions'];
+assert.deepEqual(Object.keys(pin).sort(), pinKeys);
+assert(/^[a-f0-9]{32}$/.test(pin.dataset) && /^[a-f0-9]{32}$/.test(pin.generation) &&
+    /^[a-f0-9]{64}$/.test(pin.digest) && /^[a-f0-9]{182}$/.test(pin.spki));
+assert([pin.revision, pin.end].every(value => typeof value === 'string' && /^\d+$/.test(value)));
+assert(Array.isArray(pin.transitions) && pin.transitions.length > 0 && pin.transitions.every(step =>
+    Object.keys(step).sort().join(',') === 'generation,revision' &&
+    /^[a-f0-9]{32}$/.test(step.generation) && typeof step.revision === 'string' && /^\d+$/.test(step.revision)));
+
+const settings = 'export default ' + JSON.stringify({
+    pin, primary: new URL('/data/', live).href, eventsURL: new URL('/versions', live).href, backup: backup.href,
+}) + ';\n';
+const html = readFileSync(join(product, 'reader-v2/index.html'), 'utf8');
+assert(html.includes('connect-src https:;'));
+const fixedHTML = html.replace('connect-src https:;', "connect-src 'self' " + live.origin + ' ' + backup.origin + ';');
+const worker = readFileSync(join(product, 'reader-v2/sw.js'), 'utf8');
+const versionExpression = /const VERSION='([^']+)';/;
+assert(versionExpression.test(worker));
+const indexAssets = ['reader-v2/ui.mjs', 'reader-v2/deployment.mjs', 'reader-v2/controller.mjs',
+    'reader-v2/adapter.mjs', 'reader-v2/arrivals.mjs', 'reader-v2/reading.mjs', 'reader-v2/bookmarks.mjs',
+    'reader-v2/cache.mjs', 'reader-v2/authenticity.mjs', 'reader-v2/live-transport.mjs',
+    'reader-v2/backgrounds/manifest.json', 'snapshot-v2/protocol.mjs'];
+for (let i = 1; i <= 12; i++) {
+    const prefix = 'reader-v2/backgrounds/bg-' + String(i).padStart(2, '0');
+    indexAssets.push(prefix + '.webp', prefix + '-thumb.webp');
+}
+const versionHash = createHash('sha256');
+for (const value of [fixedHTML, settings, worker]) versionHash.update(value);
+for (const file of indexAssets) versionHash.update(readFileSync(join(product, file)));
+const version = versionHash.digest('hex').slice(0, 16);
+mkdirSync(output, {mode: 0o700});
+function put(file, bytes) {
+    const path = join(output, file);
+    mkdirSync(dirname(path), {recursive: true});
+    writeFileSync(path, bytes, {flag: 'wx'});
+}
+for (const file of indexAssets) {
+    const path = join(output, file);
+    mkdirSync(dirname(path), {recursive: true});
+    copyFileSync(join(product, file), path);
+}
+put('reader-v2/index.html', fixedHTML);
+put('reader-v2/live-settings.mjs', settings);
+put('reader-v2/sw.js', worker.replace(versionExpression, (_, previous) =>
+    "const VERSION='" + previous + '-' + version + "';"));
+put('_headers', `/*
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex
+/reader-v2/sw.js
+  Cache-Control: no-cache
+/reader-v2/live-settings.mjs
+  Cache-Control: no-cache
+`);
+console.log(JSON.stringify({built:true,assetCount:indexAssets.length+4,version}));

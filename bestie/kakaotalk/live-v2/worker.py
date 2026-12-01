@@ -1,5 +1,5 @@
 """Local P2 operations. Model adapters receive only the body via stdin."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 import fcntl
 import json
@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,7 @@ from core.source import NativeSnapshot, SourceError
 from core.sync import run
 
 LOCALE = "zh-Hant"
-retry = {}
+HANGUL = re.compile("[가-힣ㄱ-ㅎㅏ-ㅣ]")
 
 
 class ApprovedSnapshot(NativeSnapshot):
@@ -63,44 +64,76 @@ def capture(root, config):
             "lastSuccessfulCaptureAt": captured_at}
 
 
-def translate(config):
+def pending_translations(repo):
+    recalls = set()
+    for native, body in repo.db.execute("""SELECT native_id,json_extract(data,'$.body') FROM objects
+            WHERE kind='message' AND CAST(json_extract(data,'$.type') AS TEXT)='0' AND CAST(json_extract(data,'$.status') AS TEXT)='5'"""):
+        if not isinstance(body, str):
+            continue
+        try:
+            feed = json.loads(body)
+        except ValueError:
+            continue
+        if not isinstance(feed, dict):
+            continue
+        target = feed.get("logId")
+        if (feed.get("feedType") == 14 and feed.get("hidden") is True and type(target) is int
+                and 0 < target < int(native)):
+            recalls.add(str(target))
+    rows = repo.db.execute("""SELECT o.id,o.input_version,o.native_id,json_extract(o.data,'$.body') AS body
+        FROM objects o WHERE o.kind='message' AND o.presence='observed' AND CAST(json_extract(o.data,'$.type') AS TEXT)='1'
+        AND NOT EXISTS (SELECT 1 FROM translations t WHERE t.message=o.id AND t.locale IN (?, 'zh-TW')
+                        AND t.original_version=o.input_version)
+        ORDER BY CAST(json_extract(o.data,'$.sent_at') AS INTEGER) DESC,o.rowid DESC""", (LOCALE,)).fetchall()
+    return [row for row in rows if str(row["native_id"]) not in recalls
+            and isinstance(row["body"], str) and HANGUL.search(row["body"])]
+
+
+def translate(root, config, retry):
     with Repository(config["repo"], witness=config.get("witness")) as repo:
         with repo.transaction():
-            rows = repo.db.execute("""SELECT o.id,o.input_version,o.data FROM objects o
-                WHERE o.kind='message' AND o.presence='observed' AND NOT EXISTS
-                (SELECT 1 FROM translations t WHERE t.message=o.id AND t.locale=?
-                 AND t.original_version=o.input_version) ORDER BY o.rowid DESC""", (LOCALE,)).fetchall()
-        active = {(row["id"], row["input_version"], LOCALE) for row in rows}
-        for key in list(retry):
-            if key not in active:
-                del retry[key]
-        for row in rows:
-            body = json.loads(row["data"]).get("body")
-            if not isinstance(body, str) or not re.search("[가-힣ㄱ-ㅎㅏ-ㅣ]", body):
-                continue
-            key = (row["id"], row["input_version"], LOCALE)
-            attempts, until = retry.get(key, (0, 0))
-            if time.monotonic() < until:
+            pending = pending_translations(repo)
+        active = {(row["id"], row["input_version"]) for row in pending}
+        failures = {(uid, version): (attempts, due) for uid, version, attempts, due in retry.execute(
+            "SELECT message,input_version,attempts,due FROM translation_retry")}
+        for key in failures.keys() - active:
+            retry.execute("DELETE FROM translation_retry WHERE message=? AND input_version=?", key)
+        retry.commit()
+        if (root / "translation.pause").exists():
+            return {"translation": "paused", "remaining": len(pending)}
+        now = time.time()
+        for row in pending:
+            key = (row["id"], row["input_version"])
+            attempts, due = failures.get(key, (0, 0))
+            if now < due:
                 continue
             started = time.monotonic()
             try:
-                translated = subprocess.run(config["translator"], input=body, text=True, capture_output=True,
+                translated = subprocess.run(config["translator"], input=row["body"], text=True, capture_output=True,
                                             check=True, timeout=config.get("translationTimeoutSeconds", 30),
                                             env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "en_US.UTF-8"}).stdout.removesuffix("\n")
                 if not translated.strip() or len(translated) > 65536:
                     raise ValueError("Invalid translation response")
             except (OSError, subprocess.SubprocessError, UnicodeError, ValueError):
-                retry[key] = (attempts+1, time.monotonic()+min(300, 2**min(attempts, 8)))
-                return {"translation": "retry", "translationMs": round((time.monotonic()-started)*1000)}
+                retry.execute("INSERT OR REPLACE INTO translation_retry VALUES (?,?,?,?)",
+                              (*key, attempts+1, time.time()+min(300, 2**min(attempts, 8))))
+                retry.commit()
+                return {"translation": "retry", "remaining": len(pending),
+                        "translationMs": round((time.monotonic()-started)*1000)}
+            if (root / "translation.pause").exists():
+                return {"translation": "paused", "remaining": len(pending)}
             with repo.transaction():
-                current = repo.db.execute("SELECT input_version FROM objects WHERE id=? AND presence='observed'", (row["id"],)).fetchone()
-                existing = repo.db.execute("SELECT 1 FROM translations WHERE message=? AND original_version=? AND locale=?",
-                                           key).fetchone()
-            if current and current[0] == row["input_version"] and not existing:
-                repo.translate(row["id"], LOCALE, row["input_version"], translated)
-                return {"translation": "written", "translationMs": round((time.monotonic()-started)*1000)}
-            return {"translation": "discarded"}
-    return {"translation": "idle"}
+                still_pending = { (candidate["id"], candidate["input_version"])
+                                  for candidate in pending_translations(repo) }
+            if key not in still_pending:
+                return {"translation": "discarded", "remaining": len(still_pending)}
+            # Repository.translate independently rejects a changed input version.
+            repo.translate(row["id"], LOCALE, row["input_version"], translated)
+            retry.execute("DELETE FROM translation_retry WHERE message=? AND input_version=?", key)
+            retry.commit()
+            return {"translation": "written", "remaining": len(still_pending)-1,
+                    "translationMs": round((time.monotonic()-started)*1000)}
+    return {"translation": "deferred" if pending else "idle", "remaining": len(pending)}
 
 
 def show(value):
@@ -129,12 +162,24 @@ def main(mode, directory):
     if mode == "translate":
         with (root / "translation.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            for _ in sys.stdin:
-                try:
-                    show(translate(config))
-                except Exception:
-                    show({"translation": "repository-error"})
+            os.umask(0o077)
+            with closing(sqlite3.connect(root / "translation-retry.sqlite")) as retry:
+                retry.execute("""CREATE TABLE IF NOT EXISTS translation_retry (
+                    message TEXT, input_version INTEGER, attempts INTEGER NOT NULL, due REAL NOT NULL,
+                    PRIMARY KEY(message,input_version))""")
+                for _ in sys.stdin:
+                    try:
+                        show(translate(root, config, retry))
+                    except Exception as error:
+                        retry.rollback()
+                        show({"translation": "repository-error", "failureClass": type(error).__name__})
         return
+    if mode == "backup-auto":
+        with (root / "backup.lock").open("a") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            os.set_inheritable(handle.fileno(), True)
+            os.execvp("node", ["node", str(Path(__file__).with_name("backup-auto.mjs")), directory,
+                               str(handle.fileno())])
     if mode not in ("serve", "once"):
         raise ValueError("Unknown worker operation")
     with (root / "service.lock").open("a") as handle:

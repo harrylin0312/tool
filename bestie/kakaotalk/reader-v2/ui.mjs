@@ -22,8 +22,9 @@ const presets=[{"id":"bg-01","full":"backgrounds/bg-01.webp","thumb":"background
 let unlock=null;try{unlock=readUnlockLink()}catch{};const datasetKey=unlock?.dataset??'locked';
 const namespace='kakao-reader-v2-'+datasetKey;function load(k,f){try{return JSON.parse(localStorage.getItem(namespace+k))??f}catch{return f}}function save(k,v){try{localStorage.setItem(namespace+k,JSON.stringify(v));return true}catch{return false}}let saved=new Set(Array.isArray(load('-saved',[]))?load('-saved',[]):[]),prefs=Object.assign({color:'#161616',custom:false,preset:null,brightness:100,blur:0},load('-prefs',{}));let view=null,active='',tab='manual',query='',person=null,ctx=null,press=null,timer=null,toastTimer=null,selectedDay='2026-11-28',month='2026-11';let bgUrl=null;
 let chineseNicknames=load('-chinese-nicknames',true)!==false;
-const localizedTranslation=text=>text.replace(/https?:\/\/[^\s<>"']+|(?<![\p{Script=Latin}\p{N}_])(?:yudidi|yudi)(?![\p{Script=Latin}\p{N}_])/giu,
-  word=>word.includes('://')?word:word.toLowerCase()==='yudidi'?'雨滴滴':'雨滴');
+const localizedTranslation=text=>text.replace(
+  /(?:[a-z][a-z0-9+.-]*:\/\/|www\.)[^\s<>"']+|[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>"']*)?|(?<![\p{Script=Latin}\p{M}\p{N}_])(?<![\p{Script=Latin}\p{M}\p{N}_]-)(yu(?:di)+)(?![\p{Script=Latin}\p{M}\p{N}_])(?!-[\p{Script=Latin}\p{M}\p{N}_])/giu,
+  (matched,nickname)=>nickname?'雨'+'滴'.repeat(nickname.length/2-1):matched);
 const displayedTranslation=text=>chineseNicknames?localizedTranslation(text):text;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
 function toast(t){clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,2200)}

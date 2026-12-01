@@ -32,7 +32,7 @@ async function reset(count){
   child.value.thread_member={message:id('message',3),thread_native:'2'};
   child.value.reply={child:id('message',3),target_native:'2',preview:'引用原文'};
   const root=message(2,'root');
-  const nicknameText='給yudi、YUDIDI，yudidix、https://example.test/yudi';
+  const nicknameText='給yudi和YUDIDIDI、YUDIDIDIDIDIDIDIDIDIDIDIDIDIDIDIDIDIDIDIDI，yudidix、yudi123、id-yudi-42、YUDI@例子.測試、id-yudi@example.test、yudi.example、https://example.test/yudi';
   root.value.translations=[{message:id('message',2),original_version:'1',locale:'zh-Hant',text:nicknameText}];
   child.value.translations=[{message:id('message',3),original_version:'1',locale:'zh-Hant',text:'看 yudidi'}];
   const records=[author,message(1,'marker-old '+payload),root,child,message(4,'RAW_UNSAFE','999'),
@@ -207,8 +207,8 @@ try{
     });
     await execute('localized nickname display, search, bookmarks and persistent toggle',async()=>{
       const root=page.locator('#m-'+id('message',2));
-      const standard='給yudi、YUDIDI，yudidix、https://example.test/yudi';
-      const localized='給雨滴、雨滴滴，yudidix、https://example.test/yudi';
+      const standard='給yudi和YUDIDIDI、YUDIDIDIDIDIDIDIDIDIDIDIDIDIDIDIDIDIDIDIDI，yudidix、yudi123、id-yudi-42、YUDI@例子.測試、id-yudi@example.test、yudi.example、https://example.test/yudi';
+      const localized='給雨滴和雨滴滴滴、雨滴滴滴滴滴滴滴滴滴滴滴滴滴滴滴滴滴滴滴滴，yudidix、yudi123、id-yudi-42、YUDI@例子.測試、id-yudi@example.test、yudi.example、https://example.test/yudi';
       assert.equal(await root.locator('.translation').textContent(),localized);
       assert.equal(await root.locator('.original').textContent(),'root');
       assert.ok((await root.locator('[data-message]').getAttribute('aria-label')).startsWith(payload));
@@ -235,7 +235,7 @@ try{
       await page.locator('[data-panel=bookmark]').click();
       assert.equal(await page.locator('#panelBody [data-jump="'+id('message',2)+'"] .sub').textContent(),standard);
       await page.locator('[data-panel=search]').click();
-      for(const term of ['yudidi','雨滴滴']){
+      for(const term of ['yudididi','雨滴滴滴']){
         await page.locator('#query').fill(term);
         assert.equal(await page.locator('#results [data-jump="'+id('message',2)+'"] .sub').textContent(),standard);
       }

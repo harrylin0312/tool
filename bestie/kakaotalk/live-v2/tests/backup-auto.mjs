@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import {execFileSync,spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {createServer} from 'node:https';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createInterface} from 'node:readline';
+import {fileURLToPath} from 'node:url';
+
+const product=fileURLToPath(new URL('../../',import.meta.url));
+const temp=mkdtempSync(join(tmpdir(),'kakao-backup-regression-'));
+const at=name=>join(temp,name);
+const git=(dir,...args)=>execFileSync('git',['-C',at(dir),...args],{stdio:['ignore','pipe','ignore']});
+const silent={stdio:'ignore'};
+const rel='bestie/kakaotalk/backup-regression/data';
+let server,worker;
+async function stop(){
+  if(worker&&worker.exitCode===null&&worker.signalCode===null){
+    const stopped=once(worker,'exit');
+    worker.kill();
+    await stopped;
+  }
+}
+function start(){
+  worker=spawn('python3',[join(product,'live-v2/worker.py'),'backup-auto',at('state')],{
+    env:{...process.env,NODE_EXTRA_CA_CERTS:at('cert')},stdio:['ignore','pipe','inherit'],
+  });
+  const output=createInterface({input:worker.stdout});
+  return Promise.race([once(output,'line').then(([line])=>JSON.parse(line)),
+    once(worker,'exit').then(()=>{throw Error('Backup worker exited early');})]);
+}
+try{
+  execFileSync('git',['init','--bare','--initial-branch=main',at('remote')],silent);
+  execFileSync('git',['clone',at('remote'),at('checkout')],silent);
+  git('checkout','config','user.email','backup-regression@example.test');
+  git('checkout','config','user.name','Backup Regression');
+  git('checkout','commit','--allow-empty','-m','Initial');
+  git('checkout','push','origin','main');
+  writeFileSync(at('deploy.cjs'),`const fs=require('node:fs'),cp=require('node:child_process');
+    const [marker,program,repo,target,stage]=process.argv.slice(2);
+    if(!fs.existsSync(marker)){fs.writeFileSync(marker,'1');process.exit(1);}
+    cp.execFileSync(process.execPath,[program,repo,target,stage],{stdio:'inherit'});`);
+  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost',
+    '-addext','subjectAltName=IP:127.0.0.1','-keyout',at('key'),'-out',at('cert')],silent);
+  server=createServer({key:readFileSync(at('key')),cert:readFileSync(at('cert'))},(req,res)=>{
+    const name=req.url.slice(1);
+    if(!/^(?:manifest\.json|blocks\/[a-f0-9]{64}|(?:events|signatures)\/[a-f0-9]{64}\.bin)$/.test(name))
+      return res.writeHead(404).end();
+    try{res.end(git('remote','show','main:'+rel+'/'+name));}catch{res.writeHead(404).end();}
+  });
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  execFileSync('python3',[join(product,'snapshot-v2/tests/fixture.py'),at('repo.sqlite'),'initial','5'],silent);
+  writeFileSync(at('plan.json'),JSON.stringify({repo:at('repo.sqlite'),
+    backupURL:'https://127.0.0.1:'+server.address().port+'/',
+    backupDeploy:[process.execPath,at('deploy.cjs'),at('attempted'),join(product,'live-v2/pages-deploy.mjs'),at('checkout'),rel]}));
+  for(const [command,...args] of [['init',at('plan.json')],['once']])
+    execFileSync(process.execPath,[join(product,'live-v2/manage.mjs'),command,at('state'),...args],silent);
+  assert.deepEqual(await start(),{state:'retry',retryMs:15000});
+  assert(existsSync(at('state/backup-pending/manifest.json')));
+  assert(!existsSync(at('state/backup-confirmed.json')));
+  await stop();
+  assert.deepEqual(await start(),{state:'confirmed',revision:'1'});
+  assert(!existsSync(at('state/backup-pending')));
+  const confirmed=JSON.parse(readFileSync(at('state/backup-confirmed.json')));
+  assert.equal(confirmed.manifest.revision,'1');
+  assert.deepEqual(git('remote','show','main:'+rel+'/manifest.json'),readFileSync(at('state/live-head.json')));
+  const files=git('remote','diff','--name-only','main^','main').toString().trim().split('\n');
+  assert(files.length>=4&&files.every(file=>file.startsWith(rel+'/')));
+  console.log('PASS signed backup, failed deployment, process restart, exact Git scope and HTTPS confirmation');
+}finally{
+  await stop();
+  if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}
+  rmSync(temp,{force:true,recursive:true});
+}

@@ -6,13 +6,22 @@ struct AppleTranslate {
     // Require an explicit name or form of address for the ambiguous 유지.
     static let particle = #"가|이|는|은|를|을|도|랑|와|과|의|에게|한테"#
     static let address = #"언니|온냐|언냐|누나|님|씨|양"#
+    static let protectedAddress = #"(?i:(?:[a-z][a-z0-9+.-]*://|www\.)[^\s<>"']+|[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/[^\s<>"']*)?)"#
+    static let romanNickname = #"(?<![\p{Latin}\p{M}\p{N}_])(?<![\p{Latin}\p{M}\p{N}_]-)[Yy][Uu](?:[Dd][Ii])+(?![\p{Latin}\p{M}\p{N}_])(?!-[\p{Latin}\p{M}\p{N}_])"#
     static let terms = try! NSRegularExpression(pattern:
-        #"https?://[^\s<>"']+|(?<![\p{Latin}\p{N}_])(?i:yudidi|yudi)(?![\p{Latin}\p{N}_])|(?<![\p{L}\p{N}_])(?:"# +
-        #"(?:정유지|유디디|유디)(?=$|[^\p{L}\p{N}_]|(?:(?:"# + address +
+        protectedAddress + "|(" + romanNickname + #")|(?<![\p{L}\p{N}_])(?:"# +
+        #"(정유지|유디+)(?=$|[^\p{L}\p{N}_]|(?:(?:"# + address +
         #")?(?:"# + particle + #")|(?:"# + address + #"|야))(?![가-힣]))|"# +
-        #"유지(?=(?:[ \t]*(?:"# + address + #")|야)(?:"# + particle + #")?(?![가-힣])))"#)
-    static let canonical = ["정유지": "鄭有智", "유지": "有智", "유디": "yudi", "유디디": "yudidi",
-                            "yudi": "yudi", "yudidi": "yudidi"]
+        #"(유지)(?=(?:[ \t]*(?:"# + address + #")|야)(?:"# + particle + #")?(?![가-힣])))"#)
+
+    static func canonical(_ text: String, match: NSTextCheckingResult) -> String {
+        if match.range(at: 1).location != NSNotFound { return text.lowercased() }
+        if match.range(at: 2).location != NSNotFound {
+            return text == "정유지" ? "鄭有智" : "yu" + String(repeating: "di", count: text.count - 1)
+        }
+        if match.range(at: 3).location != NSNotFound { return "有智" }
+        return text
+    }
 
     static func protect(_ line: String) -> (text: String, replacements: [(String, String)]) {
         let replacementText = NSMutableString(string: line)
@@ -22,7 +31,7 @@ struct AppleTranslate {
         while line.range(of: prefix, options: .caseInsensitive) != nil { prefix += "Z" }
         let replacements = matches.enumerated().map { index, match in
             let matched = original.substring(with: match.range)
-            return (prefix + String(index) + "QXZ", canonical[matched.lowercased()] ?? matched)
+            return (prefix + String(index) + "QXZ", canonical(matched, match: match))
         }
         for (match, replacement) in zip(matches, replacements).reversed() {
             replacementText.replaceCharacters(in: match.range, with: replacement.0)

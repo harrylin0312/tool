@@ -1,0 +1,58 @@
+import {execFile} from 'node:child_process';
+import {existsSync,mkdtempSync,readFileSync,renameSync,rmSync,statSync} from 'node:fs';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
+import {setTimeout as delay} from 'node:timers/promises';
+import {backup} from './backup.mjs';
+import {openManifest} from '../snapshot-v2/protocol.mjs';
+
+const exec=promisify(execFile);
+const [root,lock]=process.argv.slice(2);
+const state=file=>join(root,file);
+if(statSync(state('backup.lock')).ino!==statSync('/dev/fd/'+lock).ino)throw Error('Start through worker.py');
+const config=JSON.parse(readFileSync(state('settings.json')));
+const publisher=JSON.parse(readFileSync(state('publisher/config.json')));
+const pin=JSON.parse(readFileSync(state('trust.json')));
+const secret=readFileSync(state('reader.key'),'utf8').trim();
+const target=new URL(config.backupURL);
+if(target.protocol!=='https:'||target.username||target.password||target.search||target.hash||
+    !target.pathname.endsWith('/')||!Array.isArray(config.backupDeploy)||!config.backupDeploy.length||
+    !config.backupDeploy.every(arg=>typeof arg==='string'&&arg.length))throw Error('Invalid backup deployment settings');
+const pending=state('backup-pending');
+const confirm=()=>backup(root,publisher,secret,pin,'backup-confirm',target.href);
+async function cycle(){
+  if(!existsSync(pending)){
+    const temp=mkdtempSync(state('.backup-export-'));
+    try{
+      const stage=join(temp,'data');
+      const result=await backup(root,publisher,secret,pin,'backup-export',stage);
+      if(!result.exported)return {state:'idle'};
+      renameSync(stage,pending);
+    }finally{rmSync(temp,{force:true,recursive:true});}
+  }
+  const selected=await openManifest(readFileSync(join(pending,'manifest.json')),secret,publisher.dataset);
+  const expected=BigInt(selected.revision);
+  let verified=await confirm().catch(()=>null);
+  if(!verified||BigInt(verified.confirmed)<expected){
+    const [command,...args]=config.backupDeploy;
+    await exec(command,[...args,pending],{timeout:120000});
+    verified=await confirm();
+  }
+  if(BigInt(verified.confirmed)<expected)throw Error('Backup selected version not available');
+  rmSync(pending,{force:true,recursive:true});
+  return {state:'confirmed',revision:verified.confirmed};
+}
+let retryMs=15000;
+for(;;){
+  try{
+    const result=await cycle();
+    if(result.state!=='idle')console.log(JSON.stringify(result));
+    retryMs=15000;
+    await delay(30000);
+  }catch{
+    console.log(JSON.stringify({state:'retry',retryMs}));
+    await delay(retryMs);
+    retryMs=Math.min(retryMs*2,300000);
+  }
+}
