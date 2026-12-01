@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-M1wUCOXp6ISm1uanXE3QbuQ8R0h3IkX6zxA6rb224sw='; connect-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>匯出 KakaoTalk 舊書籤</title>
+<style>body{font:1rem/1.55 system-ui,sans-serif;margin:2rem auto;padding:0 1rem;max-width:32rem;color-scheme:light dark}button{font:inherit;padding:.7rem 1rem}</style>
+<h1>匯出 KakaoTalk 舊書籤</h1>
+<p>請在原本標記閱讀進度的 Safari 開啟此頁。舊版只保存最後一個標記。</p>
+<button id="export" type="button">下載舊書籤檔</button>
+<p id="status" role="status">檔案只包含書籤 ID 與來源網址，不含聊天內容或解鎖金鑰。</p>
+<script>'use strict';
+const origin='https://harrylin0312.github.io';
+const readerPath='/tool/bestie/kakaotalk/';
+const storageKey='kakaotalk-reader:progress:'+readerPath;
+const status=document.querySelector('#status');
+const button=document.querySelector('#export');
+button.addEventListener('click',()=>{
+  if(location.origin!==origin){status.textContent='請在原來的 Safari 使用正式匯出頁。';return;}
+  let id;
+  try{id=localStorage.getItem(storageKey);}catch{status.textContent='Safari 無法讀取這個網站的收藏。請用原本的瀏覽器與設定檔。';return;}
+  if(typeof id!=='string'||!/^m[0-9]{1,40}$/.test(id)){
+    status.textContent='這個 Safari 設定檔找不到舊書籤。請確認你在原本標記進度的裝置與 Safari 設定檔。';
+    return;
+  }
+  const data=JSON.stringify({version:1,origin,path:readerPath,legacyIds:[id]},null,2);
+  const url=URL.createObjectURL(new Blob([data+'\n'],{type:'application/json'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='kakao-legacy-bookmarks.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+  status.textContent='已開始下載。iPhone 可在 Safari 的下載項目或「檔案」App 找到此檔。';
+});
+</script>
+</html>
