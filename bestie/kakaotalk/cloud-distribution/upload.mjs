@@ -15,6 +15,12 @@ export function releasePlan(revision,blobs){
     .map(([path,bytes])=>[path,digestOf(bytes)])};
 }
 
+export function retryAfterMs(value, now=Date.now()){
+  if(!value)return 0;
+  if(/^\d+$/.test(value))return Number(value)*1000;
+  return Math.max(0,Date.parse(value)-now)||0;
+}
+
 export async function upload({base,token,plan,blobs,beforeRequest=()=>{},fetcher=fetch}){
   const json=JSON.stringify(plan);
   const data=new Map([...blobs.values()].map(bytes=>[digestOf(bytes),bytes]));
@@ -24,7 +30,11 @@ export async function upload({base,token,plan,blobs,beforeRequest=()=>{},fetcher
     requests++;uploadBytes+=Buffer.byteLength(body);
     const r=await fetcher(new URL('ingest/'+path,base),{method,body,
       headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(30000),redirect:'error'});
-    if(!r.ok)throw Error('Upload '+path.split('/')[0]+' returned '+r.status);
+    if(!r.ok){
+      const error=Error('Upload '+path.split('/')[0]+' returned '+r.status);
+      if(r.status===429||r.status===503)error.retryMs=retryAfterMs(r.headers.get('Retry-After'));
+      throw error;
+    }
     return r;
   }
   const {missing}=await (await send('missing','POST',json)).json();
@@ -94,7 +104,11 @@ export async function uploadOnce(state,spool,origin,tokenFile){
     const day=new Date().toISOString().slice(0,10);
     const stored=existsSync(budgetFile)?JSON.parse(readFileSync(budgetFile)):null;
     const count=stored?.day===day?stored.count:0;
-    if(count>=15000)throw Error('Publisher daily budget exhausted');
+    if(count>=15000){
+      const error=Error('Publisher daily budget exhausted');
+      error.retryMs=Date.parse(day+'T00:00:00Z')+86400000-Date.now();
+      throw error;
+    }
     writeFileSync(budgetFile+'.tmp',JSON.stringify({day,count:count+1}),{mode:0o600});
     renameSync(budgetFile+'.tmp',budgetFile);
   };
@@ -118,8 +132,9 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
       backoff=4000;
     }catch(error){
       if(!mode)throw error;
-      console.warn(JSON.stringify({state:'retry',backoffMs:backoff}));
-      await delay(backoff);
+      const retryMs=Math.min(86400000,Math.max(backoff,error.retryMs||0));
+      console.warn(JSON.stringify({state:'retry',backoffMs:retryMs}));
+      await delay(retryMs);
       backoff=Math.min(120000,backoff*2);
       continue;
     }

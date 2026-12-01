@@ -18,10 +18,10 @@ const base64=buffer=>{
     return btoa(text);
 };
 
-async function authorized(request,env){
+async function authorized(request,secret){
     const value=request.headers.get('Authorization');
-    if(!env.INGEST_SECRET||!value?.startsWith('Bearer ')||value.length>200)return false;
-    const [expected,actual]=await Promise.all([sha(encoder.encode(env.INGEST_SECRET)),sha(encoder.encode(value.slice(7)))]);
+    if(!secret||!value?.startsWith('Bearer ')||value.length>200)return false;
+    const [expected,actual]=await Promise.all([sha(encoder.encode(secret)),sha(encoder.encode(value.slice(7)))]);
     let difference=0;
     for(let index=0;index<expected.length;index++)difference|=expected.charCodeAt(index)^actual.charCodeAt(index);
     return difference===0;
@@ -45,15 +45,19 @@ export default {
     async fetch(request,env){
         const url=new URL(request.url);
         const [,dataset,...segments]=url.pathname.split('/');
-        if(url.search||!datasetRE.test(dataset)||!segments.length||!env.ALLOWED_DATASETS?.split(',').includes(dataset))return fail(404,'route');
+        const datasets=env.ALLOWED_DATASETS?.split(',')??[];
+        if(url.search||!datasetRE.test(dataset)||!segments.length||!datasets.includes(dataset))return fail(404,'route');
+        const suffix=dataset.toUpperCase();
+        const origin=env['READER_ORIGIN_'+suffix]??(datasets.length===1?env.READER_ORIGIN:undefined);
+        const secret=env['INGEST_SECRET_'+suffix]??(datasets.length===1?env.INGEST_SECRET:undefined);
         const route=segments.join('/');
         const write=route.startsWith('ingest/');
         if(write){
             if(request.method!=='PUT'&&request.method!=='POST')return fail(405,'method');
-            if(!await authorized(request,env))return fail(401,'publisher');
+            if(!await authorized(request,secret))return fail(401,'publisher');
         }else{
             if(request.method!=='GET')return fail(405,'method');
-            if(request.headers.get('Origin')!==env.READER_ORIGIN||request.headers.has('Authorization')||
+            if(!origin||request.headers.get('Origin')!==origin||request.headers.has('Authorization')||
                request.headers.has('Cookie'))return fail(403,'origin');
             if(route!=='versions'&&route!=='data/manifest.json'&&!fileRE.test(route.slice(5)))return fail(404,'route');
             if(route!=='versions'&&!route.startsWith('data/'))return fail(404,'route');
@@ -62,7 +66,7 @@ export default {
         const response=await object.fetch(request);
         if(write||response.status===101)return response;
         const result=new Response(response.body,response);
-        result.headers.set('Access-Control-Allow-Origin',env.READER_ORIGIN);
+        result.headers.set('Access-Control-Allow-Origin',origin);
         result.headers.set('Vary','Origin');
         result.headers.set('X-Content-Type-Options','nosniff');
         return result;
