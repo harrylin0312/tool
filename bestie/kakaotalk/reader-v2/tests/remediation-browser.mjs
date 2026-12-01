@@ -207,20 +207,29 @@ try{
     assert.ok(messages<=480);
     const pane=page.locator('#stream');
     // Continue across both boundaries, even when the DOM window stops growing.
-    let peak=messages;
+    let peak=messages,maxDrift=0;
     for(const forward of [true,false]){
       for(let i=0;i<(forward?10:7);i++){
         const edge=forward?'lastElementChild':'firstElementChild';
         const previous=await pane.evaluate((el,edge)=>el[edge].id,edge);
-        await pane.evaluate((el,forward)=>el.scrollTop=forward?el.scrollHeight:0,forward);
+        const mark=await pane.evaluate((el,forward)=>{
+          el.scrollTop=forward?el.scrollHeight:0;
+          const paneTop=el.getBoundingClientRect().top;
+          const row=[...el.querySelectorAll('[id^="m-"]')].find(node=>node.getBoundingClientRect().bottom>paneTop);
+          return {id:row.id,top:row.getBoundingClientRect().top-paneTop};
+        },forward);
         await page.waitForFunction(({edge,previous})=>document.querySelector('#stream')[edge].id!==previous,
           {edge,previous});
         peak=Math.max(peak,await pane.locator('[id^="m-"]').count());
+        const after=await pane.evaluate((el,id)=>document.getElementById(id).getBoundingClientRect().top-
+          el.getBoundingClientRect().top,mark.id);
+        maxDrift=Math.max(maxDrift,Math.abs(mark.top-after));
       }
     }
     assert.ok(peak<=720);
+    assert.ok(maxDrift<=2);
     await page.locator('#latest').click();await page.locator('#latest').waitFor({state:'hidden'});
-    report('STRESS','PASS',{initial,messages,peak,dom,duration,heap});
+    report('STRESS','PASS',{initial,messages,peak,maxDrift,dom,duration,heap});
     await ctx.close();
   }else if(suite==='mobile-uat'){
     const {runMobileUat}=await import('./mobile-uat-browser.mjs');
