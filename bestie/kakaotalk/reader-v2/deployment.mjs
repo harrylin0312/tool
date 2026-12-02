@@ -9,3 +9,5 @@ export const SPECIAL_AUTHOR_IDS=Object.freeze({});
 // Optional reviewed alias source for each dataset, with the same-origin prior
 // localStorage key containing an array of legacy bookmark IDs.
 export const LEGACY_BOOKMARK_SOURCES=Object.freeze({});
+
+export const REVIEWED_AVATAR_SPRITE = null;

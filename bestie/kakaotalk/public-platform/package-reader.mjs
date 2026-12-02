@@ -61,6 +61,23 @@ if(reviewedAuthor){
     deployment=originalDeployment.replace(slot,
         'export const SPECIAL_AUTHOR_IDS=Object.freeze('+JSON.stringify({[pin.dataset]:reviewedAuthor})+');');
 }
+const avatarConfig=process.env.KAKAO_READER_AVATARS;
+if(avatarConfig){
+    const {file,profiles}=JSON.parse(readFileSync(avatarConfig,'utf8'));
+    const bytes=readFileSync(file);
+    assert(bytes.length<512*1024&&bytes.subarray(0,3).equals(Buffer.from([0xff,0xd8,0xff])));
+    assert(Array.isArray(profiles)&&profiles.length===3&&new Set(profiles.map(row=>row.id)).size===3);
+    for(const {id,top,crown} of profiles){
+        assert(/^author_[a-f0-9]{64}$/.test(id)&&Number.isInteger(top)&&top>=0&&top<=343);
+        assert(['blue','pink'].includes(crown));
+    }
+    const slot='export const REVIEWED_AVATAR_SPRITE = null;';
+    assert(deployment.includes(slot));
+    deployment=deployment.replace(slot,'export const REVIEWED_AVATAR_SPRITE = '+JSON.stringify({
+        image:'data:image/jpeg;base64,'+bytes.toString('base64'),
+        profiles:Object.fromEntries(profiles.map(({id,top,crown})=>[id,{top,crown}]))
+    })+';');
+}
 const versionHash = createHash('sha256');
 for (const value of [fixedHTML, settings, worker]) versionHash.update(value);
 for (const file of indexAssets) versionHash.update(file===deploymentAsset?deployment:readFileSync(join(product, file)));

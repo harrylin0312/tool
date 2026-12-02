@@ -7,10 +7,12 @@ import {createReader,readUnlockLink,scheduleRefresh} from './controller.mjs';
 import {validateProgress,readingStore} from './reading.mjs';
 import {MAX_BOOKMARK_IMPORT_BYTES,migrateBookmarks,resolveBookmarkImport} from './bookmarks.mjs';
 import {httpsSource} from './cache.mjs';
-import {DATA_BASE,SPECIAL_AUTHOR_IDS,LEGACY_BOOKMARK_SOURCES} from './deployment.mjs';
+import {DATA_BASE,SPECIAL_AUTHOR_IDS,LEGACY_BOOKMARK_SOURCES,REVIEWED_AVATAR_SPRITE} from './deployment.mjs';
 'use strict';
 const $=s=>document.querySelector(s),stream=$('#stream'),panel=$('#panel'),pb=$('#panelBody'),latest=$('#latest');
 const currentDate=$('#currentDate');
+if(REVIEWED_AVATAR_SPRITE)$('#app').style.setProperty('--reviewed-avatar-sprite',
+  "url('"+REVIEWED_AVATAR_SPRITE.image+"')");
 const icons={search:'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',bookmark:'<path d="M6 3h12v18l-6-4-6 4z"/>',saved:'<path d="M6 3h12v18l-6-4-6 4z" fill="currentColor"/><path d="m9 10 2 2 4-4" stroke="#333"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6m10-6v6M3 10h18"/>',settings:'<path d="m9 3-1 3-3 1-2 4 2 2 0 4 4 2 3-1 3 1 4-2v-4l2-2-2-4-3-1-1-3z"/><circle cx="12" cy="11" r="3"/>',down:'<path d="M12 4v15m-6-6 6 6 6-6"/>',right:'<path d="m9 5 7 7-7 7"/>',left:'<path d="m15 5-7 7 7 7"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',reply:'<path d="M5 3v8a5 5 0 0 0 5 5h9m-5-5 5 5-5 5"/>',copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m3 18 6-6 4 4 3-3 5 5"/>',sticker:'<circle cx="12" cy="12" r="9"/><path d="M8 14q4 4 8 0M8 9h.1M16 9h.1"/>',video:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/>',mic:'<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/>',file:'<path d="M5 3h9l5 5v13H5zM14 3v5h5"/>'};
 const icon=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${icons[n]||icons.file}</svg>`;
 const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -25,7 +27,15 @@ const sort=(a,b)=>(a.d+a.time).localeCompare(b.d+b.time)||((a.epoch??0)-(b.epoch
   hash=(hash^(hash>>>16))>>>0;
   return `hsl(${hash%360} ${42+((hash>>>9)%15)}% ${26+((hash>>>17)%5)}%)`;
 }
-const avatar=m=>`<div class="avatar" style="background:${authors[m.a]?.image?authors[m.a]?.c||'#555':avatarColor(m.a)}" aria-hidden="true">${authors[m.a]?.image?`<img src="${authors[m.a].image}" alt="" draggable="false">`:esc(Array.from(name(m))[0]??'')}</div>`;
+function avatar(m){
+  const profile=REVIEWED_AVATAR_SPRITE?.profiles[m.a];
+  if(profile){
+    const x=100*40/(469-120),y=100*profile.top/(463-120);
+    return `<div class="avatar avatar-profile" data-crown="${profile.crown}" aria-hidden="true" style="background-position:${x}% ${y}%"></div>`;
+  }
+  const author=authors[m.a];
+  return `<div class="avatar" style="background:${author?.image?author.c||'#555':avatarColor(m.a)}" aria-hidden="true">${author?.image?`<img src="${author.image}" alt="" draggable="false">`:esc(Array.from(name(m))[0]??'')}</div>`;
+}
 const presets=[{"id":"bg-01","full":"backgrounds/bg-01.webp","thumb":"backgrounds/bg-01-thumb.webp"},{"id":"bg-02","full":"backgrounds/bg-02.webp","thumb":"backgrounds/bg-02-thumb.webp"},{"id":"bg-03","full":"backgrounds/bg-03.webp","thumb":"backgrounds/bg-03-thumb.webp"},{"id":"bg-04","full":"backgrounds/bg-04.webp","thumb":"backgrounds/bg-04-thumb.webp"},{"id":"bg-05","full":"backgrounds/bg-05.webp","thumb":"backgrounds/bg-05-thumb.webp"},{"id":"bg-06","full":"backgrounds/bg-06.webp","thumb":"backgrounds/bg-06-thumb.webp"},{"id":"bg-07","full":"backgrounds/bg-07.webp","thumb":"backgrounds/bg-07-thumb.webp"},{"id":"bg-08","full":"backgrounds/bg-08.webp","thumb":"backgrounds/bg-08-thumb.webp"},{"id":"bg-09","full":"backgrounds/bg-09.webp","thumb":"backgrounds/bg-09-thumb.webp"},{"id":"bg-10","full":"backgrounds/bg-10.webp","thumb":"backgrounds/bg-10-thumb.webp"},{"id":"bg-11","full":"backgrounds/bg-11.webp","thumb":"backgrounds/bg-11-thumb.webp"},{"id":"bg-12","full":"backgrounds/bg-12.webp","thumb":"backgrounds/bg-12-thumb.webp"}];
 window.addEventListener('hashchange',()=>location.reload());
 let unlock=null;try{unlock=readUnlockLink()}catch{};const datasetKey=unlock?.dataset??'locked';
