@@ -10,4 +10,4 @@ export const SPECIAL_AUTHOR_IDS=Object.freeze({});
 // localStorage key containing an array of legacy bookmark IDs.
 export const LEGACY_BOOKMARK_SOURCES=Object.freeze({});
 
-export const REVIEWED_AVATAR_SPRITE = null;
+export const REVIEWED_AVATARS = Object.freeze({});

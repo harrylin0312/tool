@@ -63,20 +63,19 @@ if(reviewedAuthor){
 }
 const avatarConfig=process.env.KAKAO_READER_AVATARS;
 if(avatarConfig){
-    const {file,profiles}=JSON.parse(readFileSync(avatarConfig,'utf8'));
-    const bytes=readFileSync(file);
-    assert(bytes.length<512*1024&&bytes.subarray(0,3).equals(Buffer.from([0xff,0xd8,0xff])));
+    const {profiles}=JSON.parse(readFileSync(avatarConfig,'utf8'));
     assert(Array.isArray(profiles)&&profiles.length===3&&new Set(profiles.map(row=>row.id)).size===3);
-    for(const {id,top,crown} of profiles){
-        assert(/^author_[a-f0-9]{64}$/.test(id)&&Number.isInteger(top)&&top>=0&&top<=343);
-        assert(['blue','pink'].includes(crown));
-    }
-    const slot='export const REVIEWED_AVATAR_SPRITE = null;';
+    const reviewed=Object.fromEntries(profiles.map(({id,file,crown})=>{
+        assert(/^author_[a-f0-9]{64}$/.test(id)&&['blue','pink'].includes(crown));
+        const bytes=readFileSync(file);
+        assert(bytes.length<1024*1024);
+        const format=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))?'png':'jpeg';
+        assert(format==='png'||bytes.subarray(0,3).equals(Buffer.from('ffd8ff','hex')));
+        return [id,{image:'data:image/'+format+';base64,'+bytes.toString('base64'),crown}];
+    }));
+    const slot='export const REVIEWED_AVATARS = Object.freeze({});';
     assert(deployment.includes(slot));
-    deployment=deployment.replace(slot,'export const REVIEWED_AVATAR_SPRITE = '+JSON.stringify({
-        image:'data:image/jpeg;base64,'+bytes.toString('base64'),
-        profiles:Object.fromEntries(profiles.map(({id,top,crown})=>[id,{top,crown}]))
-    })+';');
+    deployment=deployment.replace(slot,'export const REVIEWED_AVATARS = Object.freeze('+JSON.stringify(reviewed)+');');
 }
 const versionHash = createHash('sha256');
 for (const value of [fixedHTML, settings, worker]) versionHash.update(value);
