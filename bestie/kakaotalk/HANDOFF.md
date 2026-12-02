@@ -4,7 +4,7 @@
 
 ## 版本與部署
 
-工程審查分支為 `codex/kakao-cloud-distribution-v3`。最後一個產品程式提交為 `4562c4c3ab2eb2ca2dadfb54a777fc662d5973b7`。本交接隨同程式推送到該分支。正式本機主工作樹的 `dev/kakaotalk-native-v2-live` 與其遠端皆為 `c08107053536fd913b5d57dc99041bfb383b0b33`，另有共用 Git 資料的 V3 工作樹。V3 尚未合併至 Live 分支或 `main`。本次只提交程式和文件。
+工程審查分支為 `codex/kakao-cloud-distribution-v3`。最後一個產品程式提交為 `eccd16b303ee802d0ed02ca550bda32af6aed0c9`。本交接隨同程式推送到該分支。正式本機主工作樹的 `dev/kakaotalk-native-v2-live` 與其遠端皆為 `c08107053536fd913b5d57dc99041bfb383b0b33`，另有共用 Git 資料的 V3 工作樹。V3 尚未合併至 Live 分支或 `main`。本次只提交程式和文件。
 
 | 元件 | 實際運行程式或可核對的來源 | 部署與驗收 |
 | --- | --- | --- |
@@ -12,9 +12,9 @@
 | [UAT Reader](https://reader-uat-2252ff0.pages.dev/reader-v2/) | 同為 `4562c4c3ab2eb2ca2dadfb54a777fc662d5973b7`，使用獨立 pin 與資料集 | Pages `637dc240-c5f6-4bf1-b48e-b6810ae2ddcf`。公網資產比對與手機尺寸 WebKit 驗收通過。 |
 | [舊正式 Reader](https://reader-live-7d2c.pages.dev/reader-v2/) | 接近 `d69bf7457b7de9fc19d7554c41800187c3874dca` 的提交前打包。公開 `ui.mjs` 與此提交唯一差異為尚未修正的 Threads 匯入 ID 驗證，因此無精確單一 SHA | Pages `4ea612cd-ceeb-4c4d-86e7-8c498a038768`。保留原解鎖連結、設定匯出及前往新站的入口。公網 `ui.mjs` 已比對。 |
 | Cloudflare Workers／DO | Worker 來源 `d69bf7457b7de9fc19d7554c41800187c3874dca` | 活躍版本 `6ca748c4-557d-4741-b9cd-cac8f5744ebd`，100% 流量。正式新舊 Origin 共享同一正式資料集，UAT 隔離。 |
-| 正式 Capture App | 已安裝的簽署版，Bundle 版本 `1`。內嵌 `worker.py` 與 `bef2763cbda4d50af12c02f9ecfab9f263c57d41` 相同，Repository 與 `aefb5e8170490c8edca7797d5470e79e89e75506` 相同。編譯出的 App 未嵌 Git SHA，無法證實整個二進位對應單一提交。 | 固定安裝版驗簽通過，由正式 LaunchAgent 用 `--run` 執行。整合基準見 [PR #6](https://github.com/harrylin0312/tool/pull/6) 與 [App 驗收](capture-app/INTEGRATION-ACCEPTANCE.md)。`42053d5` 是已簽署但尚未安裝的候選。 |
-| 正式 Live／翻譯 | Python worker 匹配 `0c403ce6b915887425e0fd569c1535b3d55f9aa1`；Live／發布檔匹配 `322363ef20229794d70fd4a6d8111c7c67e9959f`；Repository 仍是 `aefb5e8170490c8edca7797d5470e79e89e75506` | 正式常駐運行。Apple 翻譯器仍使用先前已驗證的私有二進位，未嵌 Git SHA。`0c403ce` 的 Swift 原始碼與佇列改動均可審查，後者已上線。 |
-| V3 Mac 上傳／UAT 投影 | 上傳 `17020c2aac5d7849a825692b307476dbbacc73ca`；投影 `dcc93c9fa5bd498f819a6ffdf7ce860020e17293` | 正式與 UAT 各有持久上傳佇列，UAT 以定期獨立程序建立唯讀投影。舊 UAT 擷取與翻譯停用。 |
+| 正式 Capture App | 已安裝的簽署版，Bundle 版本 `1`。內嵌 `worker.py` 與 `bef2763cbda4d50af12c02f9ecfab9f263c57d41` 相同，Repository 與 `aefb5e8170490c8edca7797d5470e79e89e75506` 相同。編譯出的 App 未嵌 Git SHA，無法證實整個二進位對應單一提交。 | 固定安裝版驗簽通過，由正式 LaunchAgent 用 `--run` 執行。整合基準見 [PR #6](https://github.com/harrylin0312/tool/pull/6) 與 [App 驗收](capture-app/INTEGRATION-ACCEPTANCE.md)。新版候選 `eccd16b` 曾安裝並驗簽。LaunchAgent 下遭 macOS 拒絕來源存取，已回退。待使用者授權。 |
+| 正式 Live／翻譯 | worker、Live 服務、Repository 及見證修復已部署 `eccd16b`；發布模組沿用 `322363e` | 正式常駐運行。Apple 翻譯器仍使用先前已驗證的私有二進位，未嵌 Git SHA。`0c403ce` 的 Swift 原始碼與佇列改動均可審查，後者已上線。 |
+| V3 Mac 上傳／UAT 投影 | 上傳 `17020c2aac5d7849a825692b307476dbbacc73ca`；投影基本程式 `dcc93c9`，快照與見證鎖更新 `eccd16b` | 正式與 UAT 各有持久上傳佇列，UAT 以定期獨立程序建立唯讀投影。舊 UAT 擷取與翻譯停用。 |
 | GitHub 備援／Funnel | 備援監督檔匹配 `63091f3deeb0b3a8d824172976062755559d365a`，備援驗證與 Git transport 檔匹配 `322363ef20229794d70fd4a6d8111c7c67e9959f`；正式 Funnel 閘道匹配 `8e34b6f471b51da9fd70c32d27197a14aa532853` | 正式及 UAT 分開自動發布加密備援。正式 Funnel 保留舊正式 Origin 的 SSE 回退。UAT 舊 Live 已停止，UAT 現用 GitHub 備援。 |
 
 Pages 使用 Direct Upload，平台顯示的 Source `da9bc35` 是部署指令當時所在外層工作區的標籤，無法用來定位產品原始碼。表內 Pages 程式版本採實際組裝來源與公網資產比對。私人打包設定及原圖不在 Git，精確重建公開包需在 Mac 以授權的素材及既有 pin 打包。
@@ -44,14 +44,14 @@ Pages 使用 Direct Upload，平台顯示的 Source `da9bc35` 是部署指令當
 ## 故障與修復
 
 - **見證 9608／9609**。正式 SQLite 核對等於已提交 9608，見證留下待提交 9609，造成擷取與翻譯拒絕寫入，公網留在 2942。保存配對證據後使用既有受見證 restore 建立新世代，擷取補抓並發布高於 2942 的可信版本。隔離測試用 SQLite 讀鎖重現提交 `SQLITE_BUSY` 留下 pending 的缺陷；當時的實機紀錄只留下通用失敗，無法斷定原始觸發是鎖定、程序中斷或其他提交錯誤。
-- **自動復原候選**。`42053d5cbe35282dbfe6b02c34075a4796b83429` 在原程序仍持同一把鎖、資料庫確定回滾至已提交點，且待提交記錄精確匹配本次交易時清理 pending。後續輪詢可重試。跨程序重啟後缺乏可區分回滾與重播舊庫的證據時仍拒絕寫入。候選有分類日誌，隔離核心測試通過、App 建置驗簽通過，尚未替換正式 App 或其 runtime。參閱 [Repository](native-v2/core/repository.py) 與 [核心回歸](native-v2/tests/test_core.py)。
+- **第二次停更與正式修復**。正式公網停在 2986，SQLite 與已提交見證均為 9679，待提交見證只有同步指紋不同。已受見證復原並補抓 145 則，保留原有 3,114 筆譯文。正式及 UAT 雲端先後確認 3006／571。Live 與 UAT 鎖修復已部署，固定 Capture App 待 macOS 授權。跨程序結果無法證明時仍會阻擋。[事故證據、故障注入與換版](native-v2/WITNESS-RECOVERY.md)
 - **引用統計與空欄**。2942 版原生明確引用的可跳轉目標為 235 筆（原生帶目標共 240 筆）。隔離完整重抓 4,985 則另找到 926 筆可解析討論串根、無明確引用欄位的關聯。兩個實際截圖例能精確對上原生目標；926 是關聯數，沒有逐筆人工標記或配對。前端在缺明確原生引用時使用實際討論串根，並隱藏空翻譯欄。`60b9de9` 已經過 UAT 和正式同一案例。
 - **根網址解鎖**。`f4d6eb5e` 缺 Fragment 時狀態提示不準確，且同頁補上 Fragment 沒有重新初始化。已在固定舊部署重現。`c8e7ea7` 加入清楚提示、本機貼入入口及 hashchange 重載。乾淨手機尺寸 WebKit 以完整正式連結驗簽並建立 WebSocket，也確認錯誤 pin 被拒絕。
 - **媒體風險與界線**。現有 P2 投影排除原生附件全文。圖片可由瀏覽器直接向 Kakao 載入，但須先建立版號綁定、加密簽署的安全媒體參照，限制來源並處理失效。禁止把含存取參數的網址寫入公開資產、日誌或 Git。貼圖參照只有檔名及原生標籤，尚未驗到實際取得資源的路徑。
 
 ## 運行、監控和回退
 
-- 核對當下正式本機可信發布 **2972**，Cloudflare 已確認 **2971**，實際 HTTPS 封套與本機確認讀回相同；UAT **559**。GitHub HTTPS 自動備援確認分別為 **2962**、**555**。擷取就緒，正式待譯為 **0**。這是核對時水位，查最新時應分讀擷取健康、Live head、上傳收據及備援確認，不能只看 HTTP 200。
+- 復原後核對正式本機可信發布 **3008**、Cloudflare 確認 **3006**、UAT Cloudflare **571**。當時 GitHub 已確認正式 **2986**、UAT **567**，新備援由既有排程接續。來源就緒、寫鎖探測通過。最新狀態請分讀擷取健康、Live head、上傳收據及備援確認。
 - Cloudflare 維持 Free。上傳程式每佇列每日 UTC 15,000 請求本地上限，現行合併等待 15 秒，保留持久待上傳及 `Retry-After` 退避。小型更新優先由 WebSocket 帶密文，較大更新改讀 HTTPS。達額度時保留已驗證密文快取及 GitHub 備援，留在有效的可信版，不啟用付費。兩資料集共享帳號額度。歷史壓測與預算見 [驗收紀錄](cloud-distribution/ACCEPTANCE.md)。
 - Mac 離線時雲端仍可供應最後已發布密文，GitHub 可獨立冷開。連線恢復後 Reader 追趕及驗簽。來源停更或 KakaoTalk 關閉時即時服務可在線但資料過時，查 [來源健康](cloud-distribution/source-health.mjs) 的最後成功擷取與可信發布時間。程序中斷後由 LaunchAgent 按角色自行重啟或定期執行。
 - 啟停時用 [正式操作手冊](public-platform/PRODUCTION.md) 的 `manage.mjs install/start/stop/status` 管理 Live、gateway、backup；既有 V3 LaunchAgent 依各自的角色管理上下傳與投影。重啟前保留運行設定、配對見證、索引、封套與待發布資料。遇到見證不一致，先保留現場，再用已核對備份執行 [受見證 restore](native-v2/README.md)。不要手工清除 pending 或覆蓋正在運行的資料庫。
