@@ -40,14 +40,19 @@ async function main(){
   const clientSet=new Set();
   let lastCapture=null,lastPublish=null,lastTranslation=null,remainingTranslations=null;
   const python=async operation=>JSON.parse((await exec('python3',[work,operation,root],{timeout:120000})).stdout);
-  let lastSuccessfulCaptureAt=null;
+  let lastSuccessfulCaptureAt=null, repository=null, writeProbe=null, nextWriteProbe=0;
+  let unpublishedSince=null, lastPipelineState=null;
   const health=()=>{
     const trusted=release.current?.manifest;
     const age=Date.now()-Date.parse(lastSuccessfulCaptureAt);
     const ready=externalCapture?Number.isFinite(age)&&age>=0&&age<=30000:lastCapture==='ready';
     return {serviceOnline:mode==='serve'&&!stopping,sourceCaptureReady:ready,lastSuccessfulCaptureAt,
       lastTrustedRelease:trusted?{revision:trusted.revision,publishedAt:trusted.publishedAt}:null,
-      revision:trusted?.revision??null,capture:externalCapture?(ready?'external-ready':'external-stale'):lastCapture,
+      revision:trusted?.revision??null,repository,writeProbe,
+      pipeline:repository==='witness-blocked'||repository==='sqlite-error'?'blocked':
+        unpublishedSince!==null&&Date.now()-unpublishedSince>=15000?'publication-stalled':
+        !ready?'source-stale':repository!=='ready'?'repository-unconfirmed':'ready',
+      capture:externalCapture?(ready?'external-ready':'external-stale'):lastCapture,
       publish:lastPublish,translation:lastTranslation,remainingTranslations,
       backup:config.backupURL?'configured':'not-configured'};
   };
@@ -88,12 +93,22 @@ async function main(){
     try {
       const started=performance.now();
       const current=release.current?.manifest;
-      const state=await python('watermark');
+      const probe=performance.now()>=nextWriteProbe;
+      if(probe)nextWriteProbe=performance.now()+5000;
+      const state=await python(probe?'check-write':'watermark');
+      repository=state.repository;
+      if(probe)writeProbe={state:repository,at:new Date().toISOString()};
+      if(repository!=='ready')throw Error('Repository is not ready');
       lastSuccessfulCaptureAt=state.lastSuccessfulCaptureAt;
-      if(current?.generation===state.generation&&current.end===state.end)return;
+      if(current?.generation===state.generation&&current.end===state.end){
+        unpublishedSince=null;
+        return;
+      }
+      unpublishedSince??=Date.now();
       if(await release.publish(state.generation)){
         const {revision,end}=release.current.manifest;
         lastPublish='ready';
+        unpublishedSince=null;
         log('publish',{revision,end,ms:Math.round(performance.now()-started)});
         notify();
       }
@@ -181,6 +196,11 @@ async function main(){
       }
     }
     await publishOnce();
+    const pipeline=health().pipeline;
+    if(pipeline!==lastPipelineState){
+      log('pipeline',{state:pipeline,repository});
+      lastPipelineState=pipeline;
+    }
     if(externalCapture&&mode==='serve'&&tick-lastHealthWrite>=2000){
       atomic(root,'local-health.json',JSON.stringify({...health(),reportedAt:new Date().toISOString()}));
       lastHealthWrite=tick;

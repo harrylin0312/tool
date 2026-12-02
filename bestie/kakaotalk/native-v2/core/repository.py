@@ -249,7 +249,8 @@ class Repository:
 
     @contextmanager
     def _transaction(self, *, write=False):
-        self.db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        # Reserve the commit lock before staging an external witness.
+        self.db.execute("BEGIN EXCLUSIVE" if write else "BEGIN")
         try:
             yield
             self.db.commit()

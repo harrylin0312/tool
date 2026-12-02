@@ -19,7 +19,7 @@ from core.authority import trusted_capture
 from core.repository import Repository
 from core.source import NativeSnapshot, SourceError
 from core.sync import run
-from core.witness import WitnessError
+from core.witness import WitnessBusy, WitnessError
 
 LOCALE = "zh-Hant"
 HANGUL = re.compile("[가-힣]")
@@ -162,11 +162,21 @@ def main(mode, directory):
                     shutil.rmtree(path)
             show(capture(staging, config))
         return
-    if mode == "watermark":
-        with Repository(config["repo"], witness=config.get("witness")) as repo:
-            with repo.transaction():
-                show({"generation": repo.generation, "end": str(repo.watermark()),
-                      "lastSuccessfulCaptureAt": capture_timestamp(repo.state())})
+    if mode in ("watermark", "check-write"):
+        try:
+            with Repository(config["repo"], witness=config.get("witness")) as repo:
+                with repo.transaction(write=mode == "check-write"):
+                    result = {"repository": "ready", "generation": repo.generation,
+                              "end": str(repo.watermark()), "lastSuccessfulCaptureAt": capture_timestamp(repo.state())}
+            show(result)
+        except WitnessBusy:
+            show({"repository": "busy"})
+        except WitnessError:
+            show({"repository": "witness-blocked"})
+        except sqlite3.Error as error:
+            code = (getattr(error, "sqlite_errorcode", 0) or 0) & 255
+            show({"repository": "busy" if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+                  else "sqlite-error"})
         return
     if mode == "translate":
         with (root / "translation.lock").open("a") as lock:
@@ -200,6 +210,9 @@ def main(mode, directory):
 if __name__ == "__main__":
     try:
         main(*sys.argv[1:])
+    except WitnessBusy:
+        print("Repository busy.", file=sys.stderr)
+        sys.exit(22)
     except WitnessError:
         print("Repository witness requires recovery.", file=sys.stderr)
         sys.exit(21)

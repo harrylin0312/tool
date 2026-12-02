@@ -11,6 +11,10 @@ class WitnessError(RuntimeError):
     pass
 
 
+class WitnessBusy(WitnessError):
+    pass
+
+
 class Witness:
     def __init__(self, path):
         self.path = Path(path).absolute()
@@ -28,7 +32,7 @@ class Witness:
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                raise WitnessError("Repository witness is busy") from None
+                raise WitnessBusy("Repository witness is busy") from None
             yield
         finally:
             os.close(fd)

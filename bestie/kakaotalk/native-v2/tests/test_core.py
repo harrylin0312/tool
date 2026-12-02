@@ -567,7 +567,7 @@ with Repository(sys.argv[1]) as r, r.transaction(write=True):
         with self.assertRaisesRegex(WitnessError, "history"):
             Repository(self.repo.path)
 
-    def test_commit_busy_rolls_back_its_own_witness(self):
+    def test_sqlite_reader_blocks_before_staging_witness(self):
         self.load()
         original = self.repo.witness.read()
         with closing(sqlite3.connect(self.repo.path, isolation_level=None, timeout=0)) as reader:
@@ -575,13 +575,82 @@ with Repository(sys.argv[1]) as r, r.transaction(write=True):
             reader.execute("SELECT count(*) FROM events").fetchone()
             with self.assertRaises(sqlite3.OperationalError) as raised:
                 with self.repo.transaction(write=True):
-                    self.repo.emit("legacy.test", "legacy_" + "1" * 64, 1, {})
+                    self.fail("Write started without reserving the commit lock")
             self.assertEqual(raised.exception.sqlite_errorcode, sqlite3.SQLITE_BUSY)
             self.assertEqual(self.repo.witness.read(), original)
             reader.rollback()
         with self.repo.transaction(write=True):
             self.repo.emit("legacy.test", "legacy_" + "2" * 64, 1, {})
         self.assertGreater(self.repo.watermark(), original["committed"]["seq"])
+
+    def test_failure_after_witness_staging_recovers_under_writer_lock(self):
+        self.load()
+        original = self.repo.witness.read()
+        write = self.repo.witness.write
+
+        def interrupted(record):
+            write(record)
+            if record["pending"] is not None:
+                raise OSError("injected failure after durable prepare")
+
+        with patch.object(self.repo.witness, "write", side_effect=interrupted):
+            with self.assertRaisesRegex(OSError, "durable prepare"):
+                with self.repo.transaction(write=True):
+                    self.repo.emit("legacy.test", "legacy_" + "1" * 64, 1, {})
+        self.assertEqual(self.repo.witness.read(), original)
+        self.assertTrue(self.repo.verify())
+
+    def test_sqlite_commit_failure_does_not_leave_pending(self):
+        self.load()
+        original = self.repo.witness.read()
+
+        def authorize(action, operation, *_):
+            if action == sqlite3.SQLITE_TRANSACTION and operation == "COMMIT":
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        self.repo.db.set_authorizer(authorize)
+        try:
+            with self.assertRaises(sqlite3.DatabaseError):
+                with self.repo.transaction(write=True):
+                    self.repo.emit("legacy.test", "legacy_" + "3" * 64, 1, {})
+        finally:
+            self.repo.db.set_authorizer(None)
+        self.assertEqual(self.repo.witness.read(), original)
+        self.assertTrue(self.repo.verify())
+
+    def test_process_exit_at_witness_boundaries(self):
+        self.load()
+        program = """
+import os, sys
+from core.repository import Repository
+with Repository(sys.argv[1]) as repo:
+    write = repo.witness.write
+    def die(record):
+        if sys.argv[2] == "committed" and record["pending"] is None:
+            os._exit(92)
+        write(record)
+        if sys.argv[2] == "pending":
+            os._exit(92)
+    repo.witness.write = die
+    with repo.transaction(write=True):
+        repo.emit("legacy.test", "legacy_" + "7" * 64, 1, {})
+        if sys.argv[2] == "before-prepare":
+            os._exit(92)
+"""
+        for phase in ("before-prepare", "committed", "pending"):
+            with self.subTest(phase=phase):
+                start = self.repo.watermark()
+                result = subprocess.run([sys.executable, "-c", program, str(self.repo.path), phase])
+                self.assertEqual(result.returncode, 92)
+                if phase == "pending":
+                    with self.assertRaises(WitnessError):
+                        Repository(self.repo.path)
+                else:
+                    with Repository(self.repo.path) as reopened:
+                        self.assertEqual(reopened.watermark(), start + (phase == "committed"))
+                        self.assertIsNone(reopened.witness.read()["pending"])
+                        self.assertTrue(reopened.verify())
 
     def test_witness_pending_crash_paths(self):
         self.load()

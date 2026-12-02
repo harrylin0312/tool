@@ -25,19 +25,21 @@ def project(source, witness, destination, dataset=None):
         raise ValueError("Expected an unused destination in a private directory")
     temporary = Path(tempfile.mkdtemp(prefix=".projection-", dir=destination.parent))
     try:
-        point = Witness(witness).read()
-        if not point or point["pending"] is not None:
-            raise ValueError("Producer witness is not committed")
+        control = Witness(witness)
         snapshot = temporary / "repository.sqlite"
         with (
             closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as producer,
             closing(sqlite3.connect(snapshot)) as replica,
         ):
             producer.execute("PRAGMA query_only=ON")
-            producer.backup(replica, pages=64, sleep=0.05)
-            replica.row_factory = sqlite3.Row
-            if database_point(replica) != point["committed"] or Witness(witness).read() != point:
-                raise ValueError("Producer advanced during export; retry")
+            with control.locked():
+                point = control.read()
+                if not point or point["pending"] is not None:
+                    raise ValueError("Producer witness is not committed")
+                producer.backup(replica)
+                replica.row_factory = sqlite3.Row
+                if database_point(replica) != point["committed"]:
+                    raise ValueError("Producer snapshot does not match its witness")
             if dataset is not None:
                 if not re.fullmatch(r"[a-f0-9]{32}", dataset):
                     raise ValueError("Invalid UAT dataset")
