@@ -264,18 +264,28 @@ class Repository:
                 raise WitnessError("Repository file changed; reopen it")
             record = self.witness.verify(self._point())
             point = record["committed"]
-            with self._transaction(write=write):
-                self.witness_record = record
-                self._writing = write
-                try:
-                    yield
-                    proposed = self._point() if write else point
-                    if proposed != point:
-                        record["pending"] = proposed
-                        self.witness.write(record)
-                finally:
-                    self.witness_record = None
-                    self._writing = False
+            proposed = point
+            try:
+                with self._transaction(write=write):
+                    self.witness_record = record
+                    self._writing = write
+                    try:
+                        yield
+                        proposed = self._point() if write else point
+                        if proposed != point:
+                            record["pending"] = proposed
+                            self.witness.write(record)
+                    finally:
+                        self.witness_record = None
+                        self._writing = False
+            except BaseException:
+                # Only the writer that staged this exact witness under this lock
+                # may cancel it after observing an actual SQLite rollback.
+                if (proposed != point and not self.db.in_transaction
+                        and self._identity() == self.identity
+                        and self._point() == point and self.witness.read() == record):
+                    self.witness.write({**record, "pending": None})
+                raise
             if proposed != point:
                 self.witness.verify(proposed)
 

@@ -19,6 +19,7 @@ from core.authority import trusted_capture
 from core.repository import Repository
 from core.source import NativeSnapshot, SourceError
 from core.sync import run
+from core.witness import WitnessError
 
 LOCALE = "zh-Hant"
 HANGUL = re.compile("[가-힣]")
@@ -199,6 +200,14 @@ def main(mode, directory):
 if __name__ == "__main__":
     try:
         main(*sys.argv[1:])
+    except WitnessError:
+        print("Repository witness requires recovery.", file=sys.stderr)
+        sys.exit(21)
+    except sqlite3.Error as error:
+        code = getattr(error, "sqlite_errorcode", 0) or 0
+        busy = (code & 0xff) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+        print("Repository busy." if busy else "Repository SQLite operation failed.", file=sys.stderr)
+        sys.exit(22 if busy else 23)
     except (OSError, RuntimeError, ValueError, TypeError):
         print("Live worker failed. Check local configuration, source binding and permissions.", file=sys.stderr)
         sys.exit(1)

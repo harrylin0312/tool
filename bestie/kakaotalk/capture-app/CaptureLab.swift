@@ -120,7 +120,17 @@ final class CaptureLab {
                 guard let self else { return }
                 self.child = nil
                 let ok = result.terminationStatus == 0
-                self.note(ok ? "capture-ok" : "capture-failed")
+                if result.terminationReason == .uncaughtSignal {
+                    self.note("capture-interrupted")
+                } else {
+                    switch result.terminationStatus {
+                    case 0: self.note("capture-ok")
+                    case 21: self.note("capture-witness-recovery-required")
+                    case 22: self.note("capture-retry-sqlite-busy")
+                    case 23: self.note("capture-sqlite-failed")
+                    default: self.note("capture-failed")
+                    }
+                }
                 if self.stopped { exit(0) }
                 then(ok)
             }

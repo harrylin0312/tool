@@ -567,6 +567,22 @@ with Repository(sys.argv[1]) as r, r.transaction(write=True):
         with self.assertRaisesRegex(WitnessError, "history"):
             Repository(self.repo.path)
 
+    def test_commit_busy_rolls_back_its_own_witness(self):
+        self.load()
+        original = self.repo.witness.read()
+        with closing(sqlite3.connect(self.repo.path, isolation_level=None, timeout=0)) as reader:
+            reader.execute("BEGIN")
+            reader.execute("SELECT count(*) FROM events").fetchone()
+            with self.assertRaises(sqlite3.OperationalError) as raised:
+                with self.repo.transaction(write=True):
+                    self.repo.emit("legacy.test", "legacy_" + "1" * 64, 1, {})
+            self.assertEqual(raised.exception.sqlite_errorcode, sqlite3.SQLITE_BUSY)
+            self.assertEqual(self.repo.witness.read(), original)
+            reader.rollback()
+        with self.repo.transaction(write=True):
+            self.repo.emit("legacy.test", "legacy_" + "2" * 64, 1, {})
+        self.assertGreater(self.repo.watermark(), original["committed"]["seq"])
+
     def test_witness_pending_crash_paths(self):
         self.load()
         with self.repo.witness.locked():
