@@ -54,3 +54,11 @@
 - **授權。** 既有 Wrangler Pages OAuth 可部署 Pages。Worker 使用短效、同帳號 Workers Scripts Edit／Write Token，按公網 UAT 已驗證的方式建立獨立正式 Worker／SQLite DO，部署時另設其 ingest secret。兩個憑證用途分離。原 GitHub 加密備援沿用既有 Git 權限。App 只有在背景讀取被 macOS 拒絕時，才由使用者在固定路徑重授完全磁碟取用，並保留已授權舊 App 作回退。使用者可在同一次操作安排中完成面板核對；個人化資料不用遷移。
 - **切換。** 待主控核准後，核對交易復原、來源健康與最後可信水位，先部署保持既有解鎖連結及 publisher pin 的正式雙讀 Reader。另建正式專用 Worker，以最新可信 v1 作為基線並保留舊 Worker。核對原正式備援及剩餘額度，再換版 App 和 Live、啟用 3 秒擷取、翻譯錯峰、25 秒純歷史合併與 8 秒事件 uploader。第一個正式 v2 須以本機驗簽、雲端持久回執和 GitHub HTTPS 讀回證據共同確認，依該可信版號打包最低協定門檻才切正式 Reader 的資料端點。不得預猜版號。保持原 URL、原 key、pin、世代／水位及必要 P2 資料，舊 JavaScript 頁面重新載入。
 - **回退。** 第一個 v2 對公開 Reader 生效前，可切回既有 v1 端點。v2 生效後，保留雙讀前端、最低協定邊界及至少同水位的 v2 Worker／GitHub 備援；可先停批次或事件喚醒並回到既有輪詢節奏。擷取若失敗還原原簽署 App，Live runtime 的回退必須仍能讀與發布 v2。禁止清 pending、覆寫見證、關閉防倒退或回推舊封套。正式尚未切換。
+
+
+## 正式部署進度
+
+- 先部署正式雙讀 Reader [a0f9e772](https://a0f9e772.yujikakaotalk.pages.dev/)。新 Chromium 工作階段以原解鎖身分驗簽舊 Worker v1 4309。部署保留舊正式資料端點、同一 pin 與原 GitHub 備援。
+- 另建正式專用 `kakao-cipher-p5-formal` Worker 及 SQLite DO，生效版本 `ed463295-a979-4919-b045-8634395f3ef7`，僅配置正式資料集與正式 Origin。Mac 已送出 v1 4392 基線並收到確認，24 次請求，1,283,836 B。這是新 DO 基線上傳。舊 spool 的 4312 待發布及最後確認 4309 保留。舊 Worker 本機確認紀錄為 134,160,384 B，接近該 Worker 128 MiB 上限，狀態 API 回 403，實際停止原因未由該 API 證實。
+- 候選 `7c8a5f4e6c59b380d69ed4ef80436ca21cf7672a` App 已在固定位置驗簽並通過連續背景擷取。原 FDA 持續有效。五次連續成功擷取時間相隔約 3 秒。換版前配對資料庫與見證、可能的交易檔、舊固定 App 與程序設定留在 Mac。新版 Live、備援和 uploader 已啟動。Live 設 `p5Scheduling=true`、翻譯 3 秒及候選的約 1 秒時槽和 25 秒純歷史合併，publisher 設 `p5Proof=true`。Uploader 為 `--event-watch`、8 秒冷卻、150 ms 合併、20 秒對帳。原 UAT 20 秒投影保留。
+- 正式 Reader **尚未切至新 Worker**。目前新 Worker、本機可信 head 和 GitHub 備援仍是同一個 v1 4392。沒有新資料交易，P3 不會創造更高可信水位。第一筆正常原文、譯文或其他可信事件將走 v2，再核對本機簽章、雲端回執、GitHub Pages HTTPS 讀回，才會設定正式 floor 並換端點。原文及譯文的換版後實際發布尚待這個事件。切換後仍須持有可讀的可信 v2 回退。

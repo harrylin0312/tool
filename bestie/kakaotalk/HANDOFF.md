@@ -9,7 +9,7 @@
 | 元件 | 實際運行程式或可核對的來源 | 部署與驗收 |
 | --- | --- | --- |
 | [正式 Reader](https://yujikakaotalk.pages.dev/) 根目錄 | `4562c4c3ab2eb2ca2dadfb54a777fc662d5973b7` | Pages `172cbf16-b3f8-4078-a85b-58beb5f0300f`。公網 `ui.mjs` 與本機發布包一致。手機尺寸 WebKit 使用正式解鎖連結驗證頭像與皇冠。 |
-| [UAT Reader](https://reader-uat-2252ff0.pages.dev/reader-v2/) | P5 `7c8a5f4e6c59b380d69ed4ef80436ca21cf7672a`，使用原獨立 pin 與資料集 | Pages `f200247d`，獨立 Worker 版本 `683a2d5d-8965-4bce-851e-950bd3ded718`。Worker 與 GitHub Pages 備援均已在全新 context 驗簽冷開 v2 888。公網已驗證同頁自然跨版 888→889；自然完整 WS 直推待觀察。正式 P5 包已備妥，待主控核准切換。 |
+| [UAT Reader](https://reader-uat-2252ff0.pages.dev/reader-v2/) | P5 `7c8a5f4e6c59b380d69ed4ef80436ca21cf7672a`，使用原獨立 pin 與資料集 | Pages `f200247d`，獨立 Worker 版本 `683a2d5d-8965-4bce-851e-950bd3ded718`。Worker 與 GitHub Pages 備援均已在全新 context 驗簽冷開 v2 888。公網已驗證同頁自然跨版 888→889；自然完整 WS 直推待觀察。正式 P5 部署進度見 [驗收紀錄](cloud-distribution/PERFORMANCE-OPTIMIZATION.md#正式部署進度)。 |
 | [舊正式 Reader](https://reader-live-7d2c.pages.dev/reader-v2/) | 接近 `d69bf7457b7de9fc19d7554c41800187c3874dca` 的提交前打包。公開 `ui.mjs` 與此提交唯一差異為尚未修正的 Threads 匯入 ID 驗證，因此無精確單一 SHA | Pages `4ea612cd-ceeb-4c4d-86e7-8c498a038768`。保留原解鎖連結、設定匯出及前往新站的入口。公網 `ui.mjs` 已比對。 |
 | 正式 Cloudflare Workers／DO | Worker 來源 `d69bf7457b7de9fc19d7554c41800187c3874dca` | 活躍版本 `6ca748c4-557d-4741-b9cd-cac8f5744ebd`，100% 流量。正式新舊 Origin 共享同一正式資料集，UAT 隔離。 |
 | 正式 Capture App | 已安裝的簽署版，Bundle 版本 `1`。內嵌 `worker.py` 與 `bef2763cbda4d50af12c02f9ecfab9f263c57d41` 相同，Repository 與 `aefb5e8170490c8edca7797d5470e79e89e75506` 相同。編譯出的 App 未嵌 Git SHA，無法證實整個二進位對應單一提交。 | 固定安裝版驗簽通過，由正式 LaunchAgent 用 `--run` 執行。整合基準見 [PR #6](https://github.com/harrylin0312/tool/pull/6) 與 [App 驗收](capture-app/INTEGRATION-ACCEPTANCE.md)。新版候選 `eccd16b` 曾安裝並驗簽。LaunchAgent 下遭 macOS 拒絕來源存取，已回退。待使用者授權。 |
@@ -40,6 +40,8 @@ Pages 使用 Direct Upload，平台顯示的 Source `da9bc35` 是部署指令當
 | 圖片擷取 | **證據已驗，產品接入未完成**。同房原生照片 type 2 有 78 筆縮圖及原圖參照。最近 5 組向 Kakao 驗證皆可讀開頭，隔離 WebKit 另成功直接解碼一組縮圖和原圖。未測長期有效性或其他媒體型別。 |
 | 貼圖擷取 | **標籤已驗，資源尚未取得，前端暫停**。樣本 type 12／20 共 117 筆皆有 `alt`、名稱及 PNG／WebP 檔名，部分有 `kid`。Mac 已知快取及 App 可直接讀的資源未找到精確匹配。 |
 | Mac App 選單、登入自啟動 | **待使用者操作**。背景擷取及既有授權已驗；獨立選單 profile 已準備，暫停／續跑／退出及正常登入自啟動仍待實機。 |
+
+- 正式 P5 先行換版完成雙讀 Pages `a0f9e772`、候選 App／Live／事件 uploader，以及獨立 Worker `ed463295-a979-4919-b045-8634395f3ef7`。App 背景擷取通過，原 FDA 有效。v1 基線 4392 在新 Worker 與 GitHub 備援確認。首個正式 v2 待正常資料交易及讀回，公開 Reader 仍連舊端點。
 
 ## 故障與修復
 
