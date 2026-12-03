@@ -25,7 +25,7 @@
 ## 驗收範圍
 
 - 隔離未加壓。核心 Reader／Publisher 的 Node 測試共 26 項。以真實程式的本機 SQLite DO 模擬接受簽署版本、限制批次清單及驗證回收後可讀。手機尺寸 Chromium 與 WebKit 測試使用打包前端及三個隔離 origin，Worker 由本機模擬，備援讀取本機匯出的 GitHub Pages 密文樹。檢查冷開、斷線追趕及全新工作階段走備援。Mac publisher 實測純譯文更新保留完整索引描述及附件摘要。
-- 正式 Pages、Worker、GitHub Pages 加密資料、Mac App 與運行設定未部署。尚未完成獨立公網 UAT、GitHub Pages 實站備援 HTTP 驗證及實際 iPhone Safari 驗收。本輪沒有正式新版流量或延遲實測。上線後依既有日誌做少量自然訊息採樣，未有帳號統計前不推算 Cloudflare 剩餘額度。
+- 這組本機測試不取用正式 Pages、Worker、GitHub Pages 或 Mac 來源。公網進度見下節。本輪沒有正式新版流量或延遲實測。上線後依既有日誌做少量自然訊息採樣，未有帳號統計前不推算 Cloudflare 剩餘額度。
 
 
 ## 公網 UAT 第一階段
@@ -34,3 +34,13 @@
 - 全新手機尺寸 Chromium 工作階段已驗簽讀到現有 Worker v1 發布 **886**，收到 1 個 WebSocket 通知，33 個成功 Worker 資料回應。另一全新工作階段封鎖 Worker HTTP 與 WebSocket，從 [GitHub Pages 加密備援](https://harrylin0312.github.io/tool/bestie/kakaotalk/reader-v3-uat-encrypted/data/manifest.json) 驗簽冷開 v1 發布 **879**，27 個成功 GitHub 資料回應。這是既有 v1 回退基線。v2 實站備援讀回、暖線、重連及批次補件尚待新 Worker。
 - Cloudflare 已確認短效 Token 有效，可列出指定帳號的 Worker；建立 `kakao-cipher-p5-uat` 的寫入被 Cloudflare 拒絕（`No access to the specified resource`）。目標仍不存在，正式 Worker、DO 與上傳路徑均未改動。P5.1 的 3 秒擷取、翻譯錯峰、事件驅動與 8 秒冷卻等仍是候選，現有 UAT 投影實際為 20 秒。完成公網驗收時須分別確認實際啟動設定，不能由 Pages 部署推論整條鏈路已換版。
 - 個人化資料遷移不再列入切換門檻，可重置或重建收藏、偏好、閱讀位置與已讀紀錄，保留功能。聊天室資料、譯文、引用、歷史附件、解鎖身分、publisher pin 及可信防倒退水位維持連續。正式順序仍是先部署雙讀前端，再啟用 v2。舊開啟頁面可要求重新載入。無需平行維護 v1。
+
+
+## 公網 UAT v2 階段
+
+- 獨立 Worker `kakao-cipher-p5-uat`，生效版本 `683a2d5d-8965-4bce-851e-950bd3ded718`。使用僅屬於 UAT 的 SQLite DO、Origin、資料集及 ingest secret。先以既有可信 v1 **887** 啟動新 Worker，再由 Mac UAT 唯讀投影自然發布 v2 **888**。Pages [f200247d](https://f200247d.reader-uat-2252ff0.pages.dev/reader-v2/) 將原 UAT 網址指向新 Worker，並指定從 888 起要求 v2。原解鎖連結與 publisher pin 可用。
+- Mac uploader 對 v2 888 確認 **9 次請求、130,746 bytes、6 個新物件**。獨立 HTTPS 讀回驗證 1,201 筆到達事件，Checkpoint 密文 101,987 bytes，歷史附件密文 8,052 bytes。手機尺寸 Chromium 全新工作階段冷開 888，9 個成功資料請求含 4 次 HTTPS 批次補件，收到初始 WebSocket 通知。瀏覽器斷線重連收到新握手後通知並維持可信水位。以舊公網端點的有效 v1 887 作負向情境，瀏覽器維持 v2 888。
+- GitHub 自動備援於其 UAT 專用加密路徑部署 v2 **888**，提交 `e3f2a7badd7063baf2693b759d3ee792e3183b7a`。檢查僅變更 UAT 路徑內 6 個檔案。Mac HTTPS 讀回驗簽收據等於該提交的 Manifest SHA-256，Worker 與備援均讀回同一個版本及完整索引、附件、資料區塊。新的 Chromium context 封鎖 Worker HTTP 及 WebSocket 後，藉 37 個成功 GitHub Pages 回應冷開、驗簽至 **888**。
+- 上述短時段沒有第二筆自然 UAT v2 發布，沒有判定公網暖線推進、斷線跨版追趕、WS 完整密文直推或純翻譯線上重用已通過。本機隔離 UAT 已覆蓋斷線跨版追趕、純翻譯重用及資料完整性。勿將第一次 v2 建立索引的流量當作暖版成本。
+- UAT 跑 `--event-watch`、8 秒成功確認冷卻、20 秒本機對帳和 20 秒唯讀投影。UAT 共用現有正式資料來源。正式仍使用 5 秒擷取、3 秒翻譯啟動間隔、15 秒上傳冷卻，也沒有啟用錯峰或 25 秒歷史合併。這些正式參數未因 UAT 改變。候選的 3 秒擷取、錯峰及歷史合併仍待正式切換審查或獨立來源實測。
+- 回退前須保留已接受的 v2 888 水位。可保留雙讀 Reader、暫停 UAT 上傳並維持目前 GitHub v2 888；不得用舊 Worker v1 887 取代已接受的 v2。正式未改動。正式部署仍須先提供雙讀 Reader，後決定 v2 啟用邊界。個人化資料遷移依最新決策可省略，可信狀態與解鎖連結保留。
