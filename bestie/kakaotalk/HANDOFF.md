@@ -9,7 +9,7 @@
 | 元件 | 實際運行程式或可核對的來源 | 部署與驗收 |
 | --- | --- | --- |
 | [正式 Reader](https://yujikakaotalk.pages.dev/) 根目錄 | `4562c4c3ab2eb2ca2dadfb54a777fc662d5973b7` | Pages `172cbf16-b3f8-4078-a85b-58beb5f0300f`。公網 `ui.mjs` 與本機發布包一致。手機尺寸 WebKit 使用正式解鎖連結驗證頭像與皇冠。 |
-| [UAT Reader](https://reader-uat-2252ff0.pages.dev/reader-v2/) | 同為 `4562c4c3ab2eb2ca2dadfb54a777fc662d5973b7`，使用獨立 pin 與資料集 | Pages `637dc240-c5f6-4bf1-b48e-b6810ae2ddcf`。公網資產比對與手機尺寸 WebKit 驗收通過。 |
+| [UAT Reader](https://reader-uat-2252ff0.pages.dev/reader-v2/) | 雙讀 Reader `7c8a5f4e6c59b380d69ed4ef80436ca21cf7672a`，使用原獨立 pin 與資料集 | Pages `3d6c9d76`，已驗簽冷開 Worker v1 發布 886，公網 GitHub 備援 v1 發布 879。獨立 Worker 建立遭 Cloudflare 權限拒絕，UAT 尚未啟用 v2。 |
 | [舊正式 Reader](https://reader-live-7d2c.pages.dev/reader-v2/) | 接近 `d69bf7457b7de9fc19d7554c41800187c3874dca` 的提交前打包。公開 `ui.mjs` 與此提交唯一差異為尚未修正的 Threads 匯入 ID 驗證，因此無精確單一 SHA | Pages `4ea612cd-ceeb-4c4d-86e7-8c498a038768`。保留原解鎖連結、設定匯出及前往新站的入口。公網 `ui.mjs` 已比對。 |
 | Cloudflare Workers／DO | Worker 來源 `d69bf7457b7de9fc19d7554c41800187c3874dca` | 活躍版本 `6ca748c4-557d-4741-b9cd-cac8f5744ebd`，100% 流量。正式新舊 Origin 共享同一正式資料集，UAT 隔離。 |
 | 正式 Capture App | 已安裝的簽署版，Bundle 版本 `1`。內嵌 `worker.py` 與 `bef2763cbda4d50af12c02f9ecfab9f263c57d41` 相同，Repository 與 `aefb5e8170490c8edca7797d5470e79e89e75506` 相同。編譯出的 App 未嵌 Git SHA，無法證實整個二進位對應單一提交。 | 固定安裝版驗簽通過，由正式 LaunchAgent 用 `--run` 執行。整合基準見 [PR #6](https://github.com/harrylin0312/tool/pull/6) 與 [App 驗收](capture-app/INTEGRATION-ACCEPTANCE.md)。新版候選 `eccd16b` 曾安裝並驗簽。LaunchAgent 下遭 macOS 拒絕來源存取，已回退。待使用者授權。 |

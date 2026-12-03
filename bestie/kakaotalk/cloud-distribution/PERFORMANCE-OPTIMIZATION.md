@@ -26,3 +26,11 @@
 
 - 隔離未加壓。核心 Reader／Publisher 的 Node 測試共 26 項。以真實程式的本機 SQLite DO 模擬接受簽署版本、限制批次清單及驗證回收後可讀。手機尺寸 Chromium 與 WebKit 測試使用打包前端及三個隔離 origin，Worker 由本機模擬，備援讀取本機匯出的 GitHub Pages 密文樹。檢查冷開、斷線追趕及全新工作階段走備援。Mac publisher 實測純譯文更新保留完整索引描述及附件摘要。
 - 正式 Pages、Worker、GitHub Pages 加密資料、Mac App 與運行設定未部署。尚未完成獨立公網 UAT、GitHub Pages 實站備援 HTTP 驗證及實際 iPhone Safari 驗收。本輪沒有正式新版流量或延遲實測。上線後依既有日誌做少量自然訊息採樣，未有帳號統計前不推算 Cloudflare 剩餘額度。
+
+
+## 公網 UAT 第一階段
+
+- P5 雙讀 Reader 以候選 `7c8a5f4e6c59b380d69ed4ef80436ca21cf7672a` 打包並部署至原 [UAT Pages](https://reader-uat-2252ff0.pages.dev/reader-v2/)。部署網址 [3d6c9d76](https://3d6c9d76.reader-uat-2252ff0.pages.dev/reader-v2/)。保留部署的原 UAT pin、資料集、加密備援位址及已核准頭像設定。
+- 全新手機尺寸 Chromium 工作階段已驗簽讀到現有 Worker v1 發布 **886**，收到 1 個 WebSocket 通知，33 個成功 Worker 資料回應。另一全新工作階段封鎖 Worker HTTP 與 WebSocket，從 [GitHub Pages 加密備援](https://harrylin0312.github.io/tool/bestie/kakaotalk/reader-v3-uat-encrypted/data/manifest.json) 驗簽冷開 v1 發布 **879**，27 個成功 GitHub 資料回應。這是既有 v1 回退基線。v2 實站備援讀回、暖線、重連及批次補件尚待新 Worker。
+- Cloudflare 已確認短效 Token 有效，可列出指定帳號的 Worker；建立 `kakao-cipher-p5-uat` 的寫入被 Cloudflare 拒絕（`No access to the specified resource`）。目標仍不存在，正式 Worker、DO 與上傳路徑均未改動。P5.1 的 3 秒擷取、翻譯錯峰、事件驅動與 8 秒冷卻等仍是候選，現有 UAT 投影實際為 20 秒。完成公網驗收時須分別確認實際啟動設定，不能由 Pages 部署推論整條鏈路已換版。
+- 個人化資料遷移不再列入切換門檻，可重置或重建收藏、偏好、閱讀位置與已讀紀錄，保留功能。聊天室資料、譯文、引用、歷史附件、解鎖身分、publisher pin 及可信防倒退水位維持連續。正式順序仍是先部署雙讀前端，再啟用 v2。舊開啟頁面可要求重新載入。無需平行維護 v1。
