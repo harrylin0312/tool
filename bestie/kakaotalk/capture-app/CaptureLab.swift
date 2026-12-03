@@ -151,6 +151,15 @@ final class CaptureLab {
     }
 }
 
+func scheduleCaptureTimer(_ action: @escaping @Sendable (Timer) -> Void) -> Timer {
+    let interval: TimeInterval = 3
+    let next = (floor(Date().timeIntervalSince1970 / interval) + 1) * interval
+    let timer = Timer(fire: Date(timeIntervalSince1970: next), interval: interval,
+                      repeats: true, block: action)
+    RunLoop.main.add(timer, forMode: .common)
+    return timer
+}
+
 @main
 struct Main {
     static func main() {
@@ -198,7 +207,7 @@ struct Main {
                 lab.capture { exit($0 ? 0 : 1) }
             } else {
                 lab.capture { _ in }
-                _ = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+                _ = scheduleCaptureTimer { _ in
                     lab.capture { _ in }
                 }
             }

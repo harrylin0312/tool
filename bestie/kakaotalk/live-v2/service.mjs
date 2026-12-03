@@ -39,9 +39,10 @@ async function main(){
   let translationBusy=false;
   const clientSet=new Set();
   let lastCapture=null,lastPublish=null,lastTranslation=null,remainingTranslations=null;
-  const python=async operation=>JSON.parse((await exec('python3',[work,operation,root],{timeout:120000})).stdout);
+  const python=async (operation,...args)=>JSON.parse((await exec('python3',[work,operation,root,...args],{timeout:120000})).stdout);
   let lastSuccessfulCaptureAt=null, repository=null, writeProbe=null, nextWriteProbe=0;
-  let unpublishedSince=null, lastPipelineState=null;
+  let unpublishedSince=null, lastPipelineState=null, historicalSince=null;
+  const p5Scheduling=config.p5Scheduling===true;
   const health=()=>{
     const trusted=release.current?.manifest;
     const age=Date.now()-Date.parse(lastSuccessfulCaptureAt);
@@ -95,19 +96,26 @@ async function main(){
       const current=release.current?.manifest;
       const probe=performance.now()>=nextWriteProbe;
       if(probe)nextWriteProbe=performance.now()+5000;
-      const state=await python(probe?'check-write':'watermark');
+      const prior=p5Scheduling&&mode==='serve'&&current?[current.generation,current.end]:[];
+      const state=await python(probe?'check-write':'watermark',...prior);
       repository=state.repository;
       if(probe)writeProbe={state:repository,at:new Date().toISOString()};
       if(repository!=='ready')throw Error('Repository is not ready');
       lastSuccessfulCaptureAt=state.lastSuccessfulCaptureAt;
       if(current?.generation===state.generation&&current.end===state.end){
         unpublishedSince=null;
+        historicalSince=null;
         return;
+      }
+      if(state.historicalOnly){
+        historicalSince??=performance.now();
+        if(performance.now()-historicalSince<25000)return;
       }
       unpublishedSince??=Date.now();
       if(await release.publish(state.generation)){
         const {revision,end}=release.current.manifest;
         lastPublish='ready';
+        historicalSince=null;
         unpublishedSince=null;
         log('publish',{revision,end,ms:Math.round(performance.now()-started)});
         notify();
@@ -177,7 +185,7 @@ async function main(){
     setInterval(()=>{for(const response of clientSet)if(!response.write(': heartbeat\n\n'))response.destroy();},15000).unref();
     log('listening');
   }
-  let lastCaptureTime=-Infinity,nextTranslation=0,lastHealthWrite=-Infinity;
+  let lastCaptureTime=-Infinity,nextTranslation=0,lastTranslationSlot=-1,lastHealthWrite=-Infinity;
   do {
     const tick=performance.now();
     const trigger=join(root,'sync.request');
@@ -206,7 +214,12 @@ async function main(){
       lastHealthWrite=tick;
     }
     startTranslator();
-    if(translator&&!translationBusy&&tick>=nextTranslation){
+    const translationClock=Date.now()-1000;
+    const slot=Math.floor(translationClock/3000);
+    const phased=p5Scheduling&&mode==='serve'&&translationInterval===3;
+    const translationDue=phased?slot>lastTranslationSlot:tick>=nextTranslation;
+    if(translator&&!translationBusy&&translationDue){
+      lastTranslationSlot=slot;
       translationBusy=true;
       nextTranslation=tick+translationInterval*1000;
       translator.stdin.write('next\n');

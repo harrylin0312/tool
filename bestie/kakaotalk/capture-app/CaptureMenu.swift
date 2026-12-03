@@ -52,7 +52,7 @@ final class CaptureMenu: NSObject {
         menu.addItem(quit)
         item.menu = menu
         tick()
-        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.tick() }
+        timer = scheduleCaptureTimer { [weak self] _ in self?.tick() }
     }
 
     private func tick() {

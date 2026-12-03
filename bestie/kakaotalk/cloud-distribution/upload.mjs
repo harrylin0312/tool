@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,watch,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -127,18 +127,56 @@ export async function uploadOnce(state,spool,origin,tokenFile,{minimumStageMs=0}
   return result;
 }
 
+export function waitForHeadChanges(state,onChange){
+  // Watch the directory so atomic renames do not detach the watcher.
+  let watcher,timer;
+  try{
+    watcher=watch(state,(_event,name)=>{
+      if(name!==null&&name!=='live-head.json')return;
+      clearTimeout(timer);
+      timer=setTimeout(onChange,150);
+    });
+    watcher.on('error',()=>watcher.close());
+  }catch(error){
+    if(error.code!=='ENOENT'&&error.code!=='EPERM'&&error.code!=='EACCES')throw error;
+  }
+  return ()=>{clearTimeout(timer);watcher?.close();};
+}
+
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   process.umask(0o077);
   const [state,spool,origin,tokenFile,mode]=process.argv.slice(2);
-  if(!tokenFile||mode&&mode!=='--watch')throw Error('Usage: upload.mjs STATE PRIVATE_SPOOL HTTPS_ORIGIN PRIVATE_TOKEN_FILE [--watch]');
-  const minimumStageMs=Number(process.env.KAKAO_CLOUD_MIN_STAGE_MS??0);
+  if(!tokenFile||mode&&!['--watch','--event-watch'].includes(mode))throw Error('Usage: upload.mjs STATE PRIVATE_SPOOL HTTPS_ORIGIN PRIVATE_TOKEN_FILE [--watch|--event-watch]');
+  const eventDriven=mode==='--event-watch';
+  const minimumStageMs=Number(process.env.KAKAO_CLOUD_MIN_STAGE_MS??(eventDriven?8000:0));
   if(!Number.isSafeInteger(minimumStageMs)||minimumStageMs<0||minimumStageMs>60000)throw Error('Invalid publication interval');
-  let backoff=4000;
+  let backoff=4000,dirty=false,wake=null;
+  if(eventDriven)waitForHeadChanges(state,()=>{dirty=true;wake?.();});
+  async function reconcile(){
+    const confirmed=join(spool,'confirmed.json'),head=join(state,'live-head.json');
+    let wait=20000;
+    if(existsSync(confirmed)&&existsSync(head)){
+      const prior=JSON.parse(readFileSync(confirmed));
+      if(prior.digest!==digestOf(readFileSync(head))){
+        const remaining=minimumStageMs-(Date.now()-prior.confirmedAt);
+        if(remaining<=0||remaining>minimumStageMs)return;
+        wait=remaining;
+      }
+    }
+    if(dirty)return;
+    await new Promise(resolve=>{
+      const timer=setTimeout(finish,wait);
+      function finish(){clearTimeout(timer);wake=null;resolve();}
+      wake=finish;
+    });
+  }
   do{
     try{
+      dirty=false;
       const result=await uploadOnce(state,spool,origin,tokenFile,{minimumStageMs});
       if(result||!mode)console.log(JSON.stringify(result));
       backoff=4000;
+      if(eventDriven)await reconcile();
     }catch(error){
       if(!mode)throw error;
       const retryMs=Math.min(86400000,Math.max(backoff,error.retryMs||0));
@@ -147,6 +185,6 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
       backoff=Math.min(120000,backoff*2);
       continue;
     }
-    if(mode)await delay(backoff);
+    if(mode&&!eventDriven)await delay(backoff);
   }while(mode);
 }

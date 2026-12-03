@@ -149,7 +149,7 @@ def show(value):
     print(json.dumps(value), flush=True)
 
 
-def main(mode, directory):
+def main(mode, directory, previous_generation=None, previous_end=None):
     root = Path(directory)
     config = json.loads((root / "settings.json").read_text())
     if mode == "capture":
@@ -168,6 +168,19 @@ def main(mode, directory):
                 with repo.transaction(write=mode == "check-write"):
                     result = {"repository": "ready", "generation": repo.generation,
                               "end": str(repo.watermark()), "lastSuccessfulCaptureAt": capture_timestamp(repo.state())}
+                    if (previous_generation == repo.generation and previous_end is not None
+                            and 0 <= int(previous_end) < int(result["end"])):
+                        # Unknown kinds, missing source records, and recent translations all take
+                        # the normal publication window.
+                        threshold = int(time.time()) - 900
+                        urgent = repo.db.execute("""SELECT 1 FROM events e
+                            LEFT JOIN objects o ON o.id=json_extract(e.change,'$.message_id')
+                            WHERE e.generation=? AND e.seq>?
+                            AND (e.kind!='translation.completed' OR
+                                 coalesce(CAST(json_extract(o.data,'$.sent_at') AS INTEGER),0)=0 OR
+                                 CAST(json_extract(o.data,'$.sent_at') AS INTEGER)>=?)
+                            LIMIT 1""", (repo.generation, int(previous_end), threshold)).fetchone()
+                        result["historicalOnly"] = urgent is None
             show(result)
         except WitnessBusy:
             show({"repository": "busy"})
