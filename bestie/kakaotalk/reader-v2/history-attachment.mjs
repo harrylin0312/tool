@@ -119,3 +119,46 @@ export async function applyHistoryAttachment(model,body){
     return row;
   })};
 }
+
+// This object is immutable within a dataset generation. Authentication against
+// the current release is separate and must precede opening the object.
+async function reusableKey(secret,dataset,generation,usage){
+  const root=await crypto.subtle.importKey('raw',unhex(secret,32),'HKDF',false,['deriveKey']);
+  return crypto.subtle.deriveKey({
+    name:'HKDF',hash:'SHA-256',salt:unhex(dataset,16),
+    info:encode([purpose+'/v2/aes-gcm',generation]),
+  },root,{name:'AES-GCM',length:256},false,[usage]);
+}
+
+function reusableAAD(dataset,generation){
+  check(hexPattern(dataset,16)&&hexPattern(generation,16),'Invalid immutable attachment scope');
+  return encode([purpose+'/aad',2,dataset,generation]);
+}
+
+export async function sealReusableAttachment({dataset,generation,secret},body){
+  validRows(body);
+  const plaintext=encode(body);
+  check(plaintext.length+29<=MAX_HISTORY_ATTACHMENT,'Attachment body too large');
+  const aad=reusableAAD(dataset,generation),nonce=crypto.getRandomValues(new Uint8Array(12));
+  const result=new Uint8Array(plaintext.length+29);
+  result[0]=2;
+  result.set(nonce,1);
+  const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce,additionalData:aad},
+    await reusableKey(secret,dataset,generation,'encrypt'),plaintext);
+  result.set(new Uint8Array(cipher),13);
+  return result;
+}
+
+export async function openReusableAttachment({dataset,generation,secret},bytes,proof){
+  check(bytes instanceof Uint8Array&&bytes.length>=29&&bytes.length<=MAX_HISTORY_ATTACHMENT&&
+    bytes[0]===2,'Invalid immutable history attachment');
+  await proof.checkAttachment(bytes);
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(1,13),
+    additionalData:reusableAAD(dataset,generation)},await reusableKey(secret,dataset,generation,'decrypt'),
+  bytes.subarray(13));
+  const decoded=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(plain);
+  const body=JSON.parse(decoded);
+  check(JSON.stringify(body)===decoded,'Noncanonical attachment body');
+  validRows(body);
+  return body;
+}
