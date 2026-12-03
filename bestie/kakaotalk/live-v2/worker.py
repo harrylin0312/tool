@@ -83,7 +83,7 @@ def pending_translations(repo, message=None):
                 and 0 < target < int(native)):
             recalls.add(str(target))
     query = """SELECT o.id,o.input_version,o.native_id,json_extract(o.data,'$.body') AS body
-        FROM objects o WHERE o.kind='message' AND o.presence='observed' AND CAST(json_extract(o.data,'$.type') AS TEXT)='1'
+        FROM objects o WHERE o.kind='message' AND o.presence='observed' AND CAST(json_extract(o.data,'$.type') AS TEXT) IN ('1','26','16410')
         AND NOT EXISTS (SELECT 1 FROM translations t WHERE t.message=o.id AND t.locale IN (?, 'zh-TW')
                         AND t.original_version=o.input_version)"""
     if message is None:

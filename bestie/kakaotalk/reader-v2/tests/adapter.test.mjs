@@ -37,4 +37,26 @@ test('unverified recall cannot hide a message',()=>[
   {...recall.data,body:'{"feedType":14,"nested":{"logId":9007199254740993},"hidden":true}'},
 ].every(data=>adapt({...p,objects:[...p.objects,{...recall,data}]}).messages.find(x=>x.id===root.id).o==='root'));
 
+
+const joins=adapt({...p,objects:[...p.objects,
+  ob('message',21,'9007199254741001',{type:'0',body:JSON.stringify({feedType:4,members:[{nickName:'甲'},{nickName:'乙'}]})}),
+  ob('message',22,'9007199254741002',{type:'0',body:JSON.stringify({feedType:2,member:{nickName:'甲'}})}),
+  ...[13,25,26].map((feedType,i)=>ob('message',23+i,String(9007199254741003n+BigInt(i)),{type:'0',body:JSON.stringify({feedType})})),
+]});
+test('verified member events become Traditional Chinese notices',()=>joins.messages.some(x=>x.o==='甲、乙加入了聊天室')&&joins.messages.some(x=>x.o==='甲離開了聊天室'));
+test('other feed types remain generic',()=>joins.messages.filter(x=>[13,25,26].includes(x.feedType)).every(x=>x.o.includes('尚未驗證')));
+for(const [code,type] of [['2','image'],['27','image'],['16386','image'],['3','video'],['16387','video'],['12','sticker'],['25','sticker'],['16396','sticker'],['16404','sticker'],['26','text'],['16410','text']]){
+  const model=adapt({...p,objects:p.objects.map(x=>x.id===child.id?{...x,data:{...x.data,type:code}}:x)});
+  const matched=model.messages.find(x=>x.id===child.id);
+  test('native type '+code+' preserves relation and independent thread membership',()=>matched.type===type&&matched.reply===root.id&&matched.thread===root.id&&(!['26','16410'].includes(code)||matched.o==='child'));
+}
+
+const uncertain=ob('message',31,'9007199254741010',{type:'0',
+  body:'{"feedType":25,"logId":9007199254740993,"targetRevision":1,"hidden":true}'});
+const masked=adapt({...p,objects:[...p.objects,uncertain]});
+test('unverified hide keeps generic notice and conservatively masks quote and media',()=>
+  masked.messages.find(x=>x.id===root.id).mediaRestricted&&
+  !masked.messages.find(x=>x.id===root.id).recalled&&
+  masked.messages.find(x=>x.id===child.id).replyPreview==='原訊息暫不可用');
+
 console.log(tests.length+" tests passed");

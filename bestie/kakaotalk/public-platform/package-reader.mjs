@@ -47,7 +47,7 @@ const fixedHTML = html.replace('connect-src https:;', "connect-src 'self' " + li
 const worker = readFileSync(join(product, 'reader-v2/sw.js'), 'utf8');
 const versionExpression = /const VERSION='([^']+)';/;
 assert(versionExpression.test(worker));
-const indexAssets = ['reader-v2/ui.mjs', 'reader-v2/deployment.mjs', 'reader-v2/controller.mjs',
+const indexAssets = ['reader-v2/ui.mjs','reader-v2/media-reference.mjs','reader-v2/media-attachment.mjs','reader-v2/media-view.mjs', 'reader-v2/deployment.mjs', 'reader-v2/controller.mjs',
     'reader-v2/adapter.mjs', 'reader-v2/history-attachment.mjs', 'reader-v2/history-loader.mjs', 'reader-v2/arrivals.mjs', 'reader-v2/reading.mjs', 'reader-v2/bookmarks.mjs',
     'reader-v2/cache.mjs', 'reader-v2/authenticity.mjs','reader-v2/release-index.mjs','reader-v2/publication-proof.mjs','reader-v2/arrival-chain.mjs', 'reader-v2/live-transport.mjs',
     'reader-v2/backgrounds/manifest.json', 'snapshot-v2/protocol.mjs'];

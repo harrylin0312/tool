@@ -236,3 +236,43 @@ test('opt-in publisher upgrades an existing release and copies verified v2 depen
   assert.deepEqual(publisher.current.published.attachment,beforeTranslation.published.attachment);
 
 });
+
+test('approved media is published as an independent signed block and mirrored',async t=>{
+  const dir=mkdtempSync('/tmp/kakao-live-p6-');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const repo=join(dir,'p2.sqlite'),state=join(dir,'state'),plan=join(dir,'config.json');
+  exec('python3',fixture,repo,'initial','0');
+  writeFileSync(plan,JSON.stringify({repo}));
+  exec('node',manage,'init',state,plan);
+  exec('node',manage,'once',state);
+  const read=name=>readFileSync(join(state,name));
+  const cfg={...JSON.parse(read('publisher/config.json')),p5Proof:true};
+  const pin=JSON.parse(read('trust.json'));
+  const key=createPrivateKey(read('publisher.pem')),secret=read('reader.key').toString().trim();
+  const publisher=releases(state,cfg,secret,key,{mediaReferences:true});
+  await publisher.recover();
+  exec('python3',fixture,repo,'media','0');
+  const nativeId=String(exec('python3','-c',
+    "import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute(\"SELECT id FROM objects WHERE native_id='84'\").fetchone()[0])",repo)).trim();
+  writeFileSync(join(state,'media-approved.json'),JSON.stringify({dataset:pin.dataset,ids:[nativeId]}),{mode:0o600});
+  assert.equal(await publisher.publish(publisher.current.manifest.generation),true);
+  const current=publisher.current;
+  assert.ok(current.published.media);
+  assert.equal((await current.published.loadMedia()).get(nativeId).kind,'image');
+  const [hash]=current.published.media;
+  assert.ok(!read('encrypted/blocks/'+hash).includes('talk.kakaocdn.net'));
+  const {backup}=await import('../backup.mjs');
+  const target=join(dir,'backup');
+  await backup(state,cfg,secret,pin,'backup-export',target);
+  assert.equal(await sha(readFileSync(join(target,'blocks',hash))),hash);
+  const {readReleaseIndex}=await import('../../reader-v2/release-index.mjs');
+  const proof={index:read('encrypted/events/'+current.digest+'.bin'),
+    signature:read('encrypted/signatures/'+current.digest+'.bin').toString('hex')};
+  let fetched=false;
+  const verified=await readReleaseIndex(pin,secret,current,proof,h=>{
+    if(h===hash){fetched=true;throw Error('missing optional media');}
+    return read('encrypted/blocks/'+h);
+  },{readMedia:false});
+  assert.equal(fetched,false);
+  await assert.rejects(verified.loadMedia(),/missing optional media/);
+});

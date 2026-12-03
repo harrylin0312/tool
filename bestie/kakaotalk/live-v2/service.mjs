@@ -34,7 +34,7 @@ async function main(){
   const read=name=>readFileSync(join(root,name));
   const secret=read('reader.key').toString().trim(),key=createPrivateKey(read('publisher.pem'));
   check(/^[a-f0-9]{64}$/.test(secret),'Invalid Reader key');
-  const release=releases(root,publisher,secret,key,{historyAttachments:config.historyAttachments===true});
+  const release=releases(root,publisher,secret,key,{historyAttachments:config.historyAttachments===true,mediaReferences:config.mediaReferences===true});
   await release.recover();
   let translationBusy=false;
   const clientSet=new Set();
@@ -165,7 +165,7 @@ async function main(){
       const encrypted=path?.match(/^\/reader-v2\/data\/(blocks\/[a-f0-9]{64}|history-attachments\/[a-f0-9]{64}\.json|(?:events|signatures)\/[a-f0-9]{64}\.bin)$/);
       if(encrypted){file=join(publisher.dest,encrypted[1]);type='application/octet-stream';}
       else if(path==='/reader-v2/'||path==='/reader-v2/index.html'){file=join(assets,'reader-v2/index.html');type='text/html; charset=utf-8';}
-      else if(/^\/(?:reader-v2\/(?:ui|deployment|controller|adapter|history-attachment|history-loader|arrivals|reading|bookmarks|cache|authenticity|live-transport)\.mjs|reader-v2\/sw\.js|snapshot-v2\/protocol\.mjs)$/.test(path)){
+      else if(/^\/(?:reader-v2\/(?:ui|deployment|controller|adapter|history-attachment|history-loader|arrivals|reading|bookmarks|cache|authenticity|live-transport|release-index|publication-proof|arrival-chain|media-reference|media-attachment|media-view)\.mjs|reader-v2\/sw\.js|snapshot-v2\/protocol\.mjs)$/.test(path)){
         file=join(assets,path);type='text/javascript';
       } else if(/^\/reader-v2\/backgrounds\/(manifest\.json|bg-(?:0[1-9]|1[0-2])(?:-thumb)?\.webp)$/.test(path)){
         file=join(assets,path);type=path.endsWith('.json')?'application/json':'image/webp';

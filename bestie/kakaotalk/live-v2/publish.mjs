@@ -8,6 +8,8 @@ import {check,consume,freshness,openManifest,projection,sha} from '../snapshot-v
 import {sealArrivals,openArrivals} from '../reader-v2/arrivals.mjs';
 import {signaturePayload} from '../reader-v2/authenticity.mjs';
 
+import {approvedMedia} from '../reader-v2/media-reference.mjs';
+import {sealMedia} from '../reader-v2/media-attachment.mjs';
 import {adapt} from '../reader-v2/adapter.mjs';
 import {sealAttachment,openAttachment,sealReusableAttachment,selectHistoryForModel,MAX_HISTORY_ATTACHMENT} from '../reader-v2/history-attachment.mjs';
 
@@ -17,7 +19,7 @@ import {writeArrivalChain} from '../reader-v2/arrival-chain.mjs';
 
 const indexer=fileURLToPath(new URL('../reader-v2/index-events.py',import.meta.url));
 
-export function releases(root,config,secret,key,{historyAttachments=false}={}){
+export function releases(root,config,secret,key,{historyAttachments=false,mediaReferences=false}={}){
   const dest=destination(config.dest);
   const head=join(root,'live-head.json');
   const indexPath=join(config.dest,'events'),signPath=join(config.dest,'signatures');
@@ -58,6 +60,39 @@ export function releases(root,config,secret,key,{historyAttachments=false}={}){
     await openAttachment({...context,publicKey},encrypted);
     mkdirSync(path,{recursive:true,mode:0o700});
     atomic(path,file,encrypted,{exclusive:true});
+  }
+  async function attachMedia(snapshot,storeBlock){
+    if(!mediaReferences)return null;
+    try{
+      const {manifest,digest,view}=snapshot;
+      const fd=openSync(join(root,'media-approved.json'),constants.O_RDONLY|constants.O_NOFOLLOW);
+      let selection;
+      try{
+        const stat=fstatSync(fd);
+        check(stat.isFile()&&!(stat.mode&0o077)&&stat.size<=64*1024,'Invalid media approval file');
+        selection=JSON.parse(readFileSync(fd,'utf8'));
+      }finally{closeSync(fd);}
+      check(selection.dataset===manifest.dataset&&Array.isArray(selection.ids)&&selection.ids.length<=512,
+        'Invalid media approval scope');
+      const allow=new Set(selection.ids);
+      const model=adapt(projection(view));
+      const eligible=model.messages.filter(row=>allow.has(row.id)&&!row.recalled&&!row.mediaRestricted&&
+        row.presence==='observed'&&['image','video'].includes(row.type));
+      if(!eligible.length)return null;
+      const source=fileURLToPath(new URL('./media-source.py',import.meta.url));
+      const raw=JSON.parse(execFileSync('python3',[source,config.repo,config.witness??'',manifest.generation,manifest.end],
+        {input:JSON.stringify(eligible.map(row=>row.id)),encoding:'utf8',maxBuffer:4*1024*1024,
+          timeout:250,stdio:['pipe','pipe','ignore']}));
+      const records=eligible.map(row=>({id:row.id,inputVersion:row.inputVersion,kind:row.type,
+        items:approvedMedia(row.type,raw[row.id])})).filter(row=>row.items).sort((a,b)=>a.id.localeCompare(b.id));
+      if(!records.length)return null;
+      const privateKey=await crypto.subtle.importKey('pkcs8',key.export({type:'pkcs8',format:'der'}),
+        {name:'ECDSA',namedCurve:'P-256'},false,['sign']);
+      const bytes=await sealMedia({context:{...manifest,digest},secret,privateKey},records);
+      const hash=await sha(bytes);
+      storeBlock(hash,bytes);
+      return [hash,bytes.length];
+    }catch{return null;}
   }
   function proof(digest){
     return {index:readFileSync(join(indexPath,digest+'.bin')),signature:readFileSync(join(signPath,digest+'.bin')).toString('hex')};
@@ -109,7 +144,7 @@ export function releases(root,config,secret,key,{historyAttachments=false}={}){
               storeBlock(attachment[0],bytes);
             }
           }
-          index=encodeReleaseIndex(chain,attachment);
+          index=encodeReleaseIndex(chain,attachment,await attachMedia(snapshot,storeBlock));
         }
         const attachment=JSON.parse(new TextDecoder().decode(index))[2];
         signature=sign('sha256',encodePublicationPayload(snapshot,await sha(index),attachment?.[0]??null),

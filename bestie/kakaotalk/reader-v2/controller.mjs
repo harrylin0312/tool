@@ -10,7 +10,7 @@ import {openArrivals,unseenArrivals} from './arrivals.mjs';
 export function createReader({dataset,secret,specialAuthorId=null,cache=new IndexedCipherCache(),source=httpsSource(),fallback=null,authenticate=null,loadHistoryAttachment=null,reading=null,onState=()=>{}}){
   let visible=null,inFlight=null,pending=null,cursor=null;
   let indexJob=null,nextIndex=null,progress=null,readQueue=Promise.resolve(),progressValid=true;
-  let eligible=new Map(),historyJob=null;
+  let eligible=new Map(),historyJob=null,mediaJob=null;
   function fetchHistory(snapshot,offline){
     if(!authenticate||!loadHistoryAttachment||(historyJob?.digest===snapshot.digest&&(historyJob.body||historyJob.offline===offline&&performance.now()<historyJob.retryAt)))return;
     historyJob?.abort.abort();
@@ -29,6 +29,19 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
         }
       }catch{}
     })();
+  }
+  function refreshMedia(snapshot,primary){
+    if(!primary){
+      mediaJob=null;
+      onState({phase:'media',digest:snapshot.digest,media:null});
+      return;
+    }
+    const load=snapshot.arrivalIndex?.loadMedia;
+    if(!load||!source.block||mediaJob?.digest===snapshot.digest)return;
+    const job=mediaJob={digest:snapshot.digest};
+    void load(source.block).then(media=>{
+      if(mediaJob===job&&visible?.digest===job.digest)onState({phase:'media',digest:job.digest,media});
+    }).catch(()=>{});
   }
   function unreadState(){
     if(!reading||!visible)return {};
@@ -139,8 +152,10 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
       if(!same)performance.measure('reader-update',{start:started,end:performance.now()});
       queueIndex(manifest,digest,watermark,offline,snapshot.arrivalIndex);
       fetchHistory(snapshot,offline);
+      refreshMedia(snapshot,!offline&&result.primary===true);
       return visible;
     }catch(error){
+      mediaJob=null;
       if(visible)visible={...visible,state:'retained'};
       onState({phase:'error',visible,recovery:error instanceof CacheAuthenticationError?error.recovery:undefined});
       return visible;

@@ -1,0 +1,39 @@
+"""Read approved P2 source attachments inside the named witness transaction."""
+import json
+from pathlib import Path
+import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "native-v2"))
+from core.repository import Repository
+
+
+def select(repo, generation, watermark, approved):
+    if len(approved) > 512 or any(not re.fullmatch(r"message_[a-f0-9]{64}", uid) for uid in approved):
+        raise ValueError("Invalid approved media identifiers")
+    if not approved:
+        return {}
+    with repo.transaction():
+        if repo.generation != generation or repo.watermark() != watermark:
+            return {}
+        placeholders = ",".join("?" for _ in approved)
+        rows = repo.db.execute(
+            f"""SELECT o.id,s.raw FROM objects o JOIN sources s ON s.id=o.id
+                WHERE o.presence='observed' AND o.kind='message' AND o.id IN ({placeholders})""",
+            approved,
+        )
+        output = {}
+        for row in rows:
+            attachment = json.loads(row["raw"]).get("attachment")
+            if isinstance(attachment, str) and len(attachment) <= 131072:
+                value = json.loads(attachment)
+                if isinstance(value, dict):
+                    output[row["id"]] = value
+        return output
+
+
+if __name__ == "__main__":
+    path, witness, generation, end = sys.argv[1:]
+    approved = json.load(sys.stdin)
+    with Repository(path, witness=witness or None) as repo:
+        json.dump(select(repo, generation, int(end), approved), sys.stdout)

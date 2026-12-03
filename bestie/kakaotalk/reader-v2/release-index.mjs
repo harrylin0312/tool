@@ -3,18 +3,21 @@ import {checkPublisherScope,pinnedPublisher} from './authenticity.mjs';
 import {openArrivals} from './arrivals.mjs';
 import {readArrivalChain} from './arrival-chain.mjs';
 import {openReusableAttachment,MAX_HISTORY_ATTACHMENT} from './history-attachment.mjs';
+import {openMedia,MAX_MEDIA_ENVELOPE} from './media-attachment.mjs';
 import {verifyPublicationProof} from './publication-proof.mjs';
 
 const marker=encode('kakao-reader-release-index-v2');
-export function encodeReleaseIndex(chain,attachment){
-  return encode(['kakao-reader-release-index-v2',chain,attachment]);
+export function encodeReleaseIndex(chain,attachment,media=null){
+  const value=['kakao-reader-release-index-v2',chain,attachment];
+  if(media)value.push(media);
+  return encode(value);
 }
 
 export function releaseIndexV2(bytes){
   return bytes instanceof Uint8Array&&bytes[0]===91&&marker.every((b,i)=>bytes[i+1]===b);
 }
 
-export async function readReleaseIndex(pin,secret,snapshot,proof,readBlock){
+export async function readReleaseIndex(pin,secret,snapshot,proof,readBlock,{readMedia=true}={}){
   const {manifest,digest}=snapshot;
   if(!releaseIndexV2(proof.index)){
     check(!pin.minimumProofRevision||BigInt(manifest.revision)<BigInt(pin.minimumProofRevision),
@@ -25,9 +28,9 @@ export async function readReleaseIndex(pin,secret,snapshot,proof,readBlock){
   check(proof.index.length<=96*1024,'Release index descriptor exceeds limit');
   checkPublisherScope(pin,pin.dataset,manifest,digest);
   const value=decode(proof.index);
-  check(Array.isArray(value)&&value.length===3&&hex(encode(value))===hex(proof.index),
+  check(Array.isArray(value)&&(value.length===3||value.length===4)&&hex(encode(value))===hex(proof.index),
     'Invalid release index descriptor');
-  const [,chain,attachment]=value;
+  const [,chain,attachment,media=null]=value;
   check(attachment===null||(Array.isArray(attachment)&&attachment.length===2&&
     /^[a-f0-9]{64}$/.test(attachment[0])&&Number.isSafeInteger(attachment[1])&&
     attachment[1]>=29&&attachment[1]<=MAX_HISTORY_ATTACHMENT),'Invalid attachment descriptor');
@@ -41,5 +44,13 @@ export async function readReleaseIndex(pin,secret,snapshot,proof,readBlock){
   const attachmentBytes=attachment?await readBlock(...attachment):null;
   await verified.checkAttachment(attachmentBytes);
   const history=attachment?await openReusableAttachment({...manifest,secret},attachmentBytes,verified):null;
-  return {version:2,index,chain,attachment,history};
+  check(media===null||(Array.isArray(media)&&media.length===2&&/^[a-f0-9]{64}$/.test(media[0])&&
+    Number.isSafeInteger(media[1])&&media[1]>=29&&media[1]<=MAX_MEDIA_ENVELOPE),'Invalid media descriptor');
+  const loadMedia=media?async(read=readBlock)=>{
+    const bytes=await read(...media);
+    check(bytes?.length===media[1]&&await sha(bytes)===media[0],'Invalid media object');
+    return openMedia({context:{...manifest,digest},secret,publicKey:key},bytes);
+  }:null;
+  if(readMedia&&loadMedia)await loadMedia();
+  return {version:2,index,chain,attachment,history,media,loadMedia};
 }

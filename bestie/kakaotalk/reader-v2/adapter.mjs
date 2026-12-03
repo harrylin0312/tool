@@ -1,11 +1,39 @@
-/* P4-B projection adapter. Scope and message type interpretation is provisional; see README. */
+/* P4-B projection adapter with explicit native message type mappings. */
 const RECALLED='這則訊息已收回';
 
-function recallTarget(data){
-  if(data.type!=='0'||data.status!=='5'||typeof data.body!=='string')return null;
+const NATIVE_TYPES=new Map([
+  ['0','system'],['1','text'],['26','text'],['16410','text'],
+  ['2','image'],['27','image'],['16386','image'],
+  ['3','video'],['16387','video'],
+  ['12','sticker'],['20','sticker'],['25','sticker'],['16396','sticker'],['16404','sticker']
+]);
+const MEDIA_LABELS={image:'圖片',video:'影片',sticker:'貼圖'};
+const SYSTEM_NOTICE='群組系統通知（事件類型尚未驗證）';
+
+function systemNotice(body){
+  try{
+    const feed=JSON.parse(body);
+    const code=Number.isSafeInteger(feed?.feedType)?feed.feedType:null;
+    const name=member=>typeof member?.nickName==='string'?member.nickName.trim():'';
+    if(code===2&&feed.member&&typeof feed.member==='object'&&!Array.isArray(feed.member)){
+      return [code,(name(feed.member)||'有成員')+'離開了聊天室'];
+    }
+    if(code===4&&Array.isArray(feed.members)&&feed.members.length){
+      const names=feed.members.map(name);
+      return [code,(names.every(Boolean)?names.join('、'):'有成員')+'加入了聊天室'];
+    }
+    return [code,SYSTEM_NOTICE];
+  }catch{return [null,SYSTEM_NOTICE];}
+}
+
+function feedTarget(data,restricted=false){
+  if(data.type!=='0'||typeof data.body!=='string')return null;
   try{
     const feed=JSON.parse(data.body);
-    if(feed?.feedType!==14||feed.hidden!==true||typeof feed.logId!=='number')return null;
+    if(typeof feed?.logId!=='number')return null;
+    if(restricted){
+      if(![13,25,26].includes(feed.feedType))return null;
+    }else if(data.status!=='5'||feed.feedType!==14||feed.hidden!==true)return null;
     // Rewrite numeric tokens only, leaving JSON strings (including escaped quotes) untouched.
     const exact=data.body.replace(/"(?:[^"\\]|\\.)*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/gs,
       token=>token.startsWith('"')?token:JSON.stringify(token));
@@ -25,10 +53,11 @@ export function adapt(p,options={}){
   check(p.event_schema_version==="2","Unsupported projection");
   const objects=new Map(),byNative=new Map(),authors=Object.create(null),messages=[],diagnostics=[];
   for(const o of p.objects){check(id(o.id)&&native(o.native_id)&&["message","author","thread"].includes(o.kind)&&o.id.startsWith(o.kind+"_")&&o.data&&typeof o.data==="object"&&!objects.has(o.id),"Invalid object");const key=o.kind+":"+o.native_id;check(!byNative.has(key),"Duplicate native ID");objects.set(o.id,o);byNative.set(key,o.id);if(o.kind==="author")authors[o.id]={n:str(o.data.name)||"未知用戶",nativeId:o.native_id};}
-  const recalled=new Set(),recallFeeds=new Set();
+  const recalled=new Set(),recallFeeds=new Set(),restrictedMedia=new Set();
   for(const o of objects.values()){
     if(o.kind!=='message')continue;
-    const target=recallTarget(o.data);
+    const target=feedTarget(o.data),restricted=feedTarget(o.data,true);
+    if(native(restricted)&&BigInt(restricted)<BigInt(o.native_id))restrictedMedia.add(restricted);
     if(native(target)&&BigInt(target)<BigInt(o.native_id)){
       recalled.add(target);recallFeeds.add(o.id);
     }
@@ -47,16 +76,17 @@ export function adapt(p,options={}){
     const d=o.data,a=byNative.get("author:"+d.author)??null,threadNative=members.get(o.id),root=threadNative?byNative.get("message:"+threadNative)??null:null;
     const r=replies.get(o.id),reply=r&&native(r.target_native)?byNative.get("message:"+r.target_native)??null:null;
     const isRecalled=recalled.has(o.native_id), targetRecalled=recalled.has(r?.target_native);
-    const type=d.type==="0"?"system":d.type==="1"?"text":"unknown";
-    let body=type==="unknown"?"其他訊息":str(d.body),feedType=null;
-    if(type==="system"){try{const f=JSON.parse(body);if(Number.isSafeInteger(f?.feedType))feedType=f.feedType}catch{}body="群組系統通知（事件類型尚未驗證）";}
+    const mediaRestricted=restrictedMedia.has(o.native_id), targetRestricted=restrictedMedia.has(r?.target_native);
+    const type=NATIVE_TYPES.get(d.type)??'unknown';
+    let body=type==='text'?str(d.body):MEDIA_LABELS[type]??'其他訊息',feedType=null;
+    if(type==='system')[feedType,body]=systemNotice(d.body);
     if(recallFeeds.has(o.id))body='有訊息已收回';
     if(isRecalled)body=RECALLED;
     const main=d.scope!=="2"||!root||root===o.id;
     if(threadNative&&!root)diagnostics.push({id:o.id,issue:"missing-thread-root"});
     if(d.scope==="2"&&!root)diagnostics.push({id:o.id,issue:"unresolved-thread-only"});
     if(o.presence!=="observed")diagnostics.push({id:o.id,issue:"presence-unverified"});
-    messages.push({id:o.id,nativeId:o.native_id,a,...time(d.sent_at),o:body,t:!isRecalled&&type==="text"?translations.get(o.id)?.text??"":"",type,feedType,rawType:d.type??null,scope:d.scope??null,presence:o.presence,inputVersion:o.input_version,hasNativeReply:Boolean(r&&(r.target_native||r.preview||r.evidence==='observed')),main,thread:root===o.id?null:root,threadNative:threadNative??null,reply:isRecalled?null:reply,replyPreview:isRecalled?"":targetRecalled?RECALLED:str(r?.preview),replyNative:isRecalled?null:r?.target_native??null,recalled:isRecalled,root:false});
+    messages.push({id:o.id,nativeId:o.native_id,a,...time(d.sent_at),o:body,t:!isRecalled&&type==="text"?translations.get(o.id)?.text??"":"",type,feedType,rawType:d.type??null,scope:d.scope??null,presence:o.presence,inputVersion:o.input_version,hasNativeReply:Boolean(r&&(r.target_native||r.preview||r.evidence==='observed')),main,thread:root===o.id?null:root,threadNative:threadNative??null,reply:isRecalled?null:reply,replyPreview:isRecalled||mediaRestricted?"":targetRecalled?RECALLED:targetRestricted?'原訊息暫不可用':MEDIA_LABELS[NATIVE_TYPES.get(objects.get(reply)?.data.type)]??str(r?.preview),replyNative:isRecalled?null:r?.target_native??null,recalled:isRecalled,mediaRestricted,root:false});
   }
   const roots=new Set(messages.map(m=>m.thread).filter(Boolean));
   for(const m of messages)m.root=roots.has(m.id);

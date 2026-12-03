@@ -148,3 +148,8 @@ Cloudflare 的非 Functions Pages 靜態請求免費且無限量，Free 的每�
 - 先確認各項內容的擁有人及接收者範圍、聊天參與者隱私、Kakao 服務條款是否允許 Reader 外嵌及轉交臨時參照。原生聊天取得能力與 CDN 200／206 均未證明可將參照交給公開站訪客。已核准的少量驗證範圍不等同產品分享授權，無法確認的媒體維持標籤。[Kakao 權利保護政策](https://talksafety.kakao.com/en/policy/protectrights)、[Kakao 服務使用政策](https://talksafety.kakao.com/en/policy/stability/abnormalusage?lang=en)。
 
 **審查結論**。新照片、相簿與 MP4 具直接載入可行性，適合已獲授權、時效內的媒體。過期歷史媒體維持標籤，待有官方授權新參照才恢復。不需使用媒體代理、不需改 P5 原文及翻譯排程。後續若獲准實作，先核准分享範圍、密文參照安全契約、撤回與離線行為，再用少量受控素材做 Safari UAT。
+
+
+## P6 實作追蹤
+
+候選、測試、部署條件與待確認項目見 [P6 實作與驗收](P6-IMPLEMENTATION.md)。素材 CSV 的發布授權狀態不等同格式驗證，未確認的素材均標記為 unconfirmed。

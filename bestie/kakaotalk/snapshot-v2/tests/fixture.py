@@ -1,5 +1,6 @@
 """Build an isolated synthetic P2 repository through the approved API."""
 import hashlib
+import json
 from pathlib import Path
 import sys
 
@@ -23,6 +24,11 @@ def main(path, stage, count):
                 repo.put("10", "message", {"id": BIG, "body": "原文 A", "author": "42",
                          "thread": "44", "reply_target": "1", "reply_preview": "reference",
                          "attachment": "NEVER-RELEASE-FIXTURE-ATTACHMENT"}, "fixture", True)
+            elif stage == "media":
+                parts = "credential=synthetic&expires=1900000000&signature=synthetic"
+                repo.put("10", "message", {"id": "84", "type": 2, "body": "",
+                         "attachment": json.dumps({"url": "https://talk.kakaocdn.net/fixture?" + parts})},
+                         "fixture", False)
             elif stage != "P5T":
                 repo.put("10", "message", {"id": BIG, "body": f"原文 {stage}", "author": "42",
                          "thread": "44", "reply_target": "1", "reply_preview": "older quote"}, "fixture", False)

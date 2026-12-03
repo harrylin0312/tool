@@ -281,7 +281,7 @@ export class ReaderSession {
       if(this.#current)freshness(this.#current.manifest,manifest,this.#current.digest,digest);
       if(this.#authenticate&&cachedView?.digest===digest&&storedDigest===digest){
         performance.measure('reader-download',{start:downloadStarted,duration:downloaded});
-        return {state:'network',snapshot:cachedView};
+        return {state:'network',snapshot:cachedView,primary:source===this.#source};
       }
       const proofStarted=performance.now();
       const proof=this.#authenticate?await source.proof(digest):undefined;
@@ -341,7 +341,7 @@ export class ReaderSession {
       this.#floor={manifest,digest,proofVersion};
       this.#current=snapshot;
       performance.measure('reader-download',{start:downloadStarted,duration:downloaded});
-      return {state:'network',snapshot};
+      return {state:'network',snapshot,primary:source===this.#source};
     } catch(error) {
       if(retry&&error instanceof CacheConflict)return this.#refresh(offline,onStage,source,false);
       if(error instanceof CacheAuthenticationError)throw error;

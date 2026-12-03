@@ -70,6 +70,7 @@ export async function backup(root,config,secret,pin,command,target){
   if(release.version===2){
     const hashes=release.chain.segments.map(row=>row[2]);
     if(release.attachment)hashes.push(release.attachment[0]);
+    if(release.media)hashes.push(release.media[0]);
     for(const hash of hashes)copyFileSync(join(config.dest,'blocks',hash),join(target,'blocks',hash));
   }
   const attachment=release.version===1?await history(current):null;
