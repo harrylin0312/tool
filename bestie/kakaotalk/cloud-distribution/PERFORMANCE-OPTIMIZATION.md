@@ -62,3 +62,16 @@
 - 另建正式專用 `kakao-cipher-p5-formal` Worker 及 SQLite DO，生效版本 `ed463295-a979-4919-b045-8634395f3ef7`，僅配置正式資料集與正式 Origin。Mac 已送出 v1 4392 基線並收到確認，24 次請求，1,283,836 B。這是新 DO 基線上傳。舊 spool 的 4312 待發布及最後確認 4309 保留。舊 Worker 本機確認紀錄為 134,160,384 B，接近該 Worker 128 MiB 上限，狀態 API 回 403，實際停止原因未由該 API 證實。
 - 候選 `7c8a5f4e6c59b380d69ed4ef80436ca21cf7672a` App 已在固定位置驗簽並通過連續背景擷取。原 FDA 持續有效。五次連續成功擷取時間相隔約 3 秒。換版前配對資料庫與見證、可能的交易檔、舊固定 App 與程序設定留在 Mac。新版 Live、備援和 uploader 已啟動。Live 設 `p5Scheduling=true`、翻譯 3 秒及候選的約 1 秒時槽和 25 秒純歷史合併，publisher 設 `p5Proof=true`。Uploader 為 `--event-watch`、8 秒冷卻、150 ms 合併、20 秒對帳。原 UAT 20 秒投影保留。
 - 正式 Reader **尚未切至新 Worker**。目前新 Worker、本機可信 head 和 GitHub 備援仍是同一個 v1 4392。沒有新資料交易，P3 不會創造更高可信水位。第一筆正常原文、譯文或其他可信事件將走 v2，再核對本機簽章、雲端回執、GitHub Pages HTTPS 讀回，才會設定正式 floor 並換端點。原文及譯文的換版後實際發布尚待這個事件。切換後仍須持有可讀的可信 v2 回退。
+
+
+## 正式與 UAT 容量調整
+
+| Worker | 生效版本 UUID | MAX_BYTES | 70% 警戒（bytes） | 調整後實測 SQLite bytes |
+| --- | --- | ---: | ---: | ---: |
+| P5 正式 | `8d94d841-3cbb-493b-8f7f-36e71c09e5a2` | 838,860,800 | 587,202,560 | 1,327,104 |
+| P5 UAT | `7989dd31-674b-48e8-a249-1d81caeccf5e` | 536,870,912 | 375,809,638 | 2,908,160 |
+
+- 數值由各部署的已認證 `ingest/status` 讀回，警戒均未觸發。Free 官方上限是單一 SQLite DO 1 GB、帳號共 5 GB。上述兩個自訂上限合計 1,375,731,712 bytes。兩個 P5 DO 當下合計 4,235,264 bytes。帳號 GraphQL 查詢 HTTP 200，但未回傳儲存資料列，無法確認帳號全量或剩餘額度。舊 Worker 的保留資料不計入上述兩個 P5 觀測值。[Cloudflare DO 限制](https://developers.cloudflare.com/durable-objects/platform/limits/)｜[帳號用量查詢](https://developers.cloudflare.com/durable-objects/observability/metrics-and-analytics/)
+- 每個 P5 Worker 執行一次既有 GC。兩邊的 release、path、blob 刪除數均為 0，執行前後容量相同。規則仍保留近 48 小時、至少兩個 release，以及保留 release 所指向的密文。執行成功，這批資料沒有可量測的回收量。舊 Worker 及回退資料保留。
+- 正常日誌包含 UAT v2 888–904 的 17 次成功上傳，合計應用 body 1,558,843 B、146 HTTP 請求。DO 實測由 1,470,464 到 2,908,160 B。16 次相鄰轉版皆重用附件，其中 890→891 同時重用完整索引，該版上傳 22,812 B、6 次請求及 3 個新物件。依密文描述無法判定它只改譯文。已知單人實測沿用 888→889 的 13,212 B／5 次 HTTPS；自然 WS 直推比例、正式原文與譯文端到端延遲無新樣本。
+- 最近核對時 Mac 擷取持續就緒，正式可信 head、新 Worker、GitHub 備援仍為 **v1 4392**。依主控要求等待下一筆自然交易；正式 Reader 仍使用原端點，未設定 v2 floor。取得首個自然 v2 後依前述序列驗簽、確認雲端及備援讀回，再切換。現有 Free、排程與信任設定保留，不將舊水位當回退目標覆寫已接受的新水位。

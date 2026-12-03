@@ -41,7 +41,7 @@ Pages 使用 Direct Upload，平台顯示的 Source `da9bc35` 是部署指令當
 | 貼圖擷取 | **標籤已驗，資源尚未取得，前端暫停**。樣本 type 12／20 共 117 筆皆有 `alt`、名稱及 PNG／WebP 檔名，部分有 `kid`。Mac 已知快取及 App 可直接讀的資源未找到精確匹配。 |
 | Mac App 選單、登入自啟動 | **待使用者操作**。背景擷取及既有授權已驗；獨立選單 profile 已準備，暫停／續跑／退出及正常登入自啟動仍待實機。 |
 
-- 正式 P5 先行換版完成雙讀 Pages `a0f9e772`、候選 App／Live／事件 uploader，以及獨立 Worker `ed463295-a979-4919-b045-8634395f3ef7`。App 背景擷取通過，原 FDA 有效。v1 基線 4392 在新 Worker 與 GitHub 備援確認。首個正式 v2 待正常資料交易及讀回，公開 Reader 仍連舊端點。
+- 正式 P5 先行換版完成雙讀 Pages `a0f9e772`、候選 App／Live／事件 uploader。正式 P5 Worker 生效版 `8d94d841-3cbb-493b-8f7f-36e71c09e5a2` 及 UAT Worker `7989dd31-674b-48e8-a249-1d81caeccf5e` 已分別讀回 800 MiB、512 MiB 容量及 70% 警戒。App 背景擷取通過，原 FDA 有效。v1 基線 4392 在新 Worker 與 GitHub 備援確認。首個正式 v2 待正常資料交易及讀回，公開 Reader 仍連舊端點。
 
 ## 故障與修復
 

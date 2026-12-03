@@ -85,6 +85,12 @@ export class CipherDistribution extends DurableObject {
         this.sql.exec('CREATE TABLE IF NOT EXISTS paths (name TEXT PRIMARY KEY, digest TEXT NOT NULL)');
     }
     one(query,...args){return this.sql.exec(query,...args).toArray()[0];}
+    capacity(){
+        const storageBytes=this.sql.databaseSize;
+        const maxBytes=Number(this.env.MAX_BYTES);
+        const warningBytes=Math.floor(maxBytes*0.7);
+        return {storageBytes,maxBytes,warningBytes,storageWarning:storageBytes>=warningBytes};
+    }
     head(){return this.one('SELECT digest,revision,stamp FROM head WHERE singleton=1');}
     async fetch(request){
         const route=new URL(request.url).pathname.split('/').slice(2).join('/');
@@ -139,16 +145,18 @@ export class CipherDistribution extends DurableObject {
             return new Response(null,{status:204});
         }
         if(route==='ingest/status'&&request.method==='POST'){
-            return Response.json({head:this.head()??null,connections:this.ctx.getWebSockets().length,storageBytes:this.sql.databaseSize});
+            return Response.json({head:this.head()??null,connections:this.ctx.getWebSockets().length,...this.capacity()});
         }
         if(route==='ingest/gc'&&request.method==='POST'){
             const threshold=Date.now()-48*3600000;
-            this.ctx.storage.transactionSync(()=>{
-                this.sql.exec('DELETE FROM releases WHERE stamp<? AND digest NOT IN (SELECT digest FROM releases ORDER BY stamp DESC LIMIT 2)',threshold);
-                this.sql.exec('DELETE FROM paths WHERE name NOT IN (SELECT json_extract(item.value,\'$[0]\') FROM releases r, json_each(r.files) item)');
-                this.sql.exec('DELETE FROM blobs WHERE born<? AND digest NOT IN (SELECT digest FROM releases UNION SELECT digest FROM paths)',threshold);
+            const before=this.capacity().storageBytes;
+            const removed=this.ctx.storage.transactionSync(()=>{
+                const releases=this.sql.exec('DELETE FROM releases WHERE stamp<? AND digest NOT IN (SELECT digest FROM releases ORDER BY stamp DESC LIMIT 2)',threshold).rowsWritten;
+                const paths=this.sql.exec('DELETE FROM paths WHERE name NOT IN (SELECT json_extract(item.value,\'$[0]\') FROM releases r, json_each(r.files) item)').rowsWritten;
+                const blobs=this.sql.exec('DELETE FROM blobs WHERE born<? AND digest NOT IN (SELECT digest FROM releases UNION SELECT digest FROM paths)',threshold).rowsWritten;
+                return {releases,paths,blobs};
             });
-            return Response.json({storageBytes:this.sql.databaseSize});
+            return Response.json({before,removed,...this.capacity()});
         }
         if((route!=='ingest/commit'&&route!=='ingest/missing')||request.method!=='POST')return fail(404,'route');
         const bytes=await readBounded(request,controlCap);
