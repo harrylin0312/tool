@@ -114,11 +114,11 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
     runIndex();
   }
 
-  async function update(offline){
+  async function update(offline,expectedDigest){
     const started=performance.now();
     onState({phase:'loading',visible,stage:'download'});
     try{
-      const result=await session.refresh({offline,onStage:(stage,percent)=>onState({phase:'loading',visible,stage,percent})});
+      const result=await session.refresh({offline,expectedDigest,onStage:(stage,percent)=>onState({phase:'loading',visible,stage,percent})});
       const snapshot=result.snapshot;
       const same=visible?.digest===snapshot.digest;
       const model=same?visible.model:models.get(snapshot);
@@ -158,15 +158,16 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
     cursor={generation:visible.generation,watermark:visible.watermark};
     indexJob?.abort.abort();
     nextIndex=null;
-  },discardUnreadableCache:token=>session.discardUnreadableCache(token),refresh({offline=false}={}){
-    pending={offline};
+  },discardUnreadableCache:token=>session.discardUnreadableCache(token),refresh({offline=false,expectedDigest=null}={}){
+    if(!offline&&expectedDigest===visible?.digest)return Promise.resolve(visible);
+    if(!pending||offline||expectedDigest||!pending.expectedDigest)pending={offline,expectedDigest};
     // Calls in the same turn share a request; calls during a request queue one follow-up.
     if(!inFlight)inFlight=Promise.resolve().then(async()=>{
       try{
         while(pending){
           const request=pending;
           pending=null;
-          await update(request.offline);
+          await update(request.offline,request.expectedDigest);
         }
         return visible;
       }finally{inFlight=null;}

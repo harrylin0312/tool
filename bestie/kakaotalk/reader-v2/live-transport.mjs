@@ -17,7 +17,11 @@ export function liveTransport({primary:primaryBase=null,backup=null,eventsMode='
     check(signature.length===64,'Invalid signature size');
     return {signature:hex(signature),index};
   }});
-  return {source:withProof(primary),fallback:mirror?withProof(mirror):null};
+  const source=withProof(primary),fallbackSource=mirror?withProof(mirror):null;
+  if(eventsMode==='websocket')source.hasPushedBlock=hash=>cloudParts.has('blocks/'+hash);
+  else delete source.batch;
+  if(fallbackSource)delete fallbackSource.batch;
+  return {source,fallback:fallbackSource};
 }
 
 export function watchLive(reader,{eventsURL='./versions',eventsMode='sse'}={}){
@@ -62,14 +66,15 @@ export function watchLive(reader,{eventsURL='./versions',eventsMode='sse'}={}){
 function watchCloud(reader,eventsURL){
   const url=new URL(eventsURL,location.href);
   check(url.protocol==='wss:'&&!url.username&&!url.password&&!url.search&&!url.hash,'Invalid cloud event URL');
-  let socket,timer,queued,lastDigest,delay=2000;
+  let socket,timer,queued,lastDigest,lastRequested,delay=2000;
   const active=()=>navigator.onLine&&!document.hidden;
-  const refresh=()=>void reader.refresh({offline:!navigator.onLine});
+  const refresh=expectedDigest=>void reader.refresh({offline:!navigator.onLine,expectedDigest});
   function disconnect(){
     clearTimeout(timer);
     clearTimeout(queued);
     queued=null;
     lastDigest=null;
+    lastRequested=null;
     cloudParts.clear();
     const prior=socket;
     socket=null;
@@ -84,6 +89,7 @@ function watchCloud(reader,eventsURL){
       let packet;
       try{packet=JSON.parse(event.data);}catch{return;}
       if(!/^[a-f0-9]{64}$/.test(packet?.digest)||packet.digest===lastDigest)return;
+      const priorDigest=lastDigest;
       lastDigest=packet.digest;
       const nextParts=new Map();
       if(Array.isArray(packet.files))for(const row of packet.files){
@@ -92,7 +98,16 @@ function watchCloud(reader,eventsURL){
         try{nextParts.set(row[0],Uint8Array.from(atob(row[1]),char=>char.charCodeAt(0)));}catch{}
       }
       cloudParts=nextParts;
-      if(!queued)queued=setTimeout(()=>{queued=null;if(active())refresh();},300+Math.random()*700);
+      clearTimeout(queued);
+      const complete=priorDigest&&reader.visible?.digest===priorDigest&&nextParts.has('manifest.json')&&nextParts.has('events/'+packet.digest+'.bin')&&
+        nextParts.has('signatures/'+packet.digest+'.bin');
+      queued=setTimeout(()=>{
+        queued=null;
+        if(active()&&lastRequested!==packet.digest){
+          lastRequested=packet.digest;
+          refresh(packet.digest);
+        }
+      },complete?100+Math.random()*150:300+Math.random()*700);
     };
     connection.onerror=()=>connection.close();
     connection.onclose=()=>{

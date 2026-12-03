@@ -23,7 +23,7 @@ def main(path, stage, count):
                 repo.put("10", "message", {"id": BIG, "body": "原文 A", "author": "42",
                          "thread": "44", "reply_target": "1", "reply_preview": "reference",
                          "attachment": "NEVER-RELEASE-FIXTURE-ATTACHMENT"}, "fixture", True)
-            else:
+            elif stage != "P5T":
                 repo.put("10", "message", {"id": BIG, "body": f"原文 {stage}", "author": "42",
                          "thread": "44", "reply_target": "1", "reply_preview": "older quote"}, "fixture", False)
             for i in range(count):
@@ -35,8 +35,12 @@ def main(path, stage, count):
             repo.preserve_legacy("private-source", "old-1", "legacy-html", {"raw": "NEVER-RELEASE-FIXTURE-EVIDENCE"})
             repo.publish_legacy("private-source", "old-1", body="歷史", author="測試",
                                 timestamp=None, precision="unknown", confidence="reviewed", reviewed=True)
-        if stage == "B":
+        if stage in ("B", "P5"):
             repo.translate(uid, "zh-Hant", 2, "新版譯文")
+        if stage == "P5T":
+            version = repo.db.execute("SELECT input_version FROM objects WHERE id=?", (uid,)).fetchone()[0]
+            repo.translate(uid, "zh-Hant", version, "只改譯文")
+        if stage == "B":
             repo.map_legacy("private-source", "old-1", uid)
 
 

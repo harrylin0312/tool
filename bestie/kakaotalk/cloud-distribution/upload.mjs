@@ -4,8 +4,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {consume,hex} from '../snapshot-v2/protocol.mjs';
-import {pinnedPublisher} from '../reader-v2/authenticity.mjs';
-import {openArrivals} from '../reader-v2/arrivals.mjs';
+import {readReleaseIndex} from '../reader-v2/release-index.mjs';
 
 export const digestOf=bytes=>createHash('sha256').update(bytes).digest('hex');
 
@@ -48,63 +47,79 @@ export async function upload({base,token,plan,blobs,beforeRequest=()=>{},fetcher
     connections:status.connections,storageBytes:status.storageBytes};
 }
 
-async function stage(state,spool){
+async function stage(state,spool,memo){
   const read=name=>readFileSync(join(state,name));
   const config=JSON.parse(read('publisher/config.json')),pin=JSON.parse(read('trust.json'));
   const key=read('reader.key').toString().trim();
   const envelope=read('live-head.json');
   const confirmed=join(spool,'confirmed.json');
   if(existsSync(confirmed)&&JSON.parse(readFileSync(confirmed)).digest===digestOf(envelope))return false;
+  const scope=digestOf(JSON.stringify([pin.dataset,pin.spki,key]));
+  const previous=memo?.scope===scope?memo.snapshot:null;
+  const immutable=previous?memo.blocks:null;
   const blobs=new Map([['manifest.json',envelope]]);
   const add=path=>{
-    if(!blobs.has(path))blobs.set(path,readFileSync(join(config.dest,path)));
+    if(!blobs.has(path))blobs.set(path,immutable?.get(path)??readFileSync(join(config.dest,path)));
     return blobs.get(path);
   };
-  const snapshot=await consume(blobs.get('manifest.json'),key,pin.dataset,hash=>add('blocks/'+hash));
+  const snapshot=await consume(blobs.get('manifest.json'),key,pin.dataset,hash=>add('blocks/'+hash),previous);
   const {manifest,digest}=snapshot;
   const index=add('events/'+digest+'.bin');
-  await pinnedPublisher(pin,pin.dataset)(snapshot,{index,signature:hex(add('signatures/'+digest+'.bin'))});
-  await openArrivals({dataset:pin.dataset,...snapshot},key,index);
+  const proof=await readReleaseIndex(pin,key,snapshot,{index,signature:hex(add('signatures/'+digest+'.bin'))},
+    hash=>add('blocks/'+hash));
+  if(existsSync(confirmed)&&proof.version<(JSON.parse(readFileSync(confirmed)).proofVersion??1))
+    throw Error('Publisher proof downgrade');
   const sidecar='history-attachments/'+digest+'.json';
-  if(existsSync(join(config.dest,sidecar))){
+  if(proof.version===1&&existsSync(join(config.dest,sidecar))){
     const {openAttachment}=await import('../reader-v2/history-attachment.mjs');
     const publicKey=await crypto.subtle.importKey('spki',Buffer.from(pin.spki,'hex'),
       {name:'ECDSA',namedCurve:'P-256'},false,['verify']);
     await openAttachment({...snapshot,secret:key,publicKey},add(sidecar));
   }
-  const plan=releasePlan(manifest.revision,blobs);
+  for(const segment of [manifest.checkpoint,...manifest.deltas])
+    for(const {hash} of segment.blocks)add('blocks/'+hash);
+  const plan={...releasePlan(manifest.revision,blobs),proofVersion:proof.version};
   const temp=mkdtempSync(join(spool,'.stage-'));
   try{
     for(const [,bytes] of blobs)writeFileSync(join(temp,digestOf(bytes)),bytes,{mode:0o600});
     writeFileSync(join(temp,'plan.json'),JSON.stringify(plan),{mode:0o600});
     renameSync(temp,join(spool,'pending'));
   }finally{rmSync(temp,{recursive:true,force:true});}
-  return true;
+  if(memo){
+    const entries=[...blobs].filter(([path])=>path.startsWith('blocks/'));
+    const reusable=entries.reduce((sum,[,bytes])=>sum+bytes.length,0)<=16*1024*1024;
+    memo.scope=scope;
+    memo.snapshot=reusable?snapshot:null;
+    memo.blocks=reusable?new Map(entries):null;
+  }
+  return {plan,blobs};
 }
 
-export async function uploadOnce(state,spool,origin,tokenFile,{minimumStageMs=0}={}){
+export async function uploadOnce(state,spool,origin,tokenFile,{minimumStageMs=0,memo=null}={}){
   const target=new URL(origin);
   if(target.protocol!=='https:'||target.origin!==origin)throw Error('Exact HTTPS origin required');
   const token=readFileSync(tokenFile,'utf8').trim();
   if(token.length<32||token.length>192)throw Error('Invalid local upload token');
   mkdirSync(spool,{mode:0o700,recursive:true});
   const pending=join(spool,'pending'),confirmed=join(spool,'confirmed.json');
+  let staged;
   if(!existsSync(pending)){
     if(minimumStageMs&&existsSync(confirmed)){
       const {confirmedAt}=JSON.parse(readFileSync(confirmed));
       const age=Date.now()-confirmedAt;
       if(age>=0&&age<minimumStageMs)return null;
     }
-    if(!await stage(state,spool))return null;
+    staged=await stage(state,spool,memo);
+    if(!staged)return null;
   }
-  const plan=JSON.parse(readFileSync(join(pending,'plan.json')));
+  const plan=staged?.plan??JSON.parse(readFileSync(join(pending,'plan.json')));
   const load=hash=>{
     if(!/^[a-f0-9]{64}$/.test(hash))throw Error('Invalid spool hash');
     const bytes=readFileSync(join(pending,hash));
     if(digestOf(bytes)!==hash)throw Error('Spool integrity mismatch');
     return bytes;
   };
-  const blobs=new Map([['manifest.json',load(plan.digest)],...plan.files.map(([path,hash])=>[path,load(hash)])]);
+  const blobs=staged?.blobs??new Map([['manifest.json',load(plan.digest)],...plan.files.map(([path,hash])=>[path,load(hash)])]);
   const pin=JSON.parse(readFileSync(join(state,'trust.json')));
   const budgetFile=join(spool,'request-budget.json');
   const beforeRequest=()=>{
@@ -121,7 +136,7 @@ export async function uploadOnce(state,spool,origin,tokenFile,{minimumStageMs=0}
   };
   const result=await upload({base:new URL('/'+pin.dataset+'/',target),token,plan,blobs,beforeRequest});
   const written=join(spool,'confirmed.tmp');
-  writeFileSync(written,JSON.stringify({...result,confirmedAt:Date.now()}),{mode:0o600});
+  writeFileSync(written,JSON.stringify({...result,proofVersion:plan.proofVersion??1,confirmedAt:Date.now()}),{mode:0o600});
   renameSync(written,confirmed);
   rmSync(pending,{force:true,recursive:true});
   return result;
@@ -150,6 +165,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const eventDriven=mode==='--event-watch';
   const minimumStageMs=Number(process.env.KAKAO_CLOUD_MIN_STAGE_MS??(eventDriven?8000:0));
   if(!Number.isSafeInteger(minimumStageMs)||minimumStageMs<0||minimumStageMs>60000)throw Error('Invalid publication interval');
+  const memo={};
   let backoff=4000,dirty=false,wake=null;
   if(eventDriven)waitForHeadChanges(state,()=>{dirty=true;wake?.();});
   async function reconcile(){
@@ -173,7 +189,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   do{
     try{
       dirty=false;
-      const result=await uploadOnce(state,spool,origin,tokenFile,{minimumStageMs});
+      const result=await uploadOnce(state,spool,origin,tokenFile,{minimumStageMs,memo});
       if(result||!mode)console.log(JSON.stringify(result));
       backoff=4000;
       if(eventDriven)await reconcile();

@@ -2,6 +2,7 @@ import {DurableObject} from 'cloudflare:workers';
 
 const digestRE=/^[a-f0-9]{64}$/;
 const fileRE=/^(?:blocks\/[a-f0-9]{64}|(?:events|signatures)\/[a-f0-9]{64}\.bin|history-attachments\/[a-f0-9]{64}\.json)$/;
+const batchRE=/^data\/batch\/([a-f0-9]{64})\/([a-f0-9]{64}(?:-[a-f0-9]{64}){1,7})$/;
 const versionRE=/^[1-9]\d{0,19}$/;
 const datasetRE=/^[a-f0-9]{32}$/;
 const cap=2*1024*1024;
@@ -60,7 +61,7 @@ export default {
             if(request.method!=='GET')return fail(405,'method');
             if(!origin||!origins.includes(origin)||request.headers.has('Authorization')||
                request.headers.has('Cookie'))return fail(403,'origin');
-            if(route!=='versions'&&route!=='data/manifest.json'&&!fileRE.test(route.slice(5)))return fail(404,'route');
+            if(route!=='versions'&&route!=='data/manifest.json'&&!fileRE.test(route.slice(5))&&!batchRE.test(route))return fail(404,'route');
             if(route!=='versions'&&!route.startsWith('data/'))return fail(404,'route');
         }
         const object=env.CIPHER.get(env.CIPHER.idFromName(dataset));
@@ -95,6 +96,27 @@ export class CipherDistribution extends DurableObject {
             const latest=this.head();
             if(latest)server.send(JSON.stringify({revision:latest.revision,digest:latest.digest}));
             return new Response(null,{status:101,webSocket:client});
+        }
+        const batch=batchRE.exec(route);
+        if(batch){
+            const hashes=batch[2].split('-');
+            if(new Set(hashes).size!==hashes.length)return fail(400,'duplicate block');
+            const release=this.one('SELECT files FROM releases WHERE digest=?',batch[1]);
+            if(!release)return fail(404,'unknown release');
+            const permitted=new Set(JSON.parse(release.files).map(row=>row[0]));
+            if(!hashes.every(hash=>permitted.has('blocks/'+hash)))return fail(404,'unlisted block');
+            const lengths=hashes.map(hash=>this.one('SELECT length(body) AS bytes FROM blobs WHERE digest=?',hash)?.bytes);
+            if(lengths.some(length=>!length))return fail(404,'missing block');
+            const total=lengths.reduce((sum,length)=>sum+length,0);
+            if(total>1024*1024)return fail(413,'batch budget');
+            const body=new Uint8Array(total);
+            let offset=0;
+            for(const hash of hashes){
+                const {body:block}=this.one('SELECT body FROM blobs WHERE digest=?',hash);
+                body.set(new Uint8Array(block),offset);
+                offset+=block.byteLength;
+            }
+            return new Response(body,{headers:{'Content-Type':'application/octet-stream','Cache-Control':'no-store'}});
         }
         if(route.startsWith('data/')){
             const file=route.slice(5);
