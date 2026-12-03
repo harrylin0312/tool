@@ -128,6 +128,15 @@ export function httpsSource(base='./data/',fetcher=fetchBytes,pageURL=location.h
     signature:hash=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid Manifest digest');return fetcher(new URL('signatures/'+hash+'.bin',url),64);},
     events:(hash,signal)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid Manifest digest');return fetcher(new URL('events/'+hash+'.bin',url),MAX_INDEX,signal);},
     historyAttachment:(hash,signal)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid Manifest digest');return fetcher(new URL('history-attachments/'+hash+'.json',url),MAX_HISTORY_ATTACHMENT,AbortSignal.any([AbortSignal.timeout(3000),signal]));},
+    batch:async(digest,items)=>{
+      const hashes=items.map(({hash})=>hash),n=items.reduce((sum,{bytes})=>sum+bytes,0);
+      check(/^[a-f0-9]{64}$/.test(digest)&&hashes.length>=2&&hashes.length<=8&&
+        hashes.every(hash=>/^[a-f0-9]{64}$/.test(hash))&&n<=1024*1024,'Invalid batch request');
+      const body=await fetcher(new URL('batch/'+digest+'/'+hashes.join('-'),url),n);
+      check(body.length===n,'Batch size mismatch');
+      let start=0;
+      return new Map(items.map(({hash,bytes})=>{const part=body.slice(start,start+bytes);start+=bytes;return [hash,part];}));
+    },
     block:(hash,length)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid hash');return fetcher(new URL('blocks/'+hash,url),length);}};
 }
 export function sameOriginSource(base='./data/',fetcher=fetchBytes) {
@@ -135,13 +144,35 @@ export function sameOriginSource(base='./data/',fetcher=fetchBytes) {
   return httpsSource(base,fetcher);
 }
 
+async function prefetchBlocks(source,digest,required,blocks,cached){
+  if(!source.batch)return;
+  let group=[],bytes=0;
+  const flush=async()=>{
+    if(group.length>=2)try{
+      const received=await source.batch(digest,group);
+      for(const [hash,part] of received)if(await sha(part)===hash)blocks.set(hash,part);
+    }catch{/* An older host can still serve blocks individually. */}
+    group=[];bytes=0;
+  };
+  for(const block of required){
+    if(blocks.has(block.hash)||cached?.has(block.hash)||source.hasPushedBlock?.(block.hash))continue;
+    if(group.length===8||bytes+block.bytes>1024*1024)await flush();
+    if(block.bytes<=1024*1024){group.push(block);bytes+=block.bytes;}
+  }
+  await flush();
+}
+
 export class ReaderSession {
-  #secret; #dataset; #cache; #source; #fallback; #authenticate; #current=null; #floor=null; #validate; #unreadable=null; #queue=Promise.resolve();
+  #secret; #dataset; #cache; #source; #fallback; #authenticate; #current=null; #floor=null; #validate; #unreadable=null; #queue=Promise.resolve(); #pending=new Map();
   constructor({dataset,secret,cache,source,fallback=null,authenticate=null,validate=()=>{}}) {
     check(validDataset(dataset)&&validSecret(secret),'Missing dataset or key');
     this.#dataset=dataset;this.#secret=secret;this.#cache=cache;this.#source=source;this.#validate=validate;this.#authenticate=authenticate;this.#fallback=fallback;
   }
-  refresh({offline=false,onStage=()=>{}}={}) {
+  refresh({offline=false,onStage=()=>{},expectedDigest=null}={}) {
+    if(!offline&&expectedDigest&&this.#current?.digest===expectedDigest)
+      return Promise.resolve({state:'network',snapshot:this.#current});
+    const key=offline?'offline':expectedDigest??'current';
+    if(this.#pending.has(key))return this.#pending.get(key);
     const next=this.#queue.then(async()=>{
       try{
         const result=await this.#refresh(offline,onStage,this.#source);
@@ -152,8 +183,10 @@ export class ReaderSession {
         return this.#refresh(false,onStage,this.#fallback);
       }
     });
-    this.#queue=next.catch(()=>{});
-    return next;
+    const tracked=next.finally(()=>this.#pending.delete(key));
+    this.#queue=tracked.catch(()=>{});
+    this.#pending.set(key,tracked);
+    return tracked;
   }
   async discardUnreadableCache(token) {
     check(token&&token===this.#unreadable,'No unreadable cache selected');
@@ -185,8 +218,10 @@ export class ReaderSession {
         }
         const digest=await sha(cached.envelope);
         storedDigest=typeof cached.digest==='string'?cached.digest:null;
-        baseline={manifest,digest};
+        baseline={manifest,digest,proofVersion:arrivalIndex?.proofVersion??1};
         if(this.#floor){
+          if(BigInt(manifest.revision)>=BigInt(this.#floor.manifest.revision))
+            check(baseline.proofVersion>=(this.#floor.proofVersion??1),'Cached publisher proof downgrade');
           if(BigInt(manifest.revision)>=BigInt(this.#floor.manifest.revision))freshness(this.#floor.manifest,manifest,this.#floor.digest,digest);
           else freshness(manifest,this.#floor.manifest,digest,this.#floor.digest);
         }
@@ -251,9 +286,24 @@ export class ReaderSession {
       const proofStarted=performance.now();
       const proof=this.#authenticate?await source.proof(digest):undefined;
       if(proof)downloaded+=performance.now()-proofStarted;
+      if(proof){
+        proof.parts=new Map();
+        proof.block=async(hash,length)=>{
+          let bytes=proof.parts.get(hash)??cached?.proof?.parts?.get(hash);
+          if(!isBytes(bytes)||bytes.length!==length||await sha(bytes)!==hash)bytes=await source.block(hash,length);
+          proof.parts.set(hash,bytes);
+          return bytes;
+        };
+        proof.block.prefetch=required=>prefetchBlocks(source,digest,required,proof.parts,cached?.proof?.parts);
+      }
       const arrivalIndex=this.#authenticate?await this.#authenticate({manifest,digest},proof):null;
+      if(proof)delete proof.block;
+      const proofVersion=arrivalIndex?.proofVersion??1;
+      check(proofVersion>=Math.max(baseline?.proofVersion??1,this.#floor?.proofVersion??1),
+        'Publisher proof downgrade');
       const required=descriptors(manifest),blocks=new Map();
       const sizes=new Map(required.map(({hash,bytes})=>[hash,bytes]));
+      if(proofVersion===2)await prefetchBlocks(source,digest,required,blocks,cacheBlocks);
       const total=[...sizes.values()].reduce((sum,bytes)=>sum+bytes,0);
       let loaded=0;
       const report=()=>onStage('download',total?Math.min(99,Math.floor(100*loaded/total)):null);
@@ -288,7 +338,7 @@ export class ReaderSession {
       if(snapshot!==this.#current)await this.#validate(snapshot);
       if(!completeBase||cachedView.digest!==digest||storedDigest!==digest)
         await this.#cache.commit(this.#dataset,storedDigest,{digest,envelope,blocks,...(this.#authenticate?{proof}:{})},cached?.envelope??null);
-      this.#floor={manifest,digest};
+      this.#floor={manifest,digest,proofVersion};
       this.#current=snapshot;
       performance.measure('reader-download',{start:downloadStarted,duration:downloaded});
       return {state:'network',snapshot};

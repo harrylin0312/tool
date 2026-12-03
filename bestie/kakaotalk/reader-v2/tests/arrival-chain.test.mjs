@@ -47,3 +47,20 @@ test('arrival chain compacts at the delta bound and resets across generations',a
   assert.equal(reset.segments.length,1);
   assert.deepEqual(await readArrivalChain(manifest,reset,await sha(encode(reset)),secret,hash=>blocks.get(hash)),index);
 });
+
+test('checkpoint can exceed the delta compaction budget with independently bounded objects',async()=>{
+  const secret='a'.repeat(64),dataset='b'.repeat(32),generation='c'.repeat(32),blocks=new Map();
+  const manifest={dataset,generation,end:'35001'};
+  const events=Array.from({length:35000},(_,i)=>[String(i+1),'message_'+i.toString(16).padStart(64,'0')]);
+  const index={version:1,start:'0',events};
+  const store=(hash,bytes)=>blocks.set(hash,bytes);
+  const chain=await writeArrivalChain(manifest,index,secret,store);
+  assert.ok(chain.checkpointBlocks>1);
+  assert.ok(chain.segments.reduce((sum,row)=>sum+row[3],0)>2*1024*1024);
+  assert.ok(chain.segments.every(row=>row[3]<=1024*1024));
+  const next={...index,events:[...events,['35001','message_'+'f'.repeat(64)]]};
+  const extended=await writeArrivalChain(manifest,next,secret,store,{chain,index});
+  assert.deepEqual(extended.segments.slice(0,-1),chain.segments);
+  assert.deepEqual(await readArrivalChain(manifest,extended,await sha(encode(extended)),secret,
+    hash=>blocks.get(hash)),next);
+});

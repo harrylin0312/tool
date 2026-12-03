@@ -1,8 +1,8 @@
 import {historyAttachmentLoader} from './history-loader.mjs';
 import liveSettings from './live-settings.mjs';
-import {pinnedPublisher,trustFingerprint} from './authenticity.mjs';
+import {trustFingerprint} from './authenticity.mjs';
 import {liveTransport,watchLive} from './live-transport.mjs';
-import {openArrivals} from './arrivals.mjs';
+import {readReleaseIndex} from './release-index.mjs';
 import {createReader,readUnlockLink,scheduleRefresh} from './controller.mjs';
 import {validateProgress,readingStore} from './reading.mjs';
 import {MAX_BOOKMARK_IMPORT_BYTES,migrateBookmarks,resolveBookmarkImport} from './bookmarks.mjs';
@@ -676,11 +676,11 @@ if(unlock&&validPin){
   // Artist ID must be supplied by a reviewed dataset configuration, not a display-name guess.
   const {dataset,secret}=unlock;
   const pin=configuredPin;
-  const verify=pin&&pinnedPublisher(pin,dataset);
   const transport=pin?liveTransport(liveSettings):{source:httpsSource(DATA_BASE)};
-  const authenticate=verify?async (snapshot,proof)=>{
-    await verify(snapshot,proof);
-    return openArrivals({dataset,...snapshot},secret,proof.index);
+  const authenticate=pin?async (snapshot,proof)=>{
+    const {index,version,history}=await readReleaseIndex(pin,secret,snapshot,proof,
+      proof.block??(hash=>proof.parts?.get(hash)));
+    return {...index,proofVersion:version,history};
   }:null;
   const loadHistoryAttachment=pin&&liveSettings.historyAttachments===true?
     historyAttachmentLoader({spki:pin.spki,secret,...transport}):null;

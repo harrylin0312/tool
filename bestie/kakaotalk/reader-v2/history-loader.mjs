@@ -2,7 +2,8 @@ import {openAttachment,MAX_HISTORY_ATTACHMENT} from './history-attachment.mjs';
 
 export function historyAttachmentLoader({spki,secret,source,fallback,storage=globalThis.caches}){
   let publicKey;
-  return async ({manifest,digest},signal,offline)=>{
+  return async ({manifest,digest,arrivalIndex},signal,offline)=>{
+    if(arrivalIndex?.proofVersion===2)return signal.aborted?null:arrivalIndex.history;
     const cache=await storage?.open('kakao-reader-history-attachment-v1').catch(()=>null);
     const prefix=new URL('./history-cache/'+manifest.dataset+'/',location.href).href;
     const entry=prefix+digest;

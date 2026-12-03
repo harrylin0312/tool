@@ -16,7 +16,12 @@ assert(front.origin === frontOrigin && live.origin === liveOrigin && backup.path
 assert.equal(new Set([front.origin, live.origin, backup.origin]).size, 3);
 const pin = JSON.parse(readFileSync(trustFile, 'utf8'));
 const pinKeys = ['dataset', 'digest', 'end', 'generation', 'revision', 'spki', 'transitions'];
-assert.deepEqual(Object.keys(pin).sort(), pinKeys);
+if(Object.hasOwn(pin,'minimumProofRevision')){
+    assert(typeof pin.minimumProofRevision==='string'&&/^[1-9]\d{0,19}$/.test(pin.minimumProofRevision)&&
+        BigInt(pin.minimumProofRevision)>=BigInt(pin.revision));
+    pinKeys.push('minimumProofRevision');
+}
+assert.deepEqual(Object.keys(pin).sort(), pinKeys.sort());
 assert(/^[a-f0-9]{32}$/.test(pin.dataset) && /^[a-f0-9]{32}$/.test(pin.generation) &&
     /^[a-f0-9]{64}$/.test(pin.digest) && /^[a-f0-9]{182}$/.test(pin.spki));
 assert([pin.revision, pin.end].every(value => typeof value === 'string' && /^\d+$/.test(value)));
@@ -44,7 +49,7 @@ const versionExpression = /const VERSION='([^']+)';/;
 assert(versionExpression.test(worker));
 const indexAssets = ['reader-v2/ui.mjs', 'reader-v2/deployment.mjs', 'reader-v2/controller.mjs',
     'reader-v2/adapter.mjs', 'reader-v2/history-attachment.mjs', 'reader-v2/history-loader.mjs', 'reader-v2/arrivals.mjs', 'reader-v2/reading.mjs', 'reader-v2/bookmarks.mjs',
-    'reader-v2/cache.mjs', 'reader-v2/authenticity.mjs', 'reader-v2/live-transport.mjs',
+    'reader-v2/cache.mjs', 'reader-v2/authenticity.mjs','reader-v2/release-index.mjs','reader-v2/publication-proof.mjs','reader-v2/arrival-chain.mjs', 'reader-v2/live-transport.mjs',
     'reader-v2/backgrounds/manifest.json', 'snapshot-v2/protocol.mjs'];
 for (let i = 1; i <= 12; i++) {
     const prefix = 'reader-v2/backgrounds/bg-' + String(i).padStart(2, '0');

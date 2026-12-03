@@ -4,23 +4,21 @@ import {join} from 'node:path';
 import {atomic,destination} from '../snapshot-v2/publisher.mjs';
 import {check,consume,freshness,MAX_MANIFEST,sha} from '../snapshot-v2/protocol.mjs';
 import {decide,settings} from '../snapshot-v2/policy.mjs';
-import {openArrivals,MAX_INDEX} from '../reader-v2/arrivals.mjs';
-import {pinnedPublisher} from '../reader-v2/authenticity.mjs';
+import {MAX_INDEX} from '../reader-v2/arrivals.mjs';
+import {readReleaseIndex} from '../reader-v2/release-index.mjs';
 import {openAttachment} from '../reader-v2/history-attachment.mjs';
 import {fetchBytes,httpsSource} from '../reader-v2/cache.mjs';
 
 export async function backup(root,config,secret,pin,command,target){
   const head=readFileSync(join(root,'live-head.json'));
   const destinationFiles=destination(config.dest);
-  const verify=pinnedPublisher(pin,config.dataset);
   const events=digest=>readFileSync(join(config.dest,'events',digest+'.bin'));
   const signature=digest=>readFileSync(join(config.dest,'signatures',digest+'.bin'));
   const current=await consume(head,secret,config.dataset,destinationFiles.readBlock);
   const {manifest,digest}=current;
-  const context={dataset:config.dataset,...current};
   const index=events(digest);
-  await verify(current,{index,signature:signature(digest).toString('hex')});
-  const arrivals=await openArrivals(context,secret,index);
+  const release=await readReleaseIndex(pin,secret,current,{index,signature:signature(digest).toString('hex')},destinationFiles.readBlock);
+  const arrivals=release.index;
   const historyFile=digest=>join(config.dest,'history-attachments',digest+'.json');
   const history=async snapshot=>{
     const file=historyFile(snapshot.digest);
@@ -46,14 +44,15 @@ export async function backup(root,config,secret,pin,command,target){
     if(previous)freshness(previous.manifest,remoteView.manifest,previous.digest,remoteDigest);
     const [cipher,proof]=await Promise.all([remote.events(remoteDigest),remote.signature(remoteDigest)]);
     check(cipher.length<=MAX_INDEX,'Index too large');
-    await verify(remoteView,{index:cipher,signature:Buffer.from(proof).toString('hex')});
-    await openArrivals({...remoteView,dataset:config.dataset},secret,cipher);
-    const attachment=await history(remoteView);
+    const mirroredRelease=await readReleaseIndex(pin,secret,remoteView,
+      {index:cipher,signature:Buffer.from(proof).toString('hex')},remote.block);
+    check(mirroredRelease.version>=(previous?.proofVersion??1),'Backup publisher proof downgrade');
+    const attachment=mirroredRelease.version===1?await history(remoteView):null;
     if(attachment){
       const mirrored=await remote.historyAttachment(remoteDigest,new AbortController().signal);
       check(Buffer.from(mirrored).equals(attachment),'Mirror did not serve the selected history attachment');
     }
-    atomic(root,'backup-confirmed.json',JSON.stringify({digest:remoteDigest,manifest:remoteView.manifest,confirmedAt:Date.now()}));
+    atomic(root,'backup-confirmed.json',JSON.stringify({digest:remoteDigest,manifest:remoteView.manifest,proofVersion:mirroredRelease.version,confirmedAt:Date.now()}));
     return {confirmed:remoteView.manifest.revision};
   }
   const changed=digest!==previous?.digest;
@@ -68,7 +67,12 @@ export async function backup(root,config,secret,pin,command,target){
     for(const block of segment.blocks)copyFileSync(join(config.dest,'blocks',block.hash),join(target,'blocks',block.hash));
   atomic(join(target,'events'),digest+'.bin',index);
   atomic(join(target,'signatures'),digest+'.bin',signature(digest));
-  const attachment=await history(current);
+  if(release.version===2){
+    const hashes=release.chain.segments.map(row=>row[2]);
+    if(release.attachment)hashes.push(release.attachment[0]);
+    for(const hash of hashes)copyFileSync(join(config.dest,'blocks',hash),join(target,'blocks',hash));
+  }
+  const attachment=release.version===1?await history(current):null;
   if(attachment){
     mkdirSync(join(target,'history-attachments'),{mode:0o700});
     atomic(join(target,'history-attachments'),digest+'.json',attachment);

@@ -6,10 +6,14 @@ import {fileURLToPath} from 'node:url';
 import {atomic,destination,run} from '../snapshot-v2/publisher.mjs';
 import {check,consume,freshness,openManifest,projection,sha} from '../snapshot-v2/protocol.mjs';
 import {sealArrivals,openArrivals} from '../reader-v2/arrivals.mjs';
-import {pinnedPublisher,signaturePayload} from '../reader-v2/authenticity.mjs';
+import {signaturePayload} from '../reader-v2/authenticity.mjs';
 
 import {adapt} from '../reader-v2/adapter.mjs';
-import {sealAttachment,openAttachment,selectHistoryForModel,MAX_HISTORY_ATTACHMENT} from '../reader-v2/history-attachment.mjs';
+import {sealAttachment,openAttachment,sealReusableAttachment,selectHistoryForModel,MAX_HISTORY_ATTACHMENT} from '../reader-v2/history-attachment.mjs';
+
+import {encodeReleaseIndex,readReleaseIndex,releaseIndexV2} from '../reader-v2/release-index.mjs';
+import {encodePublicationPayload} from '../reader-v2/publication-proof.mjs';
+import {writeArrivalChain} from '../reader-v2/arrival-chain.mjs';
 
 const indexer=fileURLToPath(new URL('../reader-v2/index-events.py',import.meta.url));
 
@@ -21,9 +25,9 @@ export function releases(root,config,secret,key,{historyAttachments=false}={}){
   mkdirSync(signPath,{recursive:true,mode:0o700});
   const spki=createPublicKey(key).export({type:'spki',format:'der'}).toString('hex');
   let historyKeyPair;
-  async function attachHistory({manifest,digest,view}){
+  async function attachHistory({manifest,digest,view},reusable=false){
     const path=join(config.dest,'history-attachments'),file=digest+'.json';
-    if(!historyAttachments||existsSync(join(path,file)))return;
+    if(!historyAttachments||(!reusable&&existsSync(join(path,file))))return;
     const approvalPath=join(root,'history-approved.json');
     let fd;
     try{fd=openSync(approvalPath,constants.O_RDONLY|constants.O_NOFOLLOW);}
@@ -42,6 +46,7 @@ export function releases(root,config,secret,key,{historyAttachments=false}={}){
     const valid=[translations.filter(row=>selected.translations.has(row[0])),
       references.filter(row=>selected.references.has(row[0]))];
     if(!valid.some(rows=>rows.length))return;
+    if(reusable)return valid;
     const algorithm={name:'ECDSA',namedCurve:'P-256'};
     historyKeyPair??=Promise.all([
       crypto.subtle.importKey('pkcs8',key.export({type:'pkcs8',format:'der'}),algorithm,false,['sign']),
@@ -61,9 +66,9 @@ export function releases(root,config,secret,key,{historyAttachments=false}={}){
     const snapshot=await consume(envelope,secret,config.dataset,dest.readBlock);
     const {digest,manifest}=snapshot;
     const authentication=proof(digest);
-    await pinnedPublisher({spki,revision:manifest.revision,digest,generation:manifest.generation},config.dataset)(snapshot,authentication);
-    await openArrivals({...snapshot,dataset:config.dataset},secret,authentication.index);
-    return {...snapshot,envelope};
+    const published=await readReleaseIndex({dataset:config.dataset,spki,revision:manifest.revision,
+      digest,generation:manifest.generation},secret,snapshot,authentication,dest.readBlock);
+    return {...snapshot,envelope,published};
   }
   let current=null;
   async function recover(){
@@ -81,15 +86,48 @@ export function releases(root,config,secret,key,{historyAttachments=false}={}){
     if(!existsSync(join(signPath,file))){
       const events=JSON.parse(execFileSync('python3',[indexer,config.repo,config.witness??'',manifest.generation,'0',manifest.end],
         {encoding:'utf8',maxBuffer:32*1024*1024,stdio:['ignore','pipe','pipe']}));
-      const index=existsSync(join(indexPath,file))?readFileSync(join(indexPath,file)):await sealArrivals(context,secret,events);
-      const validated=await openArrivals(context,secret,index);
-      check(JSON.stringify(validated)===JSON.stringify(events),'Staged index differs from the P2 event interval');
+      let index,signature;
+      const useV2=config.p5Proof===true||current?.published.version===2||(
+        existsSync(join(indexPath,file))&&releaseIndexV2(readFileSync(join(indexPath,file))));
+      if(useV2){
+        const snapshot=await consume(envelope,secret,config.dataset,dest.readBlock);
+        const storeBlock=(hash,bytes)=>atomic(join(config.dest,'blocks'),hash,bytes,{exclusive:true});
+        const old=current?.published.version===2?current.published:null;
+        if(existsSync(join(indexPath,file))){
+          // A staged descriptor already covers durable objects. Verify it before signing.
+          index=readFileSync(join(indexPath,file));
+        }else{
+          const chain=await writeArrivalChain(manifest,events,secret,storeBlock,old);
+          const body=await attachHistory(snapshot,true);
+          let attachment=null;
+          if(body){
+            if(old&&current.manifest.generation===manifest.generation&&JSON.stringify(old.history)===JSON.stringify(body)){
+              attachment=old.attachment;
+            }else{
+              const bytes=await sealReusableAttachment({...manifest,secret},body);
+              attachment=[await sha(bytes),bytes.length];
+              storeBlock(attachment[0],bytes);
+            }
+          }
+          index=encodeReleaseIndex(chain,attachment);
+        }
+        const attachment=JSON.parse(new TextDecoder().decode(index))[2];
+        signature=sign('sha256',encodePublicationPayload(snapshot,await sha(index),attachment?.[0]??null),
+          {key,dsaEncoding:'ieee-p1363'});
+        const verified=await readReleaseIndex({dataset:config.dataset,spki,revision:manifest.revision,
+          digest,generation:manifest.generation},secret,snapshot,{index,signature:signature.toString('hex')},dest.readBlock);
+        check(JSON.stringify(verified.index)===JSON.stringify(events),'Staged arrival chain differs from witnessed events');
+      }else{
+        index=existsSync(join(indexPath,file))?readFileSync(join(indexPath,file)):await sealArrivals(context,secret,events);
+        const validated=await openArrivals(context,secret,index);
+        check(JSON.stringify(validated)===JSON.stringify(events),'Staged index differs from the P2 event interval');
+        signature=sign('sha256',signaturePayload(manifest,digest,await sha(index)),{key,dsaEncoding:'ieee-p1363'});
+      }
       if(!existsSync(join(indexPath,file)))atomic(indexPath,file,index,{exclusive:true});
-      const signature=sign('sha256',signaturePayload(manifest,digest,await sha(index)),{key,dsaEncoding:'ieee-p1363'});
       atomic(signPath,file,signature,{exclusive:true});
     }
     const verified=await verify(envelope);
-    try{await attachHistory(verified);}catch{console.log(JSON.stringify({stage:'history-attachment',state:'skipped'}));}
+    try{if(verified.published.version===1)await attachHistory(verified);}catch{console.log(JSON.stringify({stage:'history-attachment',state:'skipped'}));}
     atomic(root,'live-head.json',envelope);
     current=verified;
     return true;
