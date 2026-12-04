@@ -112,4 +112,107 @@ const events = [
     title: 'Dahye 的秋日吃蝦日常', guests: [members[2]], note: '가을철 남들은 결혼할 때, 나는 대하를 먹어...',
     videos: [['rAs_S8gdwWw', '個人 Vlog · 34:22']]
   },
+  {
+    date: '2026-12-03', dateLabel: '上架', show: 'Dahye 的 Vlog', channel: '다혜가다했다DAHYE',
+    title: '好友結婚了，我在當偶像｜最近的日常', guests: [members[2]],
+    videos: [['rMsXMwR9M6Q', '個人 Vlog · 29:40']]
+  },
+  {
+    date: '2026-12-02', dateLabel: '播出', show: '劉 Quiz on the Block · 第 371 集', channel: 'tvN',
+    title: 'BESTie 全團談重聚與歌曲翻紅',
+    videos: [
+      ['https://www.tving.com/contents/P000643144', 'TVING 正片'],
+      ['https://tvn.cjenm.com/ko/youquizontheblock/', 'tvN 官方片段 · 10:10／20:04'],
+      ['lTdRFnz4_-E', '官方先行片段 · 約 1:47'],
+      ['wP_aDDmtHmY', '11/30 上架的官方預告 · 約 2:08']
+    ]
+  },
+  {
+    date: '2026-12-01', dateLabel: '播出', show: '6 時我的故鄉 · 6시 내고향', channel: 'KBS',
+    title: 'Hyeyeon 的故鄉巴士｜安城篇', guests: [members[0]],
+    videos: [['https://mplay.mk.co.kr/view/?cid=6357283', '完整外景單元 · 15:06']]
+  },
+  {
+    date: '2026-12-01', dateLabel: '播出', show: '韓文哲的行車記錄器評論 · 第 197 集', channel: 'JTBC',
+    title: 'Dahye 作客節目', guests: [members[2]],
+    videos: [
+      ['ZexqftXFagI', '官方精華 · 21:36'],
+      ['https://www.instagram.com/reel/DgY9y20hUcR/', '錄影現場獨唱〈Love Options〉']
+    ]
+  },
+  {
+    date: '2026-12-01', dateLabel: '上架', show: '合作短片', channel: 'BESTie 官方 Instagram',
+    title: 'U.Ji × Baby DONT Cry Mia、Beni｜Love Options', guests: [members[1]],
+    videos: [['https://www.instagram.com/reel/DgZ0uEUBDlL/', '舞蹈挑戰 · Reel']]
+  },
+  {
+    date: '2026-12-02', dateLabel: '上架', show: '社群短片', channel: 'BESTie 官方 Instagram',
+    title: 'BESTie 團體 Reel',
+    videos: [['https://www.instagram.com/reel/DgcZcw-lOrI/', 'Reel · 內容待核實']]
+  },
+  {
+    date: '2026-11-30', dateLabel: '上架', show: '社群短片', channel: 'yoni2_',
+    title: 'Hyeyeon 的演唱會宣傳 Reel', guests: [members[0]],
+    videos: [['https://www.instagram.com/reel/DgXUgRZzY3v/', '個人 Reel']]
+  },
+  {
+    date: '2026-11-30', dateLabel: '播出', show: '歌謠舞台 · 가요무대', channel: 'KBS 레전드 케이팝',
+    title: 'Hyeyeon〈안개 낀 고속도로〉', guests: [members[0]],
+    videos: [['YAAo_OJxDvc', '個人舞台', null, '約 3:07']]
+  },
+  {
+    date: '2026-11-30', dateLabel: '直播', show: '무서운 게 딱 싫어', channel: '柳炳宰',
+    title: 'Dahye 作客柳炳宰的直播', guests: [members[2]],
+    videos: [['https://www.youtube.com/live/MaU9IyKvCjc', '原直播 · 目前為私人影片']]
+  },
+  {
+    date: '2026-11-29', dateLabel: '播出', show: '朴素賢的 Love Game · 박소현의 러브게임', channel: 'SBS Radio 에라오',
+    title: 'Dahye、Haeryung 的雙人電台訪談', guests: [members[2], members[3]],
+    videos: [['G0k1jkPWAmY', '完整可視電台 · 32:59']]
+  },
+  {
+    date: '2026-11-29', dateLabel: '演出', show: '朴敏秀演唱會 · 민수왔쇼', channel: '오늘의강혜연',
+    title: 'Hyeyeon 擔任演唱會嘉賓', guests: [members[0]],
+    videos: [
+      ['xu1nPg6ZtMY', '完整嘉賓段 · 9:49'],
+      ['Goy9X7bpehs', '〈꽃바람〉直拍 · 2:55'],
+      ['7jX61Asm--8', '〈믿지못할 남자〉直拍 · 3:22'],
+      ['LfawbQqWNXo', '談話段 · 4:45']
+    ]
+  },
+  {
+    ...musicShow('11-28', 'Show! 音樂中心 · Music Core', 'MBCkpop', '32C9ADAa4zg', []),
+    videos: [
+      ['32C9ADAa4zg', '播出舞台', null, '3:17'],
+      ['UU82uhZcvP8', '團體全景', null, '3:30'],
+      ['MuuBpxmGIoA', '成員直拍', members[1], '約 3:28'],
+      ['ez5th6128No', '成員直拍', members[2], '3:30']
+    ]
+  },
+  {
+    date: '2026-11-27', dateLabel: '播出', show: 'Morning Wide · 모닝와이드', channel: '오늘의강혜연',
+    title: 'SBS 晨間節目的 BESTie 翻紅報導',
+    videos: [['aro4ZD2UfJo', '粉絲頻道轉錄 · 4:24']]
+  },
+  {
+    date: '2026-11-24', dateLabel: '上架', show: 'Music Bank 出勤路 · Eye Contact Cam', channel: 'KBS WORLD English',
+    title: 'BESTie 出勤路 4K',
+    videos: [['J2wRZU1662g', '出勤路花絮 · 2:38']]
+  },
+  {
+    date: '2026-11-24', dateLabel: '播出', show: '6 時我的故鄉 · 6시 내고향', channel: 'KBS',
+    title: 'Hyeyeon 的故鄉巴士｜青松篇', guests: [members[0]],
+    videos: [['7qL6Cs4JsaM', '完整外景單元 · 約 13:44']]
+  },
+  {
+    date: '2026-11-08', dateLabel: '上架', show: 'TEXTED', channel: 'Dingo Music',
+    title: 'Love Options (연애의 조건)',
+    videos: [['qE-KYFwMoOc', '完整現場演唱 · 3:31']]
+  },
 ].sort((first, second) => second.date.localeCompare(first.date));
+
+const undatedEvents = [{
+  show: '合作短片', channel: '粉絲紀錄',
+  title: 'Dahye × izna Sa Rang、Saebi｜IWALY', guests: [members[2]],
+  videos: [['https://www.teapawt.org/BESTieTHfan', '合作紀錄 · 原片及日期待核實']]
+}];

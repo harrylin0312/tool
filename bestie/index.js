@@ -18,8 +18,8 @@ function categoryOf(event, format) {
   if (event.dateLabel === '播出' && event.videos[0][1] === '播出舞台') {
     return format === '播出舞台' ? 'stage' : 'camera';
   }
-  if (format === '個人舞台') return 'stage';
-  return /舞蹈|幕後|Vlog/.test(format) ? 'behind' : 'program';
+  if (format === '個人舞台' || format.startsWith('完整現場演唱')) return 'stage';
+  return /舞蹈|幕後|花絮|Vlog/.test(format) ? 'behind' : 'program';
 }
 
 function normalize(value) {
@@ -29,40 +29,51 @@ function normalize(value) {
 function createEvent(event, videos) {
   const fragment = template.content.cloneNode(true);
   const date = fragment.querySelector('time');
-  date.dateTime = event.date;
-  date.textContent = event.date.replaceAll('-', '.');
-  fragment.querySelector('.event-date span').textContent = event.dateLabel;
+  if (event.date) {
+    date.dateTime = event.date;
+    date.textContent = event.date.replaceAll('-', '.');
+  } else {
+    date.replaceWith('日期待核實');
+  }
+  fragment.querySelector('.event-date span').textContent = event.dateLabel || '';
   fragment.querySelector('.show-name').textContent = event.show;
   fragment.querySelector('.channel-name').textContent = event.channel;
   fragment.querySelector('h3').textContent = event.title;
 
   const list = fragment.querySelector('.videos');
-  for (const [id, format, member] of videos) {
+  for (const [source, format, member, duration] of videos) {
     const item = document.createElement('li');
     const link = document.createElement('a');
-    link.href = 'https://www.youtube.com/watch?v=' + id;
+    const youtubeId = /^[\w-]{11}$/.test(source) ? source : '';
+    link.href = youtubeId ? 'https://www.youtube.com/watch?v=' + youtubeId : source;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     const label = document.createElement('span');
     label.className = 'video-label';
     label.textContent = member ? member.split(' ')[1] + ' · ' + format : format;
-    link.setAttribute('aria-label', [event.date, event.show, event.title, label.textContent, 'YouTube（新分頁）'].join('，'));
+    if (duration) label.textContent += ' · ' + duration;
+    link.setAttribute('aria-label', [event.date, event.show, event.title, label.textContent, '新分頁'].filter(Boolean).join('，'));
 
     const preview = document.createElement('span');
     preview.className = 'video-preview';
-    const thumbnail = document.createElement('img');
-    const thumbnailBase = 'https://i.ytimg.com/vi/' + id + '/';
-    thumbnail.alt = '';
-    thumbnail.width = 320;
-    thumbnail.height = 180;
-    thumbnail.loading = 'lazy';
-    thumbnail.decoding = 'async';
-    thumbnail.addEventListener('error', () => {
-      thumbnail.addEventListener('error', () => thumbnail.remove(), { once: true });
-      thumbnail.src = thumbnailBase + 'hqdefault.jpg';
-    }, { once: true });
-    thumbnail.src = thumbnailBase + 'mqdefault.jpg';
-    preview.append(thumbnail);
+    if (youtubeId) {
+      const thumbnail = document.createElement('img');
+      const thumbnailBase = 'https://i.ytimg.com/vi/' + youtubeId + '/';
+      thumbnail.alt = '';
+      thumbnail.width = 320;
+      thumbnail.height = 180;
+      thumbnail.loading = 'lazy';
+      thumbnail.decoding = 'async';
+      thumbnail.addEventListener('error', () => {
+        thumbnail.addEventListener('error', () => thumbnail.remove(), { once: true });
+        thumbnail.src = thumbnailBase + 'hqdefault.jpg';
+      }, { once: true });
+      thumbnail.src = thumbnailBase + 'mqdefault.jpg';
+      preview.append(thumbnail);
+    } else {
+      preview.textContent = new URL(link.href).hostname.replace(/^www\./, '');
+      preview.style.placeContent = 'center';
+    }
 
     link.append(preview, label);
     item.append(link);
@@ -75,16 +86,17 @@ function render() {
   const words = normalize(search.value).split(/\s+/).filter(Boolean);
   const visible = [];
   let videoCount = 0;
-  const list = order.value === 'old' ? [...events].reverse() : events;
+  const dated = order.value === 'old' ? [...events].reverse() : events;
+  const list = [...dated, ...undatedEvents];
 
   for (const event of list) {
-    const videos = event.videos.filter(([, format, member]) => {
+    const videos = event.videos.filter(([, format, member, duration]) => {
       const category = categoryOf(event, format);
       const matchesCategory = selected === 'all' || category === selected ||
         (selected === 'personal' && event.guests?.length);
       const metadata = normalize([
-        event.date, event.date.slice(2), event.show, event.channel, event.title,
-        event.note, format, member, ...(event.guests || []), member && '直拍 fancam', categories[category]
+        event.date, event.date?.slice(2), event.show, event.channel, event.title,
+        event.note, format, duration, member, ...(event.guests || []), member && '直拍 fancam', categories[category]
       ].join(' '));
       return matchesCategory && words.every(word => metadata.includes(word));
     });
