@@ -29,13 +29,9 @@ function normalize(value) {
 function createEvent(event, videos) {
   const fragment = template.content.cloneNode(true);
   const date = fragment.querySelector('time');
-  if (event.date) {
-    date.dateTime = event.date;
-    date.textContent = event.date.replaceAll('-', '.');
-  } else {
-    date.replaceWith('日期待核實');
-  }
-  fragment.querySelector('.event-date span').textContent = event.dateLabel || '';
+  date.dateTime = event.date;
+  date.textContent = event.date.replaceAll('-', '.');
+  fragment.querySelector('.event-date span').textContent = event.dateLabel;
   fragment.querySelector('.show-name').textContent = event.show;
   fragment.querySelector('.channel-name').textContent = event.channel;
   fragment.querySelector('h3').textContent = event.title;
@@ -86,8 +82,7 @@ function render() {
   const words = normalize(search.value).split(/\s+/).filter(Boolean);
   const visible = [];
   let videoCount = 0;
-  const dated = order.value === 'old' ? [...events].reverse() : events;
-  const list = [...dated, ...undatedEvents];
+  const list = order.value === 'old' ? [...events].reverse() : events;
 
   for (const event of list) {
     const videos = event.videos.filter(([, format, member, duration]) => {
@@ -95,7 +90,7 @@ function render() {
       const matchesCategory = selected === 'all' || category === selected ||
         (selected === 'personal' && event.guests?.length);
       const metadata = normalize([
-        event.date, event.date?.slice(2), event.show, event.channel, event.title,
+        event.date, event.date.slice(2), event.show, event.channel, event.title,
         event.note, format, duration, member, ...(event.guests || []), member && '直拍 fancam', categories[category]
       ].join(' '));
       return matchesCategory && words.every(word => metadata.includes(word));
