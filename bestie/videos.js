@@ -126,36 +126,14 @@ const events = [
     ]
   },
   {
-    date: '2026-12-01', dateLabel: '播出', show: '韓文哲的行車記錄器評論 · 第 197 集', channel: 'JTBC',
-    title: 'Dahye 作客節目', guests: [members[2]],
-    videos: [
-      ['ZexqftXFagI', '官方精華 · 21:36']
-    ]
-  },
-  {
     date: '2026-11-30', dateLabel: '播出', show: '歌謠舞台 · 가요무대', channel: 'KBS 레전드 케이팝',
     title: 'Hyeyeon〈안개 낀 고속도로〉', guests: [members[0]],
     videos: [['YAAo_OJxDvc', '個人舞台', null, '約 3:07']]
   },
   {
-    date: '2026-11-30', dateLabel: '直播', show: '무서운 게 딱 싫어', channel: '柳炳宰',
-    title: 'Dahye 作客柳炳宰的直播', guests: [members[2]],
-    videos: [['https://www.youtube.com/live/MaU9IyKvCjc', '原直播 · 目前為私人影片']]
-  },
-  {
     date: '2026-11-29', dateLabel: '播出', show: '朴素賢的 Love Game · 박소현의 러브게임', channel: 'SBS Radio 에라오',
     title: 'Dahye、Haeryung 的雙人電台訪談', guests: [members[2], members[3]],
     videos: [['G0k1jkPWAmY', '完整可視電台 · 32:59']]
-  },
-  {
-    date: '2026-11-29', dateLabel: '演出', show: '朴敏秀演唱會 · 민수왔쇼', channel: '오늘의강혜연',
-    title: 'Hyeyeon 擔任演唱會嘉賓', guests: [members[0]],
-    videos: [
-      ['xu1nPg6ZtMY', '完整嘉賓段 · 9:49'],
-      ['Goy9X7bpehs', '〈꽃바람〉直拍 · 2:55'],
-      ['7jX61Asm--8', '〈믿지못할 남자〉直拍 · 3:22'],
-      ['LfawbQqWNXo', '談話段 · 4:45']
-    ]
   },
   {
     ...musicShow('11-28', 'Show! 音樂中心 · Music Core', 'MBCkpop', '32C9ADAa4zg', []),
@@ -165,11 +143,6 @@ const events = [
       ['MuuBpxmGIoA', '成員直拍', members[1], '約 3:28'],
       ['ez5th6128No', '成員直拍', members[2], '3:30']
     ]
-  },
-  {
-    date: '2026-11-27', dateLabel: '播出', show: 'Morning Wide · 모닝와이드', channel: '오늘의강혜연',
-    title: 'SBS 晨間節目的 BESTie 翻紅報導',
-    videos: [['aro4ZD2UfJo', '粉絲頻道轉錄 · 4:24']]
   },
   {
     date: '2026-11-24', dateLabel: '上架', show: 'Music Bank 出勤路 · Eye Contact Cam', channel: 'KBS WORLD English',
