@@ -59,3 +59,12 @@
 - 現有 Wrangler OAuth 有 Pages Write，缺 Workers Scripts Write。公網 UAT 尚未部署。既有隔離 Worker 需授權短效 Workers Editor 或 Workers Scripts Write，若另建全新 Worker 則依 Cloudflare 權限模型需 Workers Admin。合成 ingest secret 由本機產生並透過部署工具讀取。真實媒體只使用另有明確分享範圍的資料，不用正式資料集代替 UAT。[Cloudflare Workers 角色](https://developers.cloudflare.com/workers/authorization/workers/)。
 - 仍缺可執行原生新增、取消、切換與歸零的已授權隔離房間。合成結果檢查了每個流程及缺列保留，不能推定官方 App 的實際語義。未改動現有聊天室以製造事件。
 - 4449906 完整清冊與發布授權仍未確認。現有已識別的 Reaction 素材也需權利人確認授權範圍。兩類均保留標籤。原生證據、安全限制、公開 UAT 與實機 Safari 未完成前不可切換正式環境。
+
+## 公網 UAT 部署前確認
+
+- 開始時 Mac APFS 顯示約 131 MiB 可用。清理 132,046 bytes 已辨識的 Wrangler 乾跑輸出及閒置合成影片，另清除本次 Workerd 使用的可重新下載 npm 安裝包。清理後顯示約 168 MiB 可用。已安裝測試工具、資料庫、見證、素材原檔、spool 與回退檔皆保留。磁碟仍接近滿載。
+- Chromium／Miniflare Worker 整合補跑 **3 項全數通過**。包含 SQLite DO 重載、共用 WebSocket、Reaction 增量、無變更不再上傳、重連追趕及正文與已驗簽 Reaction 備援冷開。測試使用合成資料與本機 Workerd。
+- 公開 UAT Pages 頁面及設定 HTTP GET 均回 200。現行指向既有 `kakao-cipher-p5-uat` WebSocket，Reaction 尚未啟用。候選使用同一 Worker 設定乾跑成功，保留 `CIPHER`、SQLite migration、512 MiB 上限及 `MIN_COMMIT_MS=2500`。現有 Wrangler OAuth 有 Pages Write，缺 Workers Scripts Write，本輪沒有公網寫入。
+- 公網部署需對既有 `kakao-cipher-p5-uat` 授予短效 Editor／Workers Scripts Write。先比對生效設定並保存回退版本，沿用既有 Worker 和 DO。只以合成或已核准公開範圍的資料驗證增量、同一 WebSocket、斷線追趕、HTTPS 加密備援、無變更不發布及 12,000／15,000 請求保護。正式服務及 P5 排程不參與測試。[Cloudflare Worker 權限](https://developers.cloudflare.com/workers/authorization/workers/)。
+- 原生 Reaction 請使用者提供可控制的隔離聊天室名稱及一則合成測試訊息。對同一則原本無反應的訊息，依序新增、改成另一款、取消至零，每步待唯讀快照確認再繼續。離線追趕則在隔離 Reader 暫離時做一次變更，重連後核對。缺列仍保留未知，須藉同一訊息新版 revision 和明確空清單證實歸零。
+- Safari 實機集中在公網連結與核准樣本就緒後。一次完成圖片及相簿原圖、影片跳轉、跨版持續播放、到期提示、貼圖標籤、Reaction 增量及離線回線。4449906 完整清冊與素材發布權利仍未確認，未授權素材保持標籤。既有 Kakao 樣本的讀取驗證授權不延伸為公開部署。
