@@ -103,16 +103,6 @@ const events = [
     videos: [['7MC7PacW-7k', '新聞訪談']]
   },
   {
-    date: '2026-11-09', dateLabel: '播出', show: 'The Trot Show · 더 트롯쇼', channel: 'THE 트롯 보라고',
-    title: 'Hyeyeon〈믿지못할 남자〉', guests: [members[0]],
-    videos: [['b0hNOJ-5MTg', '個人舞台']]
-  },
-  {
-    date: '2026-10-18', dateLabel: '上架', show: 'Dahye 的 Vlog', channel: '다혜가다했다DAHYE',
-    title: 'Dahye 的秋日吃蝦日常', guests: [members[2]], note: '가을철 남들은 결혼할 때, 나는 대하를 먹어...',
-    videos: [['rAs_S8gdwWw', '個人 Vlog · 34:22']]
-  },
-  {
     date: '2026-12-03', dateLabel: '上架', show: 'Dahye 的 Vlog', channel: '다혜가다했다DAHYE',
     title: '好友結婚了，我在當偶像｜最近的日常', guests: [members[2]],
     videos: [['rMsXMwR9M6Q', '個人 Vlog · 29:40']]
@@ -120,15 +110,7 @@ const events = [
   {
     date: '2026-12-02', dateLabel: '播出', show: '劉 Quiz on the Block · 第 371 集', channel: 'tvN',
     title: 'BESTie 全團談重聚與歌曲翻紅',
-    videos: [
-      ['lTdRFnz4_-E', '官方先行片段 · 約 1:47'],
-      ['wP_aDDmtHmY', '11/30 上架的官方預告 · 約 2:08']
-    ]
-  },
-  {
-    date: '2026-11-30', dateLabel: '播出', show: '歌謠舞台 · 가요무대', channel: 'KBS 레전드 케이팝',
-    title: 'Hyeyeon〈안개 낀 고속도로〉', guests: [members[0]],
-    videos: [['YAAo_OJxDvc', '個人舞台', null, '約 3:07']]
+    videos: [['_unAIkCSrWI', 'Diggle 官方長版 · 19:20']]
   },
   {
     date: '2026-11-29', dateLabel: '播出', show: '朴素賢的 Love Game · 박소현의 러브게임', channel: 'SBS Radio 에라오',
@@ -148,11 +130,6 @@ const events = [
     date: '2026-11-24', dateLabel: '上架', show: 'Music Bank 出勤路 · Eye Contact Cam', channel: 'KBS WORLD English',
     title: 'BESTie 出勤路 4K',
     videos: [['J2wRZU1662g', '出勤路花絮 · 2:38']]
-  },
-  {
-    date: '2026-11-24', dateLabel: '播出', show: '6 時我的故鄉 · 6시 내고향', channel: 'KBS',
-    title: 'Hyeyeon 的故鄉巴士｜青松篇', guests: [members[0]],
-    videos: [['7qL6Cs4JsaM', '完整外景單元 · 約 13:44']]
   },
   {
     date: '2026-11-08', dateLabel: '上架', show: 'TEXTED', channel: 'Dingo Music',
