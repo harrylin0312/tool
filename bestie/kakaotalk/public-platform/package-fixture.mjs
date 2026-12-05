@@ -20,6 +20,8 @@ const at=path=>import(pathToFileURL(join(source,path)));
 const {encryptSegment,random,sealManifest,sha}=await at('snapshot-v2/protocol.mjs');
 const {sealAttachment}=await at('reader-v2/history-attachment.mjs');
 const withHistory=process.env.KAKAO_TEST_HISTORY_ATTACHMENT==='1';
+const withReactions=process.env.KAKAO_TEST_REACTIONS==='1';
+const {sealReactions}=await at('reader-v2/reaction-proof.mjs');
 const {sealArrivals}=await at('reader-v2/arrivals.mjs');
 const {signaturePayload,trustFingerprint}=await at('reader-v2/authenticity.mjs');
 
@@ -33,10 +35,12 @@ const burst=Number(process.env.KAKAO_TEST_BURST??0);
 assert(Number.isSafeInteger(burst)&&burst>=0&&burst<=5000);
 assert(Number.isSafeInteger(first)&&first>=1);
 if(cloudDataset)assert(/^[a-f0-9]{32}$/.test(cloudDataset));
+assert(!withReactions||cloudDataset,'Reaction fixture requires an explicit isolated cloud dataset');
 const dataset=cloudDataset??random(16),secret=random(32),generation=random(16);
 const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
-const historyKey=withHistory?await crypto.subtle.importKey('pkcs8',pair.privateKey.export({type:'pkcs8',format:'der'}),
+const historyKey=withHistory||withReactions?await crypto.subtle.importKey('pkcs8',pair.privateKey.export({type:'pkcs8',format:'der'}),
     {name:'ECDSA',namedCurve:'P-256'},false,['sign']):null;
+const reactionId='message_'+'4'.repeat(64);
 const spki=pair.publicKey.export({type:'spki',format:'der'}).toString('hex');
 function put(target,file,bytes){
     const path=join(target,file);
@@ -52,6 +56,11 @@ async function release(target,n){
         },
     }}];
     const messageId=n=>'message_'+String(n).repeat(64);
+    if(withReactions)records.push({section:'object',value:{
+        object:{id:reactionId,native_id:'4',kind:'message',input_version:'1',version:'1',presence:'observed',
+            data:{type:'1',scope:'1',sent_at:'1700000004',body:'合成反應驗收'}},
+        reply:null,thread_member:null,translations:[],
+    }});
     if(withHistory)for(const id of [2,3]){
         records.push({section:'object',value:{
             object:{id:messageId(id),native_id:String(id),kind:'message',input_version:'1',version:'1',presence:'observed',
@@ -83,6 +92,17 @@ async function release(target,n){
         manifest,digest,secret,privateKey:historyKey,
     },[[[records[0].value.id,revision,await sha(new TextEncoder().encode(records[0].value.data.body)),
         '合成歷史譯文 '+revision]],[[messageId(3),messageId(2),'1','1','manual-review']]]));
+    if(withReactions){
+        const sequence=n-first+1;
+        const counts=sequence===3?[]:[[sequence===2?'1200509_001':'1200509_029',sequence]];
+        const row=[reactionId,String(sequence),counts];
+        const context={dataset,generation,secret,privateKey:historyKey,sequence};
+        const full=await sealReactions(context,counts.length?[row]:[],[row]);
+        if(target===backupRoot)put(target,'reactions.bin',full);
+        const delta=sequence>1?await sealReactions({...context,base:sequence-1},[],[row]):null;
+        put(out,'reaction-ingest/'+sequence+'.json',JSON.stringify({generation,sequence,anchor:digest,
+            checkpoint:Buffer.from(full).toString('base64'),delta:delta?Buffer.from(delta).toString('base64'):null}));
+    }
     return {digest,end:revision};
 }
 const initial=await release(backupRoot,first);
@@ -101,7 +121,7 @@ const events=new URL(prefix+'/versions',live);
 if(cloudDataset)events.protocol='wss:';
 const settings={pin,primary:new URL(prefix+'/data/',live).href,
     eventsURL:events.href,backup:backup.href,historyAttachments:withHistory,
-    ...(cloudDataset?{eventsMode:'websocket'}:{})};
+    ...(cloudDataset?{eventsMode:'websocket'}:{}),...(withReactions?{reactions:true}:{})};
 put(frontend,'reader-v2/live-settings.mjs','export default '+JSON.stringify(settings)+';\n');
 const indexPath=join(frontend,'reader-v2/index.html');
 const index=readFileSync(indexPath,'utf8');

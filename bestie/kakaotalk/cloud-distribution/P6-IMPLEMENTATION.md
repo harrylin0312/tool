@@ -72,3 +72,10 @@
 ### UAT Worker 已部署
 
 既有 UAT Worker 已啟用版本 `a9f68a32-a4b7-4917-bfd1-8a6ce9cced1c`，程式基準 `68eb4367ce3d1f4bfdf82ea2f186681a5c363541`，回退版本 `7989dd31-674b-48e8-a249-1d81caeccf5e`。Wrangler 因 Mac 暫存寫入不足失敗，改用 Cloudflare 版本 API，逐項比對原綁定及生效設定後才啟用。原 512 MiB 上限、CIPHER、資料集、Origin、ingest secret 與 2,500 ms 最小提交間隔保留。公網冒煙確認正文 Manifest HTTP 200、新 Reaction 路由回 404「missing reactions」、未授權 ingest 回 401。Reaction 尚未灌入或啟用前端。公網增量、媒體、GitHub 備援與 Safari 驗收仍待隔離資料及分享範圍就緒。正式環境未切換。
+
+### 公網合成驗收準備
+
+- `public-platform/package-fixture.mjs` 在明確指定合成 dataset 且開啟 `KAKAO_TEST_REACTIONS=1` 時，產生含合成訊息的 Reader、4 份簽署加密 checkpoint、3 份增量與加密備援。無需開啟任何真實素材。首開、切換與歸零序列可依各封套的可信正文 anchor 驗證。本機已驗簽所有 checkpoint、增量及備援樣本。未發布這批產物。
+- 現有合成 Pages 指向 `kakao-cipher-v3-isolated`，公網 Reaction 路由仍回 `404 route`。相對地 `kakao-cipher-p5-uat` 已有新路由，但該 Worker 目前唯一允許的是既有真實 UAT dataset。為避免合成計數或新 publisher 污染其序列，公網技術驗收需限定合成 Worker 與合成 dataset。既有 Pages 權限足夠，待合成 Worker 的短效 Editor 權限。這輪未寫入公網。
+- 正式 Live 健康快照當下為在線、來源擷取就緒、repository 與 pipeline 均 `ready`。工作區和服務資料在同一 APFS Data volume，讀值約 136–146 MiB，先前已發生 ENOSPC，無法判定具備備份、WAL 或暫存尖峰所需的餘裕。僅清理本輪乾跑空目錄、無憑證的臨時部署程式及合成檢查自動暫存，未處理正式資料、素材、見證、spool 或回退檔。正式 P5 程序未重啟。
+- 需集中協作的項目仍為原生隔離聊天室的新增、切換與取消至零，素材權利人與公開分享範圍，以及合成公網連結備妥後的 Safari 實機。圖片、影片、貼圖及跨版本播放的先前隔離瀏覽器證據保留。此次本機合成簽署結果不等同完整公網驗收。
