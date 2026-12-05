@@ -87,3 +87,11 @@
 - Chromium 因 ENOSPC 中斷的 Worker 整合已在 `c9480f6` 補跑通過，沒有重複。既有隔離瀏覽器的播放、原圖、CDN Range 與快取驗收仍有效。本次合成包的驗簽不代表所有較新媒體案例已在公網完成。
 - `kakao-cipher-v3-isolated` 尚需資源限定的短效 Editor。現有 Wrangler OAuth 仍只有 Pages Write，沒有 Workers Scripts Write。合成 Worker、Pages 及 GitHub 合成備援均未更新，尚無 P6 公網驗收連結。隔離資料命名空間、加密 pin 及可信序列須與真實 UAT 分開。正式部署尚待公網與主控驗收。[Cloudflare Worker 權限](https://developers.cloudflare.com/workers/authorization/workers/)。
 - 待使用者協作集中在隔離房原生 Reaction 新增、切換與取消至零，素材使用範圍與發布授權，以及取得公網合成連結後的 Safari 實機驗收。4449906 在官方目錄未核對到完整清冊，實際使用 Reaction 素材尚無對外發布授權。未授權素材留在純標籤，不影響合成簽署方案。[Kakao 權利保護](https://talksafety.kakao.com/en/policy/protectrights)。
+
+### 公網路由複核與隔離閘門
+
+- 正式健康摘要重查時 Live、來源擷取、Repository 與 pipeline 均就緒。共用 APFS Data volume 約 23 GiB 可用。本次檢查未發現前次 P6 驗收殘留的合成封套或部署暫存目錄，未清除正式資料、見證、素材、spool 或回退。Chromium／Workerd 的 ENOSPC 補跑已於 `c9480f6` 通過，沿用該驗收。
+- 既有真實 UAT Worker `kakao-cipher-p5-uat` 的 P6 程式已部署。公網正文索引回 HTTP 200，Reaction 路由回 HTTP 404 `missing reactions`，Pages 設定仍未開啟 Reaction。未驗到公網增量或補件。
+- 合成站由 `kakao-cipher-v3-isolated` 服務，正文索引回 HTTP 200，Reaction 回 HTTP 404 `route`。前次用該 Worker 專屬 Editor 憑證核對生效設定，發現仍含真實 UAT 等資料集的 Origin、白名單與 ingest 綁定。部署守門在上傳 Worker 版本前停止，沒有寫入 Cloudflare。名稱中的 isolated 不能用來判定機密資料的隔離範圍。
+- 已簽署合成發布包的本機證據仍有效。下一步需主控核准一條經驗證的合成專用發布路徑。其中一案是在現有 Worker 上先證明可保留其他資料集的設定及分流，以獨立 dataset、DO ID、publisher pin 和 ingest secret 驗收。只有確認無法以既有資源清楚隔離時，才考慮獨立 Worker。這兩案均不應使用現有真實 UAT dataset 發布合成資料。
+- 集中協作仍為一個可控制的 Kakao 隔離房及一則測試訊息，按新增、切換、取消至零逐步核對快照。Safari 於可用公網合成連結準備後一次驗收。4449906 完整清冊、使用中的 Reaction 素材重新發布權限及真實照片影片公開驗收範圍仍待確認。未授權資產原樣維持標籤。
