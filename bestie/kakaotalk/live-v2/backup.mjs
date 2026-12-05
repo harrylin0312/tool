@@ -1,3 +1,5 @@
+import {readReactionState,verifyReactionState} from './reaction-checkpoint.mjs';
+import {openReactions,MAX_REACTION_PACKET} from '../reader-v2/reaction-proof.mjs';
 // Copies a signed live release byte-for-byte. P3's live publisher owns revision assignment.
 import {copyFileSync,existsSync,mkdirSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -52,10 +54,28 @@ export async function backup(root,config,secret,pin,command,target){
       const mirrored=await remote.historyAttachment(remoteDigest,new AbortController().signal);
       check(Buffer.from(mirrored).equals(attachment),'Mirror did not serve the selected history attachment');
     }
-    atomic(root,'backup-confirmed.json',JSON.stringify({digest:remoteDigest,manifest:remoteView.manifest,proofVersion:mirroredRelease.version,confirmedAt:Date.now()}));
-    return {confirmed:remoteView.manifest.revision};
+    let reactionDigest=null;
+    if(config.reactions===true)try{
+      const bytes=await fetchBytes(new URL('reactions.bin',target),MAX_REACTION_PACKET,AbortSignal.timeout(3000));
+      const publicKey=await crypto.subtle.importKey('spki',Buffer.from(pin.spki,'hex'),
+        {name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+      const proof=await openReactions({dataset:pin.dataset,generation:remoteView.manifest.generation,secret,publicKey},bytes);
+      if(proof.base===0)reactionDigest=await sha(bytes);
+    }catch{}
+    atomic(root,'backup-confirmed.json',JSON.stringify({digest:remoteDigest,manifest:remoteView.manifest,proofVersion:mirroredRelease.version,
+      reactionDigest,confirmedAt:Date.now()}));
+    return {confirmed:remoteView.manifest.revision,reactionDigest};
   }
-  const changed=digest!==previous?.digest;
+  let reactionState=null,reactionChanged=false;
+  if(config.reactions===true)try{
+    reactionState=readReactionState(root);
+    if(reactionState?.dataset===pin.dataset&&reactionState.generation===manifest.generation&&
+       typeof reactionState.packet==='string'&&reactionState.packet.length<=Math.ceil(MAX_REACTION_PACKET/3)*4){
+      const digest=await sha(Buffer.from(reactionState.packet,'base64'));
+      reactionChanged=digest!==previous?.reactionDigest;
+    }
+  }catch{}
+  const changed=digest!==previous?.digest||reactionChanged;
   const newMessages=arrivals.events.filter(([seq])=>previous?.manifest.generation!==manifest.generation||
     BigInt(seq)>BigInt(previous.manifest.end)).length;
   const decision=decide({changed,newMessages,now:Date.now(),
@@ -78,6 +98,10 @@ export async function backup(root,config,secret,pin,command,target){
     mkdirSync(join(target,'history-attachments'),{mode:0o700});
     atomic(join(target,'history-attachments'),digest+'.json',attachment);
   }
+  if(config.reactions===true)try{
+    const reactions=await verifyReactionState(reactionState,pin,secret,manifest.generation);
+    if(reactions)atomic(target,'reactions.bin',reactions.checkpoint);
+  }catch{}
   atomic(target,'manifest.json',head);
   atomic(root,'backup-candidate.json',head);
   return {exported:manifest.revision};

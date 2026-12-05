@@ -25,7 +25,7 @@ export function liveTransport({primary:primaryBase=null,backup=null,eventsMode='
 }
 
 export function watchLive(reader,{eventsURL='./versions',eventsMode='sse',reactions=false}={}){
-  if(eventsMode==='websocket')return watchCloud(reader,eventsURL);
+  if(eventsMode==='websocket')return watchCloud(reader,eventsURL,reactions);
   check(eventsMode==='sse','Invalid events mode');
   const versions=new URL(eventsURL,location.href);
   check(versions.protocol==='https:'&&!versions.username&&!versions.password&&!versions.search&&!versions.hash,
@@ -64,7 +64,7 @@ export function watchLive(reader,{eventsURL='./versions',eventsMode='sse',reacti
   resume();
 }
 
-function watchCloud(reader,eventsURL){
+function watchCloud(reader,eventsURL,reactions){
   const url=new URL(eventsURL,location.href);
   check(url.protocol==='wss:'&&!url.username&&!url.password&&!url.search&&!url.hash,'Invalid cloud event URL');
   let socket,timer,queued,lastDigest,lastRequested,delay=2000;
@@ -89,6 +89,11 @@ function watchCloud(reader,eventsURL){
       if(connection!==socket||!active()||typeof event.data!=='string'||event.data.length>100000)return;
       let packet;
       try{packet=JSON.parse(event.data);}catch{return;}
+      if(packet?.type==='reactions'){
+        if(reactions&&typeof packet.generation==='string'&&/^[a-f0-9]{32}$/.test(packet.generation)&&
+          Number.isSafeInteger(packet.sequence)&&packet.sequence>0)reader.refreshReactions?.(packet);
+        return;
+      }
       if(!/^[a-f0-9]{64}$/.test(packet?.digest)||packet.digest===lastDigest)return;
       const priorDigest=lastDigest;
       lastDigest=packet.digest;

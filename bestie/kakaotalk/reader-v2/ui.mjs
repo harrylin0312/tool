@@ -762,20 +762,32 @@ if(unlock&&validPin){
   migrationReading=readingStore(dataset);
   reader=createReader({...unlock,...transport,authenticate,loadHistoryAttachment,reading:migrationReading,
     specialAuthorId:SPECIAL_AUTHOR_IDS[dataset]??null,onState:applyReaderState});
-  if(pin&&liveSettings.reactions===true&&liveSettings.eventsMode!=='websocket'){
+  if(pin&&liveSettings.reactions===true){
     let sequence=0,generation=null,pending=false,again=false;
     const importKey=()=>crypto.subtle.importKey('spki',Uint8Array.from(pin.spki.match(/../g),part=>parseInt(part,16)),
       {name:'ECDSA',namedCurve:'P-256'},false,['verify']);
-    reader.refreshReactions=async()=>{
+    reader.refreshReactions=async(hint)=>{
       if(!currentGeneration||!navigator.onLine)return;
+      if(hint&&(hint.generation!==currentGeneration||hint.generation===generation&&hint.sequence<=sequence))return;
       if(pending){again=true;return;}
       pending=true;
       const selected=currentGeneration;
       if(selected!==generation){generation=selected;sequence=0;}
       try{
-        const packet=await fetchBytes(new URL('./data/reactions.bin'+(sequence?'?after='+sequence:''),location.href),MAX_REACTION_PACKET,
-          AbortSignal.timeout(5000),'same-origin');
-        const value=await openReactions({dataset,generation:selected,secret,publicKey:await importKey(),expectedBase:sequence,after:Math.max(sequence,(load('-reaction-floor-'+selected,0)||0)-1)},packet);
+        const cloud=liveSettings.eventsMode==='websocket';
+        const base=new URL(liveSettings.primary??'./data/',location.href);
+        const name=cloud?'reactions/'+(sequence||'latest'):'reactions.bin'+(sequence?'?after='+sequence:'');
+        const verify=async(address,expectedBase,credentials='omit')=>{
+          const packet=await fetchBytes(address,MAX_REACTION_PACKET,AbortSignal.timeout(5000),credentials);
+          return openReactions({dataset,generation:selected,secret,publicKey:await importKey(),expectedBase,
+            after:Math.max(sequence,(load('-reaction-floor-'+selected,0)||0)-1)},packet);
+        };
+        let value;
+        try{value=await verify(new URL(name,base),sequence,base.origin===location.origin?'same-origin':'omit');}
+        catch{
+          if(!liveSettings.backup||!cloud)throw Error('Reaction unavailable');
+          value=await verify(new URL('reactions.bin',liveSettings.backup),0);
+        }
         if(currentGeneration!==selected)return;
         sequence=value.sequence;
         save('-reaction-floor-'+selected,sequence);

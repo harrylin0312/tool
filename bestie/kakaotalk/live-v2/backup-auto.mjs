@@ -4,14 +4,14 @@ import {join} from 'node:path';
 import {promisify} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
 import {backup} from './backup.mjs';
-import {openManifest} from '../snapshot-v2/protocol.mjs';
+import {openManifest,sha} from '../snapshot-v2/protocol.mjs';
 
 const exec=promisify(execFile);
 const [root,lock]=process.argv.slice(2);
 const state=file=>join(root,file);
 if(statSync(state('backup.lock')).ino!==statSync('/dev/fd/'+lock).ino)throw Error('Start through worker.py');
 const config=JSON.parse(readFileSync(state('settings.json')));
-const publisher=JSON.parse(readFileSync(state('publisher/config.json')));
+const publisher={...JSON.parse(readFileSync(state('publisher/config.json'))),reactions:config.reactions===true};
 const pin=JSON.parse(readFileSync(state('trust.json')));
 const secret=readFileSync(state('reader.key'),'utf8').trim();
 const target=new URL(config.backupURL);
@@ -35,8 +35,10 @@ async function cycle(){
   step='confirm';
   const selected=await openManifest(readFileSync(join(pending,'manifest.json')),secret,publisher.dataset);
   const expected=BigInt(selected.revision);
+  const reactionFile=join(pending,'reactions.bin');
+  const expectedReaction=existsSync(reactionFile)?await sha(readFileSync(reactionFile)):null;
   let verified=await confirm().catch(()=>null);
-  if(!verified||BigInt(verified.confirmed)<expected){
+  if(!verified||BigInt(verified.confirmed)<expected||expectedReaction&&verified.reactionDigest!==expectedReaction){
     const [command,...args]=config.backupDeploy;
     step='deploy';
     await exec(command,[...args,pending],{timeout:120000});
@@ -45,7 +47,7 @@ async function cycle(){
   }
   if(BigInt(verified.confirmed)<expected)throw Error('Backup selected version not available');
   rmSync(pending,{force:true,recursive:true});
-  return {state:'confirmed',revision:verified.confirmed};
+  return {state:'confirmed',revision:verified.confirmed,...(expectedReaction&&{reactionsConfirmed:verified.reactionDigest===expectedReaction})};
 }
 let retryMs=15000;
 for(;;){

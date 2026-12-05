@@ -3,7 +3,8 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,watch,wr
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
-import {consume,hex} from '../snapshot-v2/protocol.mjs';
+import {readReactionState,verifyReactionState} from '../live-v2/reaction-checkpoint.mjs';
+import {consume,hex,openManifest} from '../snapshot-v2/protocol.mjs';
 import {readReleaseIndex} from '../reader-v2/release-index.mjs';
 
 export const digestOf=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -95,6 +96,22 @@ async function stage(state,spool,memo){
   return {plan,blobs};
 }
 
+function requestBudget(spool,limit=15000){
+  const budgetFile=join(spool,'request-budget.json');
+  return ()=>{
+    const day=new Date().toISOString().slice(0,10);
+    const stored=existsSync(budgetFile)?JSON.parse(readFileSync(budgetFile)):null;
+    const count=stored?.day===day?stored.count:0;
+    if(count>=limit){
+      const error=Error('Publisher daily budget exhausted');
+      error.retryMs=Date.parse(day+'T00:00:00Z')+86400000-Date.now();
+      throw error;
+    }
+    writeFileSync(budgetFile+'.tmp',JSON.stringify({day,count:count+1}),{mode:0o600});
+    renameSync(budgetFile+'.tmp',budgetFile);
+  };
+}
+
 export async function uploadOnce(state,spool,origin,tokenFile,{minimumStageMs=0,memo=null}={}){
   const target=new URL(origin);
   if(target.protocol!=='https:'||target.origin!==origin)throw Error('Exact HTTPS origin required');
@@ -121,20 +138,7 @@ export async function uploadOnce(state,spool,origin,tokenFile,{minimumStageMs=0,
   };
   const blobs=staged?.blobs??new Map([['manifest.json',load(plan.digest)],...plan.files.map(([path,hash])=>[path,load(hash)])]);
   const pin=JSON.parse(readFileSync(join(state,'trust.json')));
-  const budgetFile=join(spool,'request-budget.json');
-  const beforeRequest=()=>{
-    const day=new Date().toISOString().slice(0,10);
-    const stored=existsSync(budgetFile)?JSON.parse(readFileSync(budgetFile)):null;
-    const count=stored?.day===day?stored.count:0;
-    if(count>=15000){
-      const error=Error('Publisher daily budget exhausted');
-      error.retryMs=Date.parse(day+'T00:00:00Z')+86400000-Date.now();
-      throw error;
-    }
-    writeFileSync(budgetFile+'.tmp',JSON.stringify({day,count:count+1}),{mode:0o600});
-    renameSync(budgetFile+'.tmp',budgetFile);
-  };
-  const result=await upload({base:new URL('/'+pin.dataset+'/',target),token,plan,blobs,beforeRequest});
+  const result=await upload({base:new URL('/'+pin.dataset+'/',target),token,plan,blobs,beforeRequest:requestBudget(spool)});
   const written=join(spool,'confirmed.tmp');
   writeFileSync(written,JSON.stringify({...result,proofVersion:plan.proofVersion??1,confirmedAt:Date.now()}),{mode:0o600});
   renameSync(written,confirmed);
@@ -142,12 +146,48 @@ export async function uploadOnce(state,spool,origin,tokenFile,{minimumStageMs=0,
   return result;
 }
 
-export function waitForHeadChanges(state,onChange){
+export async function uploadReactionsOnce(state,spool,origin,tokenFile,{fetcher=fetch}={}){
+  const priorFile=join(spool,'reaction-confirmed.json');
+  const candidate=readReactionState(state);
+  if(!candidate?.packet)return null;
+  const prior=existsSync(priorFile)?JSON.parse(readFileSync(priorFile)):null;
+  if(prior?.generation===candidate.generation&&prior.sequence>=candidate.sequence)return null;
+  const confirmed=join(spool,'confirmed.json');
+  if(!existsSync(confirmed))return null;
+  const anchor=JSON.parse(readFileSync(confirmed)).digest;
+  const envelope=readFileSync(join(state,'live-head.json'));
+  if(digestOf(envelope)!==anchor)return null;
+  const pin=JSON.parse(readFileSync(join(state,'trust.json')));
+  const secret=readFileSync(join(state,'reader.key'),'utf8').trim();
+  const head=await openManifest(envelope,secret,pin.dataset);
+  const packets=await verifyReactionState(candidate,pin,secret,head.generation);
+  if(!packets)return null;
+  const {generation,sequence,checkpoint,delta}=packets;
+  const digest=digestOf(JSON.stringify([digestOf(checkpoint),delta?digestOf(delta):null]));
+  const target=new URL(origin);
+  if(target.protocol!=='https:'||target.origin!==origin)throw Error('Exact HTTPS origin required');
+  const token=readFileSync(tokenFile,'utf8').trim();
+  if(token.length<32||token.length>192)throw Error('Invalid local upload token');
+  const body=JSON.stringify({generation,sequence,anchor,checkpoint:checkpoint.toString('base64'),delta:delta?.toString('base64')??null});
+  if(Buffer.byteLength(body)>2*1024*1024)throw Error('Reaction payload exceeds cloud budget');
+  requestBudget(spool,12000)();
+  const response=await fetcher(new URL('/'+pin.dataset+'/ingest/reactions',target),{
+    method:'POST',headers:{Authorization:'Bearer '+token},body,redirect:'error',signal:AbortSignal.timeout(5000)});
+  if(!response.ok)throw Error('Reaction upload failed');
+  const receipt=await response.json();
+  if(receipt.generation!==generation||receipt.sequence!==sequence||receipt.digest!==digest)throw Error('Invalid reaction receipt');
+  const temp=priorFile+'.tmp';
+  writeFileSync(temp,JSON.stringify({generation,sequence,digest}),{mode:0o600});
+  renameSync(temp,priorFile);
+  return {generation,sequence};
+}
+
+export function waitForHeadChanges(state,onChange,{reactions=false}={}){
   // Watch the directory so atomic renames do not detach the watcher.
   let watcher,timer;
   try{
     watcher=watch(state,(_event,name)=>{
-      if(name!==null&&name!=='live-head.json')return;
+      if(name!==null&&name!=='live-head.json'&&!(reactions&&name==='reaction-checkpoint.json'))return;
       clearTimeout(timer);
       timer=setTimeout(onChange,150);
     });
@@ -166,8 +206,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const minimumStageMs=Number(process.env.KAKAO_CLOUD_MIN_STAGE_MS??(eventDriven?8000:0));
   if(!Number.isSafeInteger(minimumStageMs)||minimumStageMs<0||minimumStageMs>60000)throw Error('Invalid publication interval');
   const memo={};
+  const reactions=process.env.KAKAO_CLOUD_REACTIONS==='1';
+  let reactionPending=false,nextReactionRetry=0;
   let backoff=4000,dirty=false,wake=null;
-  if(eventDriven)waitForHeadChanges(state,()=>{dirty=true;wake?.();});
+  if(eventDriven)waitForHeadChanges(state,()=>{dirty=true;wake?.();},{reactions});
   async function reconcile(){
     const confirmed=join(spool,'confirmed.json'),head=join(state,'live-head.json');
     let wait=20000;
@@ -191,6 +233,15 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
       dirty=false;
       const result=await uploadOnce(state,spool,origin,tokenFile,{minimumStageMs,memo});
       if(result||!mode)console.log(JSON.stringify(result));
+      if(reactions&&!reactionPending&&Date.now()>=nextReactionRetry){
+        reactionPending=true;
+        void uploadReactionsOnce(state,spool,origin,tokenFile).then(value=>{
+          if(value)console.log(JSON.stringify({reaction:value.sequence}));
+        }).catch(error=>{
+          nextReactionRetry=Date.now()+Math.max(30000,error.retryMs||0);
+          console.warn(JSON.stringify({state:'reaction-retry'}));
+        }).finally(()=>{reactionPending=false;});
+      }
       backoff=4000;
       if(eventDriven)await reconcile();
     }catch(error){

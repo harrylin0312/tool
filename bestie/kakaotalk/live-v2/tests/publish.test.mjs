@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createPrivateKey} from 'node:crypto';
-import {existsSync,mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {test} from 'node:test';
@@ -112,11 +112,12 @@ test('opt-in publisher upgrades an existing release and copies verified v2 depen
 
   if(process.env.KAKAO_TEST_MINIFLARE){
     const {Miniflare,convertV4MiniflareOptions}=await import(process.env.KAKAO_TEST_MINIFLARE);
-    const origin='https://reader.example',token='test-only-credential';
-    const mf=new Miniflare(convertV4MiniflareOptions({modules:true,modulesRoot:fileURLToPath(new URL('../../cloud-distribution/',import.meta.url)),
+    const origin='https://reader.example',token='synthetic-reaction-credential-0123456789';
+    const options=convertV4MiniflareOptions({name:'p6-candidate',modules:true,modulesRoot:fileURLToPath(new URL('../../cloud-distribution/',import.meta.url)),
       scriptPath:fileURLToPath(new URL('../../cloud-distribution/worker.mjs',import.meta.url)),
-      compatibilityDate:'2026-11-25',durableObjectsPersist:join(dir,'durable-state'),durableObjects:{CIPHER:{className:'CipherDistribution',useSQLite:true}},
-      bindings:{ALLOWED_DATASETS:pin.dataset,READER_ORIGIN:origin,INGEST_SECRET:token,MAX_BYTES:'134217728',MIN_COMMIT_MS:'2500'}}));
+      compatibilityDate:'2026-11-25',isolatedResourcePersistencePath:join(dir,'durable-state'),durableObjects:{CIPHER:{className:'CipherDistribution',useSQLite:true}},
+      bindings:{ALLOWED_DATASETS:pin.dataset,READER_ORIGIN:origin,INGEST_SECRET:token,MAX_BYTES:'134217728',MIN_COMMIT_MS:'2500'}});
+    const mf=new Miniflare(options);
     try{
       const {releasePlan,upload}=await import('../../cloud-distribution/upload.mjs');
       const base=new URL('http://localhost/'+pin.dataset+'/');
@@ -124,6 +125,61 @@ test('opt-in publisher upgrades an existing release and copies verified v2 depen
       const published=await upload({base,token,plan:releasePlan(current.manifest.revision,blocks),blobs:blocks,fetcher});
       assert.equal(published.digest,current.digest);
       const data=path=>fetcher(new URL('data/'+path,base),{headers:{Origin:origin}});
+      const {uploadReactionsOnce}=await import('../../cloud-distribution/upload.mjs');
+      const {reactionLive}=await import('../reaction-live.mjs');
+      const {openReactions}=await import('../../reader-v2/reaction-proof.mjs');
+      const generation=current.manifest.generation;
+      const lane=await reactionLive(state,{dataset:pin.dataset,generation,secret,key,spki:pin.spki});
+      const spool=join(dir,'reaction-spool'),tokenFile=join(dir,'reaction-token');
+      mkdirSync(spool);
+      writeFileSync(join(spool,'confirmed.json'),JSON.stringify({digest:current.digest}));
+      writeFileSync(tokenFile,token,{mode:0o600});
+      const id=adapt(projection(current.view)).messages.find(row=>!row.historical&&row.main).id,visible=new Set([id]);
+      const observe=(revision,counts)=>lane.update({generation,rows:[[id,revision,counts]]},visible);
+      const origins={Origin:origin,Upgrade:'websocket'};
+      const ws=(await fetcher(new URL('versions',base),{headers:origins})).webSocket;
+      assert.ok(ws);
+      const notices=[];
+      ws.addEventListener('message',event=>notices.push(JSON.parse(event.data)));
+      ws.accept();
+      let requests=0;
+      const send=()=>uploadReactionsOnce(state,spool,'https://fixture.example',tokenFile,{fetcher:(url,init)=>{
+        requests++;return fetcher(url,init);
+      }});
+      assert.equal(await observe('1',[['1200509_029',2]]),true);
+      assert.equal((await send()).sequence,1);
+      assert.equal(await send(),null);
+      assert.equal(requests,1);
+      assert.equal((await fetcher(new URL('ingest/reactions',base),{method:'POST',body:'{}'})).status,401);
+      assert.equal(await observe('2',[]),true);
+      assert.equal((await send()).sequence,2);
+      const publisherKey=await crypto.subtle.importKey('spki',Buffer.from(pin.spki,'hex'),
+        {name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+      const context={dataset:pin.dataset,generation,secret,publicKey:publisherKey};
+      const pull=async(path,options)=>openReactions({...context,...options},
+        new Uint8Array(await (await data(path)).arrayBuffer()));
+      assert.deepEqual((await pull('reactions/1',{expectedBase:1})).changes,[[id,'2',[]]]);
+      assert.equal((await pull('reactions/latest')).sequence,2);
+      assert.equal((await data('reactions/2')).status,204);
+      for(let tries=0;notices.filter(value=>value.type==='reactions').length<2&&tries<30;tries++)
+        await new Promise(resolve=>setTimeout(resolve,10));
+      assert.deepEqual(notices.filter(value=>value.type==='reactions').map(value=>value.sequence),[1,2]);
+      assert.equal(notices.filter(value=>value.digest===current.digest).length,1);
+      ws.close(1000);
+      const reconnected=(await fetcher(new URL('versions',base),{headers:origins})).webSocket;
+      const resumed=new Promise(resolve=>reconnected.addEventListener('message',event=>{
+        const parsed=JSON.parse(event.data);
+        if(parsed.type==='reactions')resolve(parsed);
+      }));
+      reconnected.accept();
+      assert.equal((await resumed).sequence,2);
+      reconnected.close(1000);
+      await mf.setOptions(options);
+      assert.equal((await pull('reactions/latest')).sequence,2);
+      const reactionBackup=join(dir,'reaction-backup');
+      await backup(state,{...cfg,reactions:true},secret,pin,'backup-export',reactionBackup);
+      assert.equal((await openReactions(context,readFileSync(join(reactionBackup,'reactions.bin')))).sequence,2);
+
       const hashes=[...new Set([...blocks.keys()].filter(path=>path.startsWith('blocks/')).map(path=>path.slice(7)))].slice(0,2);
       assert.equal(hashes.length,2);
       const batch=await data('batch/'+current.digest+'/'+hashes.join('-'));
@@ -143,7 +199,7 @@ test('opt-in publisher upgrades an existing release and copies verified v2 depen
         const product=fileURLToPath(new URL('../../',import.meta.url));
         const liveHost='https://live.example',mirrorHost='https://mirror.example';
         exec('node',packageReader,product,join(state,'trust.json'),pageDir,origin,liveHost,mirrorHost+'/data/',
-          '--cloud-distribution','--history-attachments','--root');
+          '--cloud-distribution','--history-attachments','--root','--reactions');
         const {trustFingerprint}=await import('../../reader-v2/authenticity.mjs');
         const href=new URL(origin);
         href.searchParams.set('dataset',pin.dataset);
@@ -198,12 +254,15 @@ test('opt-in publisher upgrades an existing release and copies verified v2 depen
           await page.goto(href.href);
           await ready(page,current.manifest.revision);
           assert.deepEqual(publisher.current.published.history,[approved.translations,[]]);
+          assert.equal(await observe('3',[['1200509_001',3]]),true);
+          assert.equal((await send()).sequence,3);
+          await page.locator('.reactionChip').getByText('反應 3',{exact:true}).waitFor();
           blocked=true;
           disconnect?.();
           exec('python3',fixture,repo,'C','1');
           await publisher.publish(publisher.current.manifest.generation);
           const third=join(dir,'backup-third');
-          assert.equal((await backup(state,cfg,secret,pin,'backup-export',third)).exported,publisher.current.manifest.revision);
+          assert.equal((await backup(state,{...cfg,reactions:true},secret,pin,'backup-export',third)).exported,publisher.current.manifest.revision);
           blocks.clear();
           for(const row of readdirSync(third,{recursive:true,withFileTypes:true})){
             if(!row.isFile())continue;
@@ -212,7 +271,9 @@ test('opt-in publisher upgrades an existing release and copies verified v2 depen
           }
           const advanced=publisher.current;
           await new Promise(resolve=>setTimeout(resolve,2500));
-          await upload({base,token,plan:releasePlan(advanced.manifest.revision,blocks),blobs:blocks,fetcher});
+          const primaryBlocks=new Map(blocks);
+          primaryBlocks.delete('reactions.bin');
+          await upload({base,token,plan:releasePlan(advanced.manifest.revision,primaryBlocks),blobs:primaryBlocks,fetcher});
           blocked=false;
           await ready(page,advanced.manifest.revision);
           // A fresh context must open even with the primary unavailable.
@@ -223,6 +284,7 @@ test('opt-in publisher upgrades an existing release and copies verified v2 depen
           await fallbackPage.goto(href.href);
           await ready(fallbackPage,advanced.manifest.revision);
           assert.ok(readbacks>0);
+          await fallbackPage.locator('.reactionChip').getByText('反應 3',{exact:true}).waitFor();
           await fallbackContext.close();
         }finally{await browser.close();}
       }

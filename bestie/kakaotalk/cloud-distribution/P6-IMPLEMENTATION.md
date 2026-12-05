@@ -42,3 +42,20 @@
 - **跨版本媒體**。新可信 head 改變時逐列檢查訊息仍可見、正文版本與媒體種類。既有元件在等待新參照時不開新的 CDN 請求，比對到相同參照時保留 DOM。權限失效、內容變更、離線、備援來源、無媒體描述或驗證失敗時卸載。播放中的影片另由元件自行按 URL 到期時間停止。Chromium 與 WebKit 的已簽署 fixture 均驗到同一原圖元素跨版，且原圖只請求一次。實體 Safari、跨版的長影片與虛擬列表整列卸載重新進場仍需驗證。
 - **WebKit fixture**。用合成 HTTPS origin 模擬公開 Reader Shell，透過測試攔截把本機已簽署 Live 的實際 bytes 原樣交給瀏覽器，沿用 publisher pin、P5 proof 及媒體封套。兩引擎均驗到新簽署版本、原圖及收回預覽。測試沒有發請求到真正的 CDN。
 - **部署剩餘**。本次候選的 Reaction 僅接 Live 同源 SSE，現有公開分發的 Cloudflare WebSocket 路徑尚未接入，故公開站不具 Reaction 增量。公開 Reaction 還需核准並完成 Cloudflare 獨立序列的儲存、認證上傳和 UAT。貼圖與 Reaction 圖檔須取得各自權利人的發布範圍與清冊，之後才可核准素材 Pages 部署。照片影片仍需內容範圍核准與真實公開 UAT。所有候選在正式環境仍待主控審查。
+
+## P6 公網候選
+
+### Reaction 公開分發
+
+- 現有 uploader 以相同資料集憑證和本機請求計數上限傳送 Reaction。上傳前以已釘選發布者和已確認主資料集世代驗證 checkpoint、增量及序號。Reaction 使用獨立確認檔與退避。重試同一內容可重入，未變更時沒有上傳。主資料上限仍是每日 15,000 個本機請求，Reaction 在共用計數達 12,000 時暫停並等下一 UTC 日。
+- 現有 DO 另存最新 checkpoint 與前一版增量，採 SQLite 單列原子替換。僅認證 ingest 可改寫。資料集相同世代必須前進；切換世代需錨定已確認的最新正文版本。既有資料集容量限制仍適用，沒有新增 DO 綁定、R2、長連線或付費功能。
+- 既有 WebSocket 同時承載正文通知與 `type: "reactions"`。重連先重送最新提示。Reader 按目前可信世代及本機序號定向 HTTPS 補件，落後且基準不等於 N−1 時回完整 checkpoint，同一序號可回 204。每份資料照原發布者 pin 驗簽。未取得可驗 Reaction 時仍可顯示正文。
+- GitHub 備援匯出在既有正文備援週期中一併寫入最新、已驗證的 `reactions.bin`。HTTPS 讀回獨立核對簽章、資料集、世代與摘要。缺檔、驗簽失敗或版本較舊不阻塞已驗證的正文備援。只有 Reaction 變動時也沿用既有備援時間窗合併發布，所以備援可能落後 Cloudflare。
+- Switches 預設關閉。Live 與備援使用私有設定 `reactions:true`，認證 uploader 另用 `KAKAO_CLOUD_REACTIONS=1`，Reader 包裝加 `--reactions`。首次公開測試只接獨立合成 dataset、Worker 及 Pages origin。關閉 switches 可停止 Reaction 分發，原有正文可信序列不改變。
+
+### 驗證與仍待授權
+
+- 本機 Workerd／SQLite DO 與 WebKit 合成測試通過認證閘門、WebSocket 分類、同一條連線接收更新、重連通知、DO 重載後資料保留、增量與 checkpoint 選擇、無變更上傳去重，以及阻斷主站後的已簽署備援冷開。Chromium 的本輪 Worker＋瀏覽器整合重跑遇本機磁碟 ENOSPC。獨立的 Chromium 與 WebKit 簽署媒體端到端均已通過，驗到新版到達時原圖未重抓，影片持續播放且保留進度。
+- 現有 Wrangler OAuth 有 Pages Write，缺 Workers Scripts Write。公網 UAT 尚未部署。既有隔離 Worker 需授權短效 Workers Editor 或 Workers Scripts Write，若另建全新 Worker 則依 Cloudflare 權限模型需 Workers Admin。合成 ingest secret 由本機產生並透過部署工具讀取。真實媒體只使用另有明確分享範圍的資料，不用正式資料集代替 UAT。[Cloudflare Workers 角色](https://developers.cloudflare.com/workers/authorization/workers/)。
+- 仍缺可執行原生新增、取消、切換與歸零的已授權隔離房間。合成結果檢查了每個流程及缺列保留，不能推定官方 App 的實際語義。未改動現有聊天室以製造事件。
+- 4449906 完整清冊與發布授權仍未確認。現有已識別的 Reaction 素材也需權利人確認授權範圍。兩類均保留標籤。原生證據、安全限制、公開 UAT 與實機 Safari 未完成前不可切換正式環境。

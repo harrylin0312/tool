@@ -50,7 +50,7 @@ Pages 使用 Direct Upload，平台顯示的 Source `da9bc35` 是部署指令當
 - **引用統計與空欄**。2942 版原生明確引用的可跳轉目標為 235 筆（原生帶目標共 240 筆）。隔離完整重抓 4,985 則另找到 926 筆可解析討論串根、無明確引用欄位的關聯。兩個實際截圖例能精確對上原生目標；926 是關聯數，沒有逐筆人工標記或配對。前端在缺明確原生引用時使用實際討論串根，並隱藏空翻譯欄。`60b9de9` 已經過 UAT 和正式同一案例。
 - **根網址解鎖**。`f4d6eb5e` 缺 Fragment 時狀態提示不準確，且同頁補上 Fragment 沒有重新初始化。已在固定舊部署重現。`c8e7ea7` 加入清楚提示、本機貼入入口及 hashchange 重載。乾淨手機尺寸 WebKit 以完整正式連結驗簽並建立 WebSocket，也確認錯誤 pin 被拒絕。
 - **P6 原生媒體調查**。[系統事件、訊息類型、貼圖與反應](cloud-distribution/P6-MEDIA-ANALYSIS.md)及[去識別清單](cloud-distribution/P6-MEDIA-INVENTORY.csv)記錄目前唯讀證據、容量與授權邊界。[照片與影片直載調查](cloud-distribution/P6-MEDIA-ANALYSIS.md#照片與影片直接從-kakao-cdn-載入)已核對兩引擎、影片 Range、約 72 小時的網址期限及加密參照限制。
-- **P6 候選交付**。[實作與隔離驗收](cloud-distribution/P6-IMPLEMENTATION.md)記錄通知、媒體跨版保留、素材接線及 Reaction 同源 Live 簽署對帳。公開 Worker 路徑、素材授權與正式部署仍待審查。
+- **P6 候選交付**。[實作與隔離驗收](cloud-distribution/P6-IMPLEMENTATION.md)記錄通知、媒體跨版保留、素材接線及 Reaction 同源 Live 簽署對帳。公開 Worker、認證 uploader、WebSocket 與加密備援候選已接入。公網 UAT 等待隔離 Worker 部署權限，素材授權與正式切換仍待審查。
 - **媒體風險與界線**。現有 P2 投影排除原生附件全文。新照片與影片樣本可由瀏覽器直接向 Kakao 載入。實作前須核准分享授權及版號綁定的加密簽署參照，並處理到期與收回。禁止把含存取參數的網址寫入公開資產、日誌或 Git。貼圖參照包含檔名及原生標籤，指定項目已驗到素材，仍須確認發布權利。
 
 ## 運行、監控和回退

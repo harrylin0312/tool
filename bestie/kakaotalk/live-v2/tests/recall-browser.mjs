@@ -39,9 +39,11 @@ with Repository(sys.argv[2], initialize=True, witness=sys.argv[3]) as repo:
   def ref(path): return "https://talk.kakaocdn.net/"+path+"?credential=synthetic&expires=1900000000&signature=synthetic"
   put('message',{'id':'9007199254740996','body':'','type':2,'scope':1,'author':'42','sent_at':1795840003,
                  'attachment':json.dumps({'thumbnailUrl':ref('test-thumb'),'url':ref('test-original')})})
+  put('message',{'id':'9007199254740998','body':'','type':3,'scope':1,'author':'42','sent_at':1795840003,
+                 'attachment':json.dumps({'url':ref('test-video')})})
  root=object_id('10','message','9007199254740993')
  repo.translate(root,'zh-Hant',1,'fixture translated secret')
- print(json.dumps({'root':root,'child':object_id('10','message','9007199254740994'),'media':object_id('10','message','9007199254740996')}))
+ print(json.dumps({'root':root,'child':object_id('10','message','9007199254740994'),'media':object_id('10','message','9007199254740996'),'video':object_id('10','message','9007199254740998')}))
 `,product,repo,witness],{env,encoding:'utf8'}));
     const plan=join(dir,'plan.json');
     writeFileSync(plan,JSON.stringify({repo,witness,port,readerOrigin:'https://127.0.0.1:'+port}),{mode:0o600});
@@ -53,7 +55,7 @@ with Repository(sys.argv[2], initialize=True, witness=sys.argv[3]) as repo:
       writeFileSync(file,JSON.stringify({...JSON.parse(readFileSync(file)),...patch}));
     }
     const {dataset}=JSON.parse(readFileSync(join(state,'publisher/config.json')));
-    writeFileSync(join(state,'media-approved.json'),JSON.stringify({dataset,ids:[ids.media]}),{mode:0o600});
+    writeFileSync(join(state,'media-approved.json'),JSON.stringify({dataset,ids:[ids.media,ids.video]}),{mode:0o600});
     manage('once');
     server=spawn('python3',['-B',join(product,'live-v2/worker.py'),'serve',state],{env,stdio:['ignore','pipe','ignore']});
     let running=false;
@@ -66,6 +68,10 @@ with Repository(sys.argv[2], initialize=True, witness=sys.argv[3]) as repo:
         origin:'https://127.0.0.1:'+port,username:'reader',password:readFileSync(join(state,'access.key'),'utf8').trim(),
     }});
     const cdn=[];
+    const videoFile=join(dir,'synthetic.mp4');
+    execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=96x64:rate=12',
+      '-t','15','-c:v','libx264','-movflags','+faststart',videoFile]);
+    const movie=readFileSync(videoFile);
     const syntheticOrigin='https://reader.example';
     const localOrigin='https://127.0.0.1:'+port;
     const localResponse=path=>new Promise((resolve,reject)=>{
@@ -80,6 +86,8 @@ with Repository(sys.argv[2], initialize=True, witness=sys.argv[3]) as repo:
     });
     await context.route('**/*',async route=>{
       const url=new URL(route.request().url());
+      if(url.protocol==='blob:')return route.continue();
+
       if(engine===webkit&&url.origin===syntheticOrigin){
         if(url.pathname.endsWith('/versions'))return route.fulfill({status:404});
         return route.fulfill(await localResponse(url.pathname));
@@ -87,6 +95,13 @@ with Repository(sys.argv[2], initialize=True, witness=sys.argv[3]) as repo:
       if(url.origin!=='https://talk.kakaocdn.net')return route.continue();
       assert.equal(route.request().headers().referer,undefined);
       cdn.push(new URL(route.request().url()).pathname);
+      if(url.pathname==='/test-video'){
+        const range=/^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range??'');
+        if(!range)return route.fulfill({contentType:'video/mp4',body:movie,headers:{'accept-ranges':'bytes'}});
+        const start=Number(range[1]),end=range[2]?Math.min(Number(range[2]),movie.length-1):movie.length-1;
+        return route.fulfill({status:206,contentType:'video/mp4',body:movie.subarray(start,end+1),
+          headers:{'accept-ranges':'bytes','content-range':'bytes '+start+'-'+end+'/'+movie.length}});
+      }
       const fixture=new Uint8Array(32*32*3).fill(127);
       const body=execFileSync('ffmpeg',['-v','error','-f','rawvideo','-pixel_format','rgb24','-video_size','32x32',
         '-i','pipe:0','-frames:v','1','-f','image2pipe','-vcodec','png','pipe:1'],{input:fixture});
@@ -98,6 +113,11 @@ with Repository(sys.argv[2], initialize=True, witness=sys.argv[3]) as repo:
     await article(ids.root).waitFor();
     await article(ids.media).getByRole('button',{name:'查看原圖 1'}).waitFor({timeout:8000});
     assert.equal(cdn.includes('/test-original'),false);
+    assert.equal(cdn.includes('/test-video'),false);
+    await article(ids.video).getByRole('button',{name:'▶ 影片'}).click();
+    const video=await article(ids.video).locator('video').elementHandle();
+    await page.waitForFunction(el=>el.currentTime>0.25,video,{timeout:8000});
+    const beforeTime=await video.evaluate(el=>el.currentTime);
     await article(ids.media).getByRole('button',{name:'查看原圖 1'}).click();
     await page.waitForFunction(()=>document.querySelector('dialog[open] img')?.naturalWidth>0,{},{timeout:7000})
       .catch(error=>{console.log(engine.name(),cdn);throw error;});
@@ -120,6 +140,7 @@ with Repository(sys.argv[2],witness=sys.argv[3]) as repo:
     await page.getByText('next signed revision',{exact:true}).waitFor({state:'attached',timeout:10000});
     assert.equal(await item.evaluate(image=>image===document.querySelector('dialog[open] img')),true);
     assert.equal(cdn.filter(path=>path==='/test-original').length,1);
+    assert.ok(await video.evaluate((el,time)=>el.isConnected&&!el.paused&&el.currentTime>=time,beforeTime));
     await page.getByRole('button',{name:'關閉'}).click();
     assert.equal(await article(ids.root).locator('.original').textContent(),'這則訊息已收回');
     assert.equal(await article(ids.root).locator('.translation').count(),0);
@@ -135,7 +156,7 @@ with Repository(sys.argv[2],witness=sys.argv[3]) as repo:
     await article(ids.child).locator('.quoteOriginal').waitFor();
     assert.equal(await article(ids.child).locator('.quoteOriginal').textContent(),'這則訊息已收回');
     console.log(JSON.stringify({fixture:true,originalHidden:true,translationHidden:true,
-        quoteHidden:true,searchHidden:true,threadNavigable:true,stableId:true}));
+        quoteHidden:true,searchHidden:true,threadNavigable:true,stableId:true,mediaContinuity:true}));
 } finally {
     await browser.close();
     if(server&&server.exitCode===null&&server.signalCode===null){

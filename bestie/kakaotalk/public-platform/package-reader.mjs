@@ -29,7 +29,7 @@ assert(Array.isArray(pin.transitions) && pin.transitions.length > 0 && pin.trans
     Object.keys(step).sort().join(',') === 'generation,revision' &&
     /^[a-f0-9]{32}$/.test(step.generation) && typeof step.revision === 'string' && /^\d+$/.test(step.revision)));
 
-assert(options.every(value=>['--history-attachments','--cloud-distribution','--root'].includes(value)));
+assert(options.every(value=>['--history-attachments','--cloud-distribution','--root','--reactions'].includes(value)));
 const cloud=options.includes('--cloud-distribution');
 const history=options.includes('--history-attachments');
 const root=options.includes('--root');
@@ -52,7 +52,7 @@ if(mediaAssets){
 }
 const settings = 'export default ' + JSON.stringify({
     pin,primary:new URL(prefix+'/data/',live).href,eventsURL:events.href,backup:backup.href,
-    ...(history?{historyAttachments:true}:{}),...(mediaAssets?{mediaAssets}:{}),...(cloud?{eventsMode:'websocket'}:{}),
+    ...(history?{historyAttachments:true}:{}),...(options.includes('--reactions')?{reactions:true}:{}),...(mediaAssets?{mediaAssets}:{}),...(cloud?{eventsMode:'websocket'}:{}),
 }) + ';\n';
 const html = readFileSync(join(product, 'reader-v2/index.html'), 'utf8');
 assert(html.includes('connect-src https:;'));

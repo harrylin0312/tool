@@ -3,9 +3,11 @@ import {DurableObject} from 'cloudflare:workers';
 const digestRE=/^[a-f0-9]{64}$/;
 const fileRE=/^(?:blocks\/[a-f0-9]{64}|(?:events|signatures)\/[a-f0-9]{64}\.bin|history-attachments\/[a-f0-9]{64}\.json)$/;
 const batchRE=/^data\/batch\/([a-f0-9]{64})\/([a-f0-9]{64}(?:-[a-f0-9]{64}){1,7})$/;
+const reactionRead=/^data\/reactions\/(latest|[1-9][0-9]{0,14})$/;
 const versionRE=/^[1-9]\d{0,19}$/;
 const datasetRE=/^[a-f0-9]{32}$/;
 const cap=2*1024*1024;
+const reactionCap=1024*1024;
 const controlCap=96*1024;
 const streamingCap=48*1024;
 const fail=(status,error)=>Response.json({error},{status});
@@ -61,7 +63,7 @@ export default {
             if(request.method!=='GET')return fail(405,'method');
             if(!origin||!origins.includes(origin)||request.headers.has('Authorization')||
                request.headers.has('Cookie'))return fail(403,'origin');
-            if(route!=='versions'&&route!=='data/manifest.json'&&!fileRE.test(route.slice(5))&&!batchRE.test(route))return fail(404,'route');
+            if(route!=='versions'&&route!=='data/manifest.json'&&!fileRE.test(route.slice(5))&&!batchRE.test(route)&&!reactionRead.test(route))return fail(404,'route');
             if(route!=='versions'&&!route.startsWith('data/'))return fail(404,'route');
         }
         const object=env.CIPHER.get(env.CIPHER.idFromName(dataset));
@@ -82,6 +84,7 @@ export class CipherDistribution extends DurableObject {
         this.sql.exec('CREATE TABLE IF NOT EXISTS blobs (digest TEXT PRIMARY KEY, body BLOB NOT NULL, born INTEGER NOT NULL)');
         this.sql.exec('CREATE TABLE IF NOT EXISTS releases (digest TEXT PRIMARY KEY, revision TEXT NOT NULL, stamp INTEGER NOT NULL, files TEXT NOT NULL)');
         this.sql.exec('CREATE TABLE IF NOT EXISTS head (singleton INTEGER PRIMARY KEY, digest TEXT NOT NULL, revision TEXT NOT NULL, stamp INTEGER NOT NULL)');
+        this.sql.exec('CREATE TABLE IF NOT EXISTS reaction_head (singleton INTEGER PRIMARY KEY, generation TEXT NOT NULL, sequence INTEGER NOT NULL, anchor TEXT NOT NULL, digest TEXT NOT NULL, checkpoint BLOB NOT NULL, delta BLOB)');
         this.sql.exec('CREATE TABLE IF NOT EXISTS paths (name TEXT PRIMARY KEY, digest TEXT NOT NULL)');
     }
     one(query,...args){return this.sql.exec(query,...args).toArray()[0];}
@@ -92,6 +95,53 @@ export class CipherDistribution extends DurableObject {
         return {storageBytes,maxBytes,warningBytes,storageWarning:storageBytes>=warningBytes};
     }
     head(){return this.one('SELECT digest,revision,stamp FROM head WHERE singleton=1');}
+    reactionHead(){return this.one('SELECT generation,sequence,anchor,digest FROM reaction_head WHERE singleton=1');}
+    sendReactions(socket,head){
+        socket.send(JSON.stringify({type:'reactions',generation:head.generation,sequence:head.sequence}));
+    }
+    async publishReactions(request){
+        const raw=await readBounded(request,cap);
+        if(!raw)return fail(413,'reaction bound');
+        let generation,sequence,anchor,checkpoint,delta;
+        try{
+            const value=JSON.parse(new TextDecoder().decode(raw));
+            ({generation,sequence,anchor}=value);
+            if(typeof generation!=='string'||!datasetRE.test(generation)||!Number.isSafeInteger(sequence)||sequence<1||
+                typeof anchor!=='string'||!digestRE.test(anchor))return fail(400,'reaction scope');
+            const packet=(value,base)=>{
+                if(typeof value!=='string'||value.length>Math.ceil(reactionCap/3)*4)throw Error();
+                const bytes=Uint8Array.from(atob(value),char=>char.charCodeAt(0));
+                if(!bytes.length||bytes.length>reactionCap)throw Error();
+                const decoded=JSON.parse(new TextDecoder().decode(bytes));
+                if(!Array.isArray(decoded)||decoded.length!==6||decoded[0]!==1||decoded[1]!==sequence||decoded[2]!==base)
+                    throw Error();
+                return bytes;
+            };
+            checkpoint=packet(value.checkpoint,0);
+            delta=value.delta===null?null:packet(value.delta,sequence-1);
+            if(sequence===1&&delta)throw Error();
+        }catch{return fail(400,'reaction packet');}
+        const [checkpointHash,deltaHash]=await Promise.all([sha(checkpoint),delta?sha(delta):null]);
+        const digest=await sha(encoder.encode(JSON.stringify([checkpointHash,deltaHash])));
+        const outcome=this.ctx.storage.transactionSync(()=>{
+            const prior=this.reactionHead();
+            if(prior?.generation===generation&&prior.sequence===sequence)
+                return prior.digest===digest?{ready:true}:{code:409};
+            const main=this.head();
+            if(!main||main.digest!==anchor)return {code:409};
+            if(prior&&(prior.generation===generation?prior.sequence>=sequence:BigInt(prior.anchor)>=BigInt(main.revision)))
+                return {code:409};
+            const retained=this.one('SELECT length(checkpoint)+coalesce(length(delta),0) AS size FROM reaction_head WHERE singleton=1')?.size??0;
+            if(this.sql.databaseSize+Math.max(0,checkpoint.byteLength+(delta?.byteLength??0)-retained)>Number(this.env.MAX_BYTES))
+                return {code:507};
+            this.sql.exec('INSERT OR REPLACE INTO reaction_head VALUES (1,?,?,?,?,?,?)',
+                generation,sequence,main.revision,digest,checkpoint,delta);
+            return {ready:true,changed:true};
+        });
+        if(!outcome.ready)return fail(outcome.code,'reaction commit');
+        if(outcome.changed)for(const socket of this.ctx.getWebSockets())try{this.sendReactions(socket,{generation,sequence});}catch{}
+        return Response.json({generation,sequence,digest});
+    }
     async fetch(request){
         const route=new URL(request.url).pathname.split('/').slice(2).join('/');
         if(route==='versions'){
@@ -101,7 +151,18 @@ export class CipherDistribution extends DurableObject {
             this.ctx.acceptWebSocket(server);
             const latest=this.head();
             if(latest)server.send(JSON.stringify({revision:latest.revision,digest:latest.digest}));
+            const reactions=this.reactionHead();
+            if(reactions)this.sendReactions(server,reactions);
             return new Response(null,{status:101,webSocket:client});
+        }
+        if(route==='ingest/reactions'&&request.method==='POST')return this.publishReactions(request);
+        const reactions=reactionRead.exec(route);
+        if(reactions){
+            const prior=Number(reactions[1]);
+            const item=this.one('SELECT sequence, CASE WHEN sequence=?+1 THEN coalesce(delta,checkpoint) ELSE checkpoint END AS body FROM reaction_head WHERE singleton=1',Number.isFinite(prior)?prior:0);
+            if(!item)return fail(404,'missing reactions');
+            if(prior===item.sequence)return new Response(null,{status:204});
+            return new Response(item.body,{headers:{'Content-Type':'application/octet-stream','Cache-Control':'no-store'}});
         }
         const batch=batchRE.exec(route);
         if(batch){

@@ -20,7 +20,12 @@ const git=(step,dir,...args)=>{
 };
 const top=readdirSync(stage).sort();
 const optionalFolder=top.includes('history-attachments')?['history-attachments']:[];
-assert.deepEqual(top,['blocks','events',...optionalFolder,'manifest.json','signatures']);
+const reactionFile=top.includes('reactions.bin')?['reactions.bin']:[];
+assert.deepEqual(top,['blocks','events',...optionalFolder,'manifest.json',...reactionFile,'signatures']);
+for(const file of reactionFile){
+  const stat=lstatSync(join(stage,file));
+  assert(stat.isFile()&&stat.size>0&&stat.size<=1024*1024);
+}
 assert(lstatSync(join(stage,'manifest.json')).isFile());
 for(const folder of ['blocks','events','signatures',...optionalFolder]){
   const path=join(stage,folder);
@@ -54,6 +59,7 @@ try {
     assert(lstatSync(local).isDirectory());
     for(const file of readdirSync(join(stage,folder)))safeCopy(join(stage,folder,file),join(local,file));
   }
+  for(const file of reactionFile)safeCopy(join(stage,file),join(path,file));
   safeCopy(join(stage,'manifest.json'),join(path,'manifest.json'));
   git('stage',work,'add','--',destination);
   const changed=git('inspect',work,'diff','--cached','--name-only','-z').split('\0').filter(Boolean);
