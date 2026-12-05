@@ -32,3 +32,13 @@
 - `python3 live-v2/tests/translation-queue.py`、`python3 media-v2/reactions_test.py`。兩項既有佇列與三項反應候選驗收通過。
 - 瀏覽器針對性驗收使用 `reader-v2/tests/media-view-browser.mjs` 及 `live-v2/tests/recall-browser.mjs`。需 Playwright、ffmpeg 和 img2webp，390×844 下 Chromium 158 和 WebKit 27.2 的元件測試均通過縮圖順序、原圖、到期不請求、MP4 seek、卸載與加密 WebP 動畫。另在 Chromium 以本機 HTTPS／Live 跑通 P2、簽署媒體、Reader 點原圖，以及收回／引用／搜尋／討論串。相同端到端 fixture 在 WebKit 可驗證 head 並顯示原圖按鈕，但其 localhost／Basic Auth 測試未觀察到 CDN 攔截，無法宣告這一條網頁流程通過。影片、PNG 與 WebP 素材皆在暫存目錄合成，測試未向 Kakao 發送媒體請求。
 - 舊 `reader-v2/tests/browser.mjs` 的隔離 fixture 未提供目前 Reader 需要的 deployment export（如 `REVIEWED_AVATARS`）及正式信任初始化資料，無法作為本次完整產品通過證據。既有正式未改動。接續以可簽署 fixture 取代該舊 fixture 的網頁回歸，並集中安排 Safari 實機驗收。
+
+## 2026-12-05 候選續作
+
+- **Reaction Live 候選**。獨立於 P2 序列的同源 Live/SSE 路徑已接入，預設關閉。啟用後按 30 秒在主要工作後非同步啟動唯讀比對，子程序以低優先執行。若未有可重用快照，由現有來源規則建立穩定 DB/WAL 配對，以同一見證來源及房間雙 ID 在前後核對。此路徑不保留 Capture receipt 或改寫 transaction counter，以免與正式擷取競爭。未接入外部 Capture 的長存快照共用。
+- **續接**。單一原子檔同存本機對帳狀態、最新簽署加密 checkpoint 及可供前一序號套用的簽署增量。連線首開或錯過多次更新時取 checkpoint。已持有前版時取對應增量。資料集、世代及更新基準寫入 AEAD 與簽章用途。缺列及未配對均不當作歸零，同 revision 衝突也不發布。Reader 儲存每世代最高序號，回退封套不套用。無內容改變時不推通知、不發布，也不觸發 Reader 資料 GET。只有本機 revision 改變的情況仍可記錄進度。
+- **原生與合成證據**。12-05 兩次唯讀快照各可配對 1,052 列，沒有自然差異。前次已觀察 3 列既有訊息增加且 revision 前進。這兩輪未觀察到取消、切換、歸零或實機停機追趕。合成已簽署的序列驗過切換、精確基準增量、錯過版本以 checkpoint 追趕、重啟、明確空集合與重播拒絕。實機處理規則仍待隔離聊天室的受控原生操作。
+- **素材接線**。聊天窗及討論串可顯示已核准貼圖，或 Reaction 圖案及計數。沒有清冊、代碼不在簽署清冊、請求或驗證失敗時保留純文字，不推測圖案。Pages 打包可用 `KAKAO_MEDIA_ASSET_CONFIG` 指定清冊及已核定的貼圖訊息映射，CSP 只加該獨立素材站。再查 Kakao 官方目錄仍無法把 4449906 對應到正式整套清單。既有試驗樣本與查得的 Reaction 代碼均未具備重新發布授權，未新增任何原始素材。[Kakao 權利保護政策](https://talksafety.kakao.com/en/policy/protectrights)。
+- **跨版本媒體**。新可信 head 改變時逐列檢查訊息仍可見、正文版本與媒體種類。既有元件在等待新參照時不開新的 CDN 請求，比對到相同參照時保留 DOM。權限失效、內容變更、離線、備援來源、無媒體描述或驗證失敗時卸載。播放中的影片另由元件自行按 URL 到期時間停止。Chromium 與 WebKit 的已簽署 fixture 均驗到同一原圖元素跨版，且原圖只請求一次。實體 Safari、跨版的長影片與虛擬列表整列卸載重新進場仍需驗證。
+- **WebKit fixture**。用合成 HTTPS origin 模擬公開 Reader Shell，透過測試攔截把本機已簽署 Live 的實際 bytes 原樣交給瀏覽器，沿用 publisher pin、P5 proof 及媒體封套。兩引擎均驗到新簽署版本、原圖及收回預覽。測試沒有發請求到真正的 CDN。
+- **部署剩餘**。本次候選的 Reaction 僅接 Live 同源 SSE，現有公開分發的 Cloudflare WebSocket 路徑尚未接入，故公開站不具 Reaction 增量。公開 Reaction 還需核准並完成 Cloudflare 獨立序列的儲存、認證上傳和 UAT。貼圖與 Reaction 圖檔須取得各自權利人的發布範圍與清冊，之後才可核准素材 Pages 部署。照片影片仍需內容範圍核准與真實公開 UAT。所有候選在正式環境仍待主控審查。

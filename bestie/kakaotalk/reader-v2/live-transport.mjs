@@ -24,7 +24,7 @@ export function liveTransport({primary:primaryBase=null,backup=null,eventsMode='
   return {source,fallback:fallbackSource};
 }
 
-export function watchLive(reader,{eventsURL='./versions',eventsMode='sse'}={}){
+export function watchLive(reader,{eventsURL='./versions',eventsMode='sse',reactions=false}={}){
   if(eventsMode==='websocket')return watchCloud(reader,eventsURL);
   check(eventsMode==='sse','Invalid events mode');
   const versions=new URL(eventsURL,location.href);
@@ -39,7 +39,8 @@ export function watchLive(reader,{eventsURL='./versions',eventsMode='sse'}={}){
   function connect(){
     if(stream||typeof EventSource!=='function'||!navigator.onLine||document.hidden)return;
     const connection=stream=new EventSource(versions.href);
-    connection.onopen=()=>{polling(30000);refresh();};
+    connection.onopen=()=>{polling(30000);refresh();if(reactions)reader.refreshReactions?.();};
+    if(reactions)connection.addEventListener('reactions',()=>reader.refreshReactions?.());
     connection.onmessage=refresh;
     connection.onerror=()=>{
       if(stream!==connection)return;

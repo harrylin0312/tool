@@ -1,3 +1,5 @@
+import {openReactions,MAX_REACTION_PACKET} from './reaction-proof.mjs';
+import {openAssetLibrary,mountAsset} from './media-assets.mjs';
 import {mountMedia} from './media-view.mjs';
 import {mediaItemsFor} from './media-reference.mjs';
 import {historyAttachmentLoader} from './history-loader.mjs';
@@ -8,7 +10,7 @@ import {readReleaseIndex} from './release-index.mjs';
 import {createReader,readUnlockLink,scheduleRefresh} from './controller.mjs';
 import {validateProgress,readingStore} from './reading.mjs';
 import {MAX_BOOKMARK_IMPORT_BYTES,migrateBookmarks,resolveBookmarkImport} from './bookmarks.mjs';
-import {httpsSource} from './cache.mjs';
+import {httpsSource,fetchBytes} from './cache.mjs';
 import {DATA_BASE,SPECIAL_AUTHOR_IDS,LEGACY_BOOKMARK_SOURCES,REVIEWED_AVATARS} from './deployment.mjs';
 'use strict';
 const $=s=>document.querySelector(s),stream=$('#stream'),panel=$('#panel'),pb=$('#panelBody'),latest=$('#latest');
@@ -25,16 +27,24 @@ const find=id=>messageIndex.get(String(id));
 let mediaRecords=null,mediaDigest=null;
 const mountedMedia=new Map();
 function syncMedia(){
-  for(const [node,dispose] of mountedMedia){
-    if(!mediaRecords||!node.isConnected){dispose();mountedMedia.delete(node);}
+  const valid=message=>message?.inputVersion!=null&&!message.recalled&&!message.mediaRestricted&&message.presence==='observed';
+  for(const [node,mounted] of mountedMedia){
+    const message=find(node.dataset.nativeMedia);
+    const changed=mediaDigest===currentDigest&&JSON.stringify(mediaRecords?.get(message?.id))!==mounted.reference;
+    if(!mediaRecords||!node.isConnected||!valid(message)||message.inputVersion!==mounted.version||message.type!==mounted.kind||changed){
+      mounted.dispose();mountedMedia.delete(node);
+    }
   }
   if(!mediaRecords||mediaDigest!==currentDigest||!navigator.onLine)return;
   for(const node of stream.querySelectorAll('[data-native-media]')){
     const message=find(node.dataset.nativeMedia);
-    if(!message||mountedMedia.has(node))continue;
+    if(!valid(message)||mountedMedia.has(node))continue;
     const items=mediaItemsFor(message,mediaRecords,{verifiedOnline:true});
-    if(items)mountedMedia.set(node,mountMedia(node,message.type,items,{allow:()=>
-      navigator.onLine&&Boolean(mediaRecords)&&mediaDigest===currentDigest&&Boolean(find(message.id)&&!find(message.id).recalled)}));
+    if(!items)continue;
+    const reference=JSON.stringify(mediaRecords.get(message.id)),version=message.inputVersion;
+    const dispose=mountMedia(node,message.type,items,{allow:()=>
+      navigator.onLine&&Boolean(mediaRecords)&&mediaDigest===currentDigest&&valid(find(message.id))});
+    mountedMedia.set(node,{dispose,reference,version,kind:message.type});
   }
 }
 function clearMedia(){
@@ -42,6 +52,42 @@ function clearMedia(){
 }
 window.addEventListener('offline',clearMedia);
 new MutationObserver(()=>syncMedia()).observe(stream,{childList:true});
+let reactionRows=new Map(),assetLibrary=null,stickerCodes=Object.create(null);
+const mountedAssets=new Map();
+function syncAssets(){
+  for(const [node,mounted] of mountedAssets){
+    if(!node.isConnected){mounted();mountedAssets.delete(node);}
+  }
+  for(const node of stream.querySelectorAll('[data-native-assets]')){
+    const message=find(node.dataset.nativeAssets);
+    const valid=message&&!message.recalled&&!message.mediaRestricted&&message.presence==='observed';
+    const sticker=valid&&message.type==='sticker'?stickerCodes[message.id]:null;
+    const counts=valid?reactionRows.get(message.id)??[]:[];
+    const identity=JSON.stringify([sticker,counts,Boolean(assetLibrary)]);
+    if(node.dataset.renderedAssets===identity)continue;
+    mountedAssets.get(node)?.();
+    node.dataset.renderedAssets=identity;
+    node.replaceChildren();
+    const cleanups=[];
+    if(sticker&&assetLibrary){
+      const label=document.createElement('span');
+      label.textContent='貼圖';
+      node.append(label);
+      cleanups.push(mountAsset(label,sticker,assetLibrary,{allow:()=>node.isConnected}));
+    }
+    for(const [code,count] of counts){
+      const chip=document.createElement('span');
+      chip.className='reactionChip';
+      const artwork=document.createElement('span');
+      artwork.textContent='反應';
+      chip.append(artwork,document.createTextNode(' '+count));
+      node.append(chip);
+      if(assetLibrary)cleanups.push(mountAsset(artwork,code,assetLibrary,{allow:()=>node.isConnected}));
+    }
+    mountedAssets.set(node,()=>{for(const clean of cleanups)clean();});
+  }
+}
+new MutationObserver(syncAssets).observe(stream,{childList:true});
 const labels={image:'圖片',sticker:'貼圖',video:'影片',mic:'語音訊息',file:'檔案',unknown:'其他訊息'};
 const sort=(a,b)=>(a.d+a.time).localeCompare(b.d+b.time)||((a.epoch??0)-(b.epoch??0))||(a.nativeId&&b.nativeId?(BigInt(a.nativeId)<BigInt(b.nativeId)?-1:BigInt(a.nativeId)>BigInt(b.nativeId)?1:0):a.id.localeCompare(b.id));const name=m=>m.legacyAuthor??authors[m.a]?.n??'未知用戶';function avatarColor(id){
   if(!id)return '#555';
@@ -67,7 +113,7 @@ const localizedTranslation=text=>text.replace(
 const displayedTranslation=text=>chineseNicknames?localizedTranslation(text):text;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
 function toast(t){clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,2200)}
-function renderMessage(m,cont=false){if(m.type==='system')return `<div class="system" id="m-${m.id}">${esc(m.o)}</div>`;const threadReply=!m.recalled&&!m.hasNativeReply&&m.thread?find(m.thread):null;const q=threadReply||(m.reply?find(m.reply):null);const quote=q?`<div class="quoteWrap"><button class="quote" data-jump="${q.id}" aria-label="跳轉至被回覆訊息"><div class="quoteTitle">${threadReply?'給 '+esc(name(q))+' 的留言':'↳ '+esc(m.replySource||'回覆')+' '+esc(name(q))}</div><div class="quoteOriginal">${esc(q.mediaRestricted?'原訊息暫不可用':m.replyPreview||q.o||labels[q.type]||'其他訊息')}</div>${q.t&&!q.recalled&&!q.mediaRestricted?`<div class="quoteTranslation">${q.translationSource?`<span class="muted">${esc(q.translationSource)} · </span>`:''}${esc(displayedTranslation(q.t))}</div>`:''}</button></div>`:'';const missingQuote=!q&&(m.replyNative||m.replyPreview)?`<div class="quoteWrap"><div class="quote"><div class="quoteTitle">↳ 原訊息暫不可用</div><div class="quoteOriginal">${esc(m.replyPreview||'')}</div></div></div>`:'';const content=m.recalled?`<div class="original muted">${esc(m.o)}</div>`:m.type==='text'?`<div class="original">${esc(m.o)}</div>${m.t?.trim()?`<div class="translation">${m.translationSource?`<span class="muted">${esc(m.translationSource)} · </span>`:''}${esc(displayedTranslation(m.t))}</div>`:''}`:`<div class="media">${icon(labels[m.type]?m.type:'file')} ${esc(labels[m.type]||labels.unknown)}</div>${m.type==='image'||m.type==='video'?`<div class="nativeMedia" data-native-media="${m.id}"></div>`:''}`;const count=threadCounts.get(m.id)||0;return `<article class="msg${cont?' cont':''}" id="m-${m.id}">${cont?'<div class="avatarSpacer"></div>':avatar(m)}<div class="body">${cont?'':`<div class="author">${esc(name(m))}${m.historical?' <span class="muted">· 歷史紀錄</span>':''}</div>`}<div class="line"><div class="bubble" data-message="${m.id}" tabindex="0" aria-label="${esc(name(m))} 的訊息，長按或按 Enter 開啟操作">${quote}${missingQuote}${content}</div><span class="time">${saved.has(m.id)?icon('saved'):''}${m.time}</span></div>${count&&!view?`<button class="thread" data-thread="${m.id}" aria-label="開啟討論串，${count} 則回覆">${icon('reply')} ${count}</button>`:''}</div></article>`}
+function renderMessage(m,cont=false){if(m.type==='system')return `<div class="system" id="m-${m.id}">${esc(m.o)}</div>`;const threadReply=!m.recalled&&!m.hasNativeReply&&m.thread?find(m.thread):null;const q=threadReply||(m.reply?find(m.reply):null);const quote=q?`<div class="quoteWrap"><button class="quote" data-jump="${q.id}" aria-label="跳轉至被回覆訊息"><div class="quoteTitle">${threadReply?'給 '+esc(name(q))+' 的留言':'↳ '+esc(m.replySource||'回覆')+' '+esc(name(q))}</div><div class="quoteOriginal">${esc(q.mediaRestricted?'原訊息暫不可用':m.replyPreview||q.o||labels[q.type]||'其他訊息')}</div>${q.t&&!q.recalled&&!q.mediaRestricted?`<div class="quoteTranslation">${q.translationSource?`<span class="muted">${esc(q.translationSource)} · </span>`:''}${esc(displayedTranslation(q.t))}</div>`:''}</button></div>`:'';const missingQuote=!q&&(m.replyNative||m.replyPreview)?`<div class="quoteWrap"><div class="quote"><div class="quoteTitle">↳ 原訊息暫不可用</div><div class="quoteOriginal">${esc(m.replyPreview||'')}</div></div></div>`:'';const content=m.recalled?`<div class="original muted">${esc(m.o)}</div>`:m.type==='text'?`<div class="original">${esc(m.o)}</div>${m.t?.trim()?`<div class="translation">${m.translationSource?`<span class="muted">${esc(m.translationSource)} · </span>`:''}${esc(displayedTranslation(m.t))}</div>`:''}`:`<div class="media">${icon(labels[m.type]?m.type:'file')} ${esc(labels[m.type]||labels.unknown)}</div>${m.type==='image'||m.type==='video'?`<div class="nativeMedia" data-native-media="${m.id}"></div>`:''}`;const count=threadCounts.get(m.id)||0;return `<article class="msg${cont?' cont':''}" id="m-${m.id}">${cont?'<div class="avatarSpacer"></div>':avatar(m)}<div class="body">${cont?'':`<div class="author">${esc(name(m))}${m.historical?' <span class="muted">· 歷史紀錄</span>':''}</div>`}<div class="line"><div class="bubble" data-message="${m.id}" tabindex="0" aria-label="${esc(name(m))} 的訊息，長按或按 Enter 開啟操作">${quote}${missingQuote}${content}<div class="nativeAssets" data-native-assets="${m.id}"></div></div><span class="time">${saved.has(m.id)?icon('saved'):''}${m.time}</span></div>${count&&!view?`<button class="thread" data-thread="${m.id}" aria-label="開啟討論串，${count} 則回覆">${icon('reply')} ${count}</button>`:''}</div></article>`}
 const CHUNK=240, WINDOW_ROWS=3*CHUNK;
 let firstRow=0,lastRow=0,rows=[],mainAnchor=null,currentDigest=null,currentGeneration=null;
 let unread=new Set(),unreadUnknown=false,divider=null,coldPosition=true,openingDigest=null;
@@ -562,7 +608,8 @@ function applyReaderState({phase,visible,recovery,percent,media,digest}){
     if(digest===currentDigest){mediaRecords=media;mediaDigest=digest;syncMedia();}
     return;
   }
-  if(phase==='error'||(phase==='ready'&&(visible?.digest!==currentDigest||visible.state!=='network')))clearMedia();
+  if(phase==='ready'&&visible?.generation!==currentGeneration)reactionRows=new Map();
+  if(phase==='error'||(phase==='ready'&&(visible?.generation!==currentGeneration||!visible.primary)))clearMedia();
   if(phase==='arrivals'){
     if(currentDigest===visible.digest)showProgress(visible);
     return;
@@ -595,6 +642,7 @@ function applyReaderState({phase,visible,recovery,percent,media,digest}){
   else coldPosition=false;
   currentDigest=visible.digest;
   currentGeneration=visible.generation;
+  if(switched)void reader?.refreshReactions?.();
   performance.mark('reader-render-start');
   const bottom=atBottom()&&!view&&!unread.size;
   const prior=anchor(),previousRows=rows,loaded=rows[firstRow]?.id,loadedEnd=rows[lastRow-1]?.id,hasTail=lastRow===rows.length;
@@ -607,7 +655,7 @@ function applyReaderState({phase,visible,recovery,percent,media,digest}){
     const moved=migrateBookmarks(JSON.parse(localStorage.getItem(migration.storageKey)??'[]'),visible.model.mappings,migration.sourceRef,messages);
     addMigratedBookmarks(moved);
   }catch{}
-  messageIndex=new Map(messages.map(m=>[m.id,m]));threadCounts=new Map();
+  messageIndex=new Map(messages.map(m=>[m.id,m]));syncMedia();syncAssets();threadCounts=new Map();
   for(const m of messages)if(m.thread)threadCounts.set(m.thread,(threadCounts.get(m.thread)||0)+1);
   if(view&&!find(view)){view=null;$('#backThread').hidden=true;$('#title').textContent='안 고독한 유지방';$('#status').textContent=readerStatus;}
   const resume=first?previousViewport():null;
@@ -714,6 +762,47 @@ if(unlock&&validPin){
   migrationReading=readingStore(dataset);
   reader=createReader({...unlock,...transport,authenticate,loadHistoryAttachment,reading:migrationReading,
     specialAuthorId:SPECIAL_AUTHOR_IDS[dataset]??null,onState:applyReaderState});
+  if(pin&&liveSettings.reactions===true&&liveSettings.eventsMode!=='websocket'){
+    let sequence=0,generation=null,pending=false,again=false;
+    const importKey=()=>crypto.subtle.importKey('spki',Uint8Array.from(pin.spki.match(/../g),part=>parseInt(part,16)),
+      {name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+    reader.refreshReactions=async()=>{
+      if(!currentGeneration||!navigator.onLine)return;
+      if(pending){again=true;return;}
+      pending=true;
+      const selected=currentGeneration;
+      if(selected!==generation){generation=selected;sequence=0;}
+      try{
+        const packet=await fetchBytes(new URL('./data/reactions.bin'+(sequence?'?after='+sequence:''),location.href),MAX_REACTION_PACKET,
+          AbortSignal.timeout(5000),'same-origin');
+        const value=await openReactions({dataset,generation:selected,secret,publicKey:await importKey(),expectedBase:sequence,after:Math.max(sequence,(load('-reaction-floor-'+selected,0)||0)-1)},packet);
+        if(currentGeneration!==selected)return;
+        sequence=value.sequence;
+        save('-reaction-floor-'+selected,sequence);
+        if(value.base){
+          for(const [id,,counts] of value.changes){
+            if(counts.length)reactionRows.set(id,counts);
+            else reactionRows.delete(id);
+          }
+        }else reactionRows=new Map(value.current.map(([id,,counts])=>[id,counts]));
+        syncAssets();
+      }catch{}
+      finally{pending=false;if(again){again=false;void reader.refreshReactions();}}
+    };
+  }
+  if(pin&&liveSettings.mediaAssets){
+    const {origin,manifest,signature,expectedManifest,stickers}=liveSettings.mediaAssets;
+    void (async()=>{
+      try{
+        if(!Array.isArray(manifest)||manifest.length>128*1024||!Array.isArray(signature)||signature.length!==64)return;
+        const publisher=await crypto.subtle.importKey('spki',Uint8Array.from(pin.spki.match(/../g),part=>parseInt(part,16)),
+          {name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+        assetLibrary=await openAssetLibrary({origin,manifest:Uint8Array.from(manifest),signature:Uint8Array.from(signature),
+          expectedManifest,publisher,scope:dataset,secret});
+        stickerCodes=stickers??Object.create(null);syncAssets();
+      }catch{}
+    })();
+  }
   unlock=null;
   if(pin)watchLive(reader,liveSettings);
   else scheduleRefresh(reader);

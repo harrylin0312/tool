@@ -163,14 +163,14 @@ async function prefetchBlocks(source,digest,required,blocks,cached){
 }
 
 export class ReaderSession {
-  #secret; #dataset; #cache; #source; #fallback; #authenticate; #current=null; #floor=null; #validate; #unreadable=null; #queue=Promise.resolve(); #pending=new Map();
+  #secret; #dataset; #cache; #source; #fallback; #authenticate; #primary=false; #current=null; #floor=null; #validate; #unreadable=null; #queue=Promise.resolve(); #pending=new Map();
   constructor({dataset,secret,cache,source,fallback=null,authenticate=null,validate=()=>{}}) {
     check(validDataset(dataset)&&validSecret(secret),'Missing dataset or key');
     this.#dataset=dataset;this.#secret=secret;this.#cache=cache;this.#source=source;this.#validate=validate;this.#authenticate=authenticate;this.#fallback=fallback;
   }
   refresh({offline=false,onStage=()=>{},expectedDigest=null}={}) {
     if(!offline&&expectedDigest&&this.#current?.digest===expectedDigest)
-      return Promise.resolve({state:'network',snapshot:this.#current});
+      return Promise.resolve({state:'network',snapshot:this.#current,primary:this.#primary});
     const key=offline?'offline':expectedDigest??'current';
     if(this.#pending.has(key))return this.#pending.get(key);
     const next=this.#queue.then(async()=>{
@@ -281,7 +281,8 @@ export class ReaderSession {
       if(this.#current)freshness(this.#current.manifest,manifest,this.#current.digest,digest);
       if(this.#authenticate&&cachedView?.digest===digest&&storedDigest===digest){
         performance.measure('reader-download',{start:downloadStarted,duration:downloaded});
-        return {state:'network',snapshot:cachedView,primary:source===this.#source};
+        this.#primary=source===this.#source;
+        return {state:'network',snapshot:cachedView,primary:this.#primary};
       }
       const proofStarted=performance.now();
       const proof=this.#authenticate?await source.proof(digest):undefined;
@@ -341,7 +342,8 @@ export class ReaderSession {
       this.#floor={manifest,digest,proofVersion};
       this.#current=snapshot;
       performance.measure('reader-download',{start:downloadStarted,duration:downloaded});
-      return {state:'network',snapshot,primary:source===this.#source};
+      this.#primary=source===this.#source;
+      return {state:'network',snapshot,primary:this.#primary};
     } catch(error) {
       if(retry&&error instanceof CacheConflict)return this.#refresh(offline,onStage,source,false);
       if(error instanceof CacheAuthenticationError)throw error;

@@ -18,7 +18,7 @@ execFileSync('sh',[join(root,'reader-v2/pack.sh'),site]);
 const stagedCount=readdirSync(join(site,'reader-v2/backgrounds')).length;
 assert.equal(stagedCount,25);
 assert.deepEqual(readFileSync(join(site,'snapshot-v2/protocol.mjs')),readFileSync(join(root,'snapshot-v2/protocol.mjs')));
-assert.deepEqual(readdirSync(join(site,'reader-v2')).sort(),['adapter.mjs','arrival-chain.mjs','arrivals.mjs','authenticity.mjs','backgrounds','bookmarks.mjs','cache.mjs','controller.mjs','deployment.mjs','history-attachment.mjs','history-loader.mjs','index.html','live-settings.mjs','live-transport.mjs','media-attachment.mjs','media-reference.mjs','media-view.mjs','publication-proof.mjs','reading.mjs','release-index.mjs','sw.js','ui.mjs']);
+assert.deepEqual(readdirSync(join(site,'reader-v2')).sort(),['adapter.mjs','arrival-chain.mjs','arrivals.mjs','authenticity.mjs','backgrounds','bookmarks.mjs','cache.mjs','controller.mjs','deployment.mjs','history-attachment.mjs','history-loader.mjs','index.html','live-settings.mjs','live-transport.mjs','media-assets.mjs','media-attachment.mjs','media-reference.mjs','media-view.mjs','publication-proof.mjs','reaction-proof.mjs','reading.mjs','release-index.mjs','sw.js','ui.mjs']);
 execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost',
   '-addext','subjectAltName=IP:127.0.0.1','-keyout',join(temp,'key'),'-out',join(temp,'cert')],{stdio:'ignore'});
 chmodSync(join(temp,'key'),0o600);

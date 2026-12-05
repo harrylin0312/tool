@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {generateKeyPairSync} from 'node:crypto';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {reactionLive} from '../reaction-live.mjs';
+import {openReactions} from '../../reader-v2/reaction-proof.mjs';
+
+test('reaction restart, missing row, newer explicit zero and replay protection',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'reaction-fixture-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const {privateKey:key,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+  const spki=publicKey.export({format:'der',type:'spki'});
+  const config={dataset:'a'.repeat(32),generation:'b'.repeat(32),secret:'c'.repeat(64),key,spki:spki.toString('hex')};
+  const verify=await crypto.subtle.importKey('spki',spki,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+  const id='message_'+'1'.repeat(64),unpaired='message_'+'2'.repeat(64),visible=new Set([id]);
+  const sample=(revision,counts)=>({generation:config.generation,rows:[[id,revision,counts],[unpaired,'1',[['1200509_029',9]]]]});
+  const first=await reactionLive(root,config);
+  assert.equal(await first.update(sample('1',[['1200509_029',3]]),visible),true);
+  assert.equal(await first.update({generation:config.generation,rows:[]},visible),false);
+  const restarted=await reactionLive(root,config);
+  assert.deepEqual(restarted.packet,first.packet);
+  assert.equal(await restarted.update(sample('2',[['1200509_001',2]]),visible),true);
+  assert.equal(await restarted.update(sample('2',[]),visible),false);
+  assert.equal(await restarted.update(sample('3',[]),visible),true);
+  const open=options=>openReactions({...config,publicKey:verify,...options},restarted.packet);
+  assert.deepEqual(await open(),{sequence:3,base:0,current:[],changes:[[id,'3',[]]]});
+  const delta=await openReactions({...config,publicKey:verify,after:2,expectedBase:2},restarted.since(2));
+  assert.deepEqual(delta,{sequence:3,base:2,current:[],changes:[[id,'3',[]]]});
+  assert.deepEqual(restarted.since(1),restarted.packet);
+  assert.equal(await restarted.update(sample('3',[]),visible),false);
+  await assert.rejects(open({after:3}),/older/);
+  await assert.rejects(open({generation:'e'.repeat(32)}),/signature/);
+});

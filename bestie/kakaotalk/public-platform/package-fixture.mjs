@@ -91,7 +91,7 @@ await release(join(liveRoot,'3'),first+2);
 if(cloudDataset)await release(join(liveRoot,'4'),first+3);
 const pin={dataset,spki,digest:initial.digest,generation,revision:String(first),end:initial.end,
     transitions:[{generation,revision:'1'}]};
-for(const file of ['index.html','ui.mjs','media-reference.mjs','media-attachment.mjs','media-view.mjs','deployment.mjs','controller.mjs','adapter.mjs','history-attachment.mjs','history-loader.mjs','arrivals.mjs',
+for(const file of ['index.html','ui.mjs','media-reference.mjs','media-attachment.mjs','media-view.mjs','media-assets.mjs','reaction-proof.mjs','deployment.mjs','controller.mjs','adapter.mjs','history-attachment.mjs','history-loader.mjs','arrivals.mjs',
     'reading.mjs','bookmarks.mjs','cache.mjs','authenticity.mjs','release-index.mjs','publication-proof.mjs','arrival-chain.mjs','live-transport.mjs','sw.js','backgrounds']){
     cpSync(join(source,'reader-v2',file),join(frontend,'reader-v2',file),{recursive:true});
 }

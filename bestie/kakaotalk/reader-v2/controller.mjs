@@ -37,11 +37,20 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
       return;
     }
     const load=snapshot.arrivalIndex?.loadMedia;
-    if(!load||!source.block||mediaJob?.digest===snapshot.digest)return;
+    if(!load||!source.block){
+      mediaJob=null;
+      onState({phase:'media',digest:snapshot.digest,media:null});
+      return;
+    }
+    if(mediaJob?.digest===snapshot.digest)return;
     const job=mediaJob={digest:snapshot.digest};
     void load(source.block).then(media=>{
       if(mediaJob===job&&visible?.digest===job.digest)onState({phase:'media',digest:job.digest,media});
-    }).catch(()=>{});
+    }).catch(()=>{
+      if(mediaJob!==job||visible?.digest!==job.digest)return;
+      mediaJob=null;
+      onState({phase:'media',digest:job.digest,media:null});
+    });
   }
   function unreadState(){
     if(!reading||!visible)return {};
@@ -142,7 +151,7 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
         if(visible?.generation!==manifest.generation)progress=null;
       }
       visible={model,digest,revision:manifest.revision,generation:manifest.generation,
-        watermark,state:result.state,arrivals:[]};
+        watermark,primary:!offline&&result.primary===true,state:result.state,arrivals:[]};
       if(cursor?.generation!==manifest.generation)cursor={generation:manifest.generation,watermark};
       if(reading){
         await updateProgress(visible,current=>current);

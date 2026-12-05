@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
+import { get } from 'node:https';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const [product]=process.argv.slice(2);
@@ -65,8 +66,25 @@ with Repository(sys.argv[2], initialize=True, witness=sys.argv[3]) as repo:
         origin:'https://127.0.0.1:'+port,username:'reader',password:readFileSync(join(state,'access.key'),'utf8').trim(),
     }});
     const cdn=[];
+    const syntheticOrigin='https://reader.example';
+    const localOrigin='https://127.0.0.1:'+port;
+    const localResponse=path=>new Promise((resolve,reject)=>{
+      const req=get(localOrigin+path,{rejectUnauthorized:false,headers:{Authorization:'Basic '+Buffer.from(
+        'reader:'+readFileSync(join(state,'access.key'),'utf8').trim()).toString('base64')}},res=>{
+        const chunks=[];
+        res.on('data',chunk=>chunks.push(chunk));
+        res.on('end',()=>resolve({status:res.statusCode,headers:{'content-type':res.headers['content-type']??'text/plain'},
+          body:Buffer.concat(chunks)}));
+      });
+      req.on('error',reject);
+    });
     await context.route('**/*',async route=>{
-      if(new URL(route.request().url()).origin!=='https://talk.kakaocdn.net')return route.continue();
+      const url=new URL(route.request().url());
+      if(engine===webkit&&url.origin===syntheticOrigin){
+        if(url.pathname.endsWith('/versions'))return route.fulfill({status:404});
+        return route.fulfill(await localResponse(url.pathname));
+      }
+      if(url.origin!=='https://talk.kakaocdn.net')return route.continue();
       assert.equal(route.request().headers().referer,undefined);
       cdn.push(new URL(route.request().url()).pathname);
       const fixture=new Uint8Array(32*32*3).fill(127);
@@ -75,7 +93,7 @@ with Repository(sys.argv[2], initialize=True, witness=sys.argv[3]) as repo:
       await route.fulfill({contentType:'image/png',body});
     });
     const page=await context.newPage();
-    await page.goto(manage('url'),{waitUntil:'domcontentloaded'});
+    await page.goto(engine===webkit?manage('url').replace(localOrigin,syntheticOrigin):manage('url'),{waitUntil:'domcontentloaded'});
     const article=id=>page.locator(`article[id="m-${id}"]`);
     await article(ids.root).waitFor();
     await article(ids.media).getByRole('button',{name:'查看原圖 1'}).waitFor({timeout:8000});
@@ -84,6 +102,24 @@ with Repository(sys.argv[2], initialize=True, witness=sys.argv[3]) as repo:
     await page.waitForFunction(()=>document.querySelector('dialog[open] img')?.naturalWidth>0,{},{timeout:7000})
       .catch(error=>{console.log(engine.name(),cdn);throw error;});
     assert.ok(cdn.includes('/test-thumb')&&cdn.includes('/test-original'));
+    const before=readFileSync(join(state,'live-head.json'));
+    const item=await page.locator('dialog[open] img').elementHandle();
+    execFileSync('python3',['-B','-c',`
+import sys
+sys.path.insert(0,sys.argv[1]+'/native-v2')
+from core.repository import Repository
+with Repository(sys.argv[2],witness=sys.argv[3]) as repo:
+ with repo.transaction(write=True):
+  repo.put('10','message',{'id':'9007199254740997','body':'next signed revision','type':1,'author':'42','scope':1,'sent_at':1795840004},'fixture',False)
+`,product,repo,witness],{env});
+    for(let attempt=0;readFileSync(join(state,'live-head.json')).equals(before);attempt++){
+      assert.ok(attempt<50,'Live did not publish the next trusted fixture revision');
+      await delay(100);
+    }
+    await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await page.getByText('next signed revision',{exact:true}).waitFor({state:'attached',timeout:10000});
+    assert.equal(await item.evaluate(image=>image===document.querySelector('dialog[open] img')),true);
+    assert.equal(cdn.filter(path=>path==='/test-original').length,1);
     await page.getByRole('button',{name:'關閉'}).click();
     assert.equal(await article(ids.root).locator('.original').textContent(),'這則訊息已收回');
     assert.equal(await article(ids.root).locator('.translation').count(),0);

@@ -1,3 +1,6 @@
+import {reactionLive} from './reaction-live.mjs';
+import {adapt} from '../reader-v2/adapter.mjs';
+import {projection} from '../snapshot-v2/protocol.mjs';
 import {execFile,spawn} from 'node:child_process';
 import {createPrivateKey,createHash,timingSafeEqual} from 'node:crypto';
 import {createReadStream,existsSync,readFileSync,statSync,unlinkSync} from 'node:fs';
@@ -64,6 +67,33 @@ async function main(){
     }
     log('sse',{clients:clientSet.size,ms:Math.round(performance.now()-mark)});
   };
+  const reactionsEnabled=config.reactions===true&&Boolean(config.reactionCapture||config.capture);
+  const reactionSource=fileURLToPath(new URL('./reaction-source.py',import.meta.url));
+  let reactionLane=null,reactionGeneration=null,reactionBusy=false,nextReaction=0;
+  function reconcileReactions(now){
+    if(!reactionsEnabled||reactionBusy||now<nextReaction||!release.current)return;
+    nextReaction=now+30000;
+    reactionBusy=true;
+    void (async()=>{
+      try{
+        const {generation}=release.current.manifest;
+        if(reactionGeneration!==generation){
+          reactionLane=await reactionLive(root,{dataset:publisher.dataset,generation,secret,key,spki:release.spki});
+          reactionGeneration=generation;
+        }
+        const {stdout}=await exec('nice',['-n','10','python3',reactionSource,root],
+          {timeout:5000,maxBuffer:2*1024*1024});
+        if(stopping||release.current.manifest.generation!==generation)return;
+        const visible=new Set(adapt(projection(release.current.view)).messages
+          .filter(row=>!row.historical&&!row.recalled&&!row.mediaRestricted&&row.presence==='observed').map(row=>row.id));
+        if(await reactionLane.update(JSON.parse(stdout),visible)){
+          for(const response of clientSet)
+            if(!response.write('event: reactions\ndata: update\n\n'))response.destroy();
+        }
+      }catch{log('reaction',{state:'retry'});}
+      finally{reactionBusy=false;}
+    })();
+  }
   let translatorRetryAfter=0;
   function startTranslator(){
     if(!config.translator||translator||performance.now()<translatorRetryAfter)return;
@@ -156,8 +186,15 @@ async function main(){
         res.writeHead(200,{'Content-Type':'application/octet-stream'}).end(release.current.envelope);
         return;
       }
+      if(path==='/reader-v2/data/reactions.bin'&&reactionsEnabled){
+        const after=/^\?after=([1-9]\d{0,14})$/.exec(req.url.slice(path.length));
+        const packet=reactionGeneration===release.current?.manifest.generation?
+          reactionLane?.since(Number(after?.[1]??0)):null;
+        if(!packet)return res.writeHead(404).end();
+        return res.writeHead(200,{'Content-Type':'application/octet-stream'}).end(packet);
+      }
       if(path==='/reader-v2/live-settings.mjs'){
-        const setting={pin,backup:config.backupURL??null,historyAttachments:config.historyAttachments===true};
+        const setting={pin,backup:config.backupURL??null,historyAttachments:config.historyAttachments===true,reactions:reactionsEnabled,mediaAssets:config.mediaAssets??null};
         res.writeHead(200,{'Content-Type':'text/javascript'}).end('export default '+JSON.stringify(setting)+';');
         return;
       }
@@ -165,7 +202,7 @@ async function main(){
       const encrypted=path?.match(/^\/reader-v2\/data\/(blocks\/[a-f0-9]{64}|history-attachments\/[a-f0-9]{64}\.json|(?:events|signatures)\/[a-f0-9]{64}\.bin)$/);
       if(encrypted){file=join(publisher.dest,encrypted[1]);type='application/octet-stream';}
       else if(path==='/reader-v2/'||path==='/reader-v2/index.html'){file=join(assets,'reader-v2/index.html');type='text/html; charset=utf-8';}
-      else if(/^\/(?:reader-v2\/(?:ui|deployment|controller|adapter|history-attachment|history-loader|arrivals|reading|bookmarks|cache|authenticity|live-transport|release-index|publication-proof|arrival-chain|media-reference|media-attachment|media-view)\.mjs|reader-v2\/sw\.js|snapshot-v2\/protocol\.mjs)$/.test(path)){
+      else if(/^\/(?:reader-v2\/(?:ui|deployment|controller|adapter|history-attachment|history-loader|arrivals|reading|bookmarks|cache|authenticity|live-transport|release-index|publication-proof|arrival-chain|media-reference|media-attachment|media-view|media-assets|reaction-proof)\.mjs|reader-v2\/sw\.js|snapshot-v2\/protocol\.mjs)$/.test(path)){
         file=join(assets,path);type='text/javascript';
       } else if(/^\/reader-v2\/backgrounds\/(manifest\.json|bg-(?:0[1-9]|1[0-2])(?:-thumb)?\.webp)$/.test(path)){
         file=join(assets,path);type=path.endsWith('.json')?'application/json':'image/webp';
@@ -233,7 +270,7 @@ async function main(){
       atomic(root,'trust.json',JSON.stringify({dataset:manifest.dataset,spki:release.spki,
         revision:manifest.revision,generation:manifest.generation,digest,end:manifest.end,transitions:manifest.transitions}),{exclusive:true});
     }
-    if(mode==='serve'&&!stopping)await delay(350);
+    if(mode==='serve'&&!stopping){reconcileReactions(tick);await delay(350);}
   } while(mode==='serve'&&!stopping);
   translator?.stdin.end();
   if(mode==='once'&&(!release.current||lastCapture==='retry'||lastPublish==='retry'))process.exitCode=1;

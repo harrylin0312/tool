@@ -37,17 +37,30 @@ const mapPath=file=>root&&file.startsWith('reader-v2/')?file.slice('reader-v2/'.
 const prefix=cloud?'/'+pin.dataset:'';
 const events=new URL(prefix+'/versions',live);
 if(cloud)events.protocol='wss:';
+const assetConfig=process.env.KAKAO_MEDIA_ASSET_CONFIG;
+const mediaAssets=assetConfig?JSON.parse(readFileSync(assetConfig,'utf8')):null;
+let assetOrigin='';
+if(mediaAssets){
+    const origin=new URL(mediaAssets.origin);
+    assert(origin.protocol==='https:'&&origin.href===origin.origin+'/');
+    assert(Array.isArray(mediaAssets.manifest)&&mediaAssets.manifest.length<=128*1024&&
+        Array.isArray(mediaAssets.signature)&&mediaAssets.signature.length===64&&
+        /^[a-f0-9]{64}$/.test(mediaAssets.expectedManifest));
+    assert(Object.entries(mediaAssets.stickers??{}).every(([id,code])=>
+        /^message_[a-f0-9]{64}$/.test(id)&&/^4449906\.emot_\d{3}$/.test(code)));
+    assetOrigin=' '+origin.origin;
+}
 const settings = 'export default ' + JSON.stringify({
     pin,primary:new URL(prefix+'/data/',live).href,eventsURL:events.href,backup:backup.href,
-    ...(history?{historyAttachments:true}:{}),...(cloud?{eventsMode:'websocket'}:{}),
+    ...(history?{historyAttachments:true}:{}),...(mediaAssets?{mediaAssets}:{}),...(cloud?{eventsMode:'websocket'}:{}),
 }) + ';\n';
 const html = readFileSync(join(product, 'reader-v2/index.html'), 'utf8');
 assert(html.includes('connect-src https:;'));
-const fixedHTML = html.replace('connect-src https:;', "connect-src 'self' " + live.origin + ' ' + backup.origin + (cloud?' '+events.origin:'') + ';');
+const fixedHTML = html.replace('connect-src https:;', "connect-src 'self' " + live.origin + ' ' + backup.origin + (cloud?' '+events.origin:'') + assetOrigin + ';');
 const worker = readFileSync(join(product, 'reader-v2/sw.js'), 'utf8');
 const versionExpression = /const VERSION='([^']+)';/;
 assert(versionExpression.test(worker));
-const indexAssets = ['reader-v2/ui.mjs','reader-v2/media-reference.mjs','reader-v2/media-attachment.mjs','reader-v2/media-view.mjs', 'reader-v2/deployment.mjs', 'reader-v2/controller.mjs',
+const indexAssets = ['reader-v2/ui.mjs','reader-v2/media-reference.mjs','reader-v2/media-attachment.mjs','reader-v2/media-view.mjs','reader-v2/media-assets.mjs','reader-v2/reaction-proof.mjs', 'reader-v2/deployment.mjs', 'reader-v2/controller.mjs',
     'reader-v2/adapter.mjs', 'reader-v2/history-attachment.mjs', 'reader-v2/history-loader.mjs', 'reader-v2/arrivals.mjs', 'reader-v2/reading.mjs', 'reader-v2/bookmarks.mjs',
     'reader-v2/cache.mjs', 'reader-v2/authenticity.mjs','reader-v2/release-index.mjs','reader-v2/publication-proof.mjs','reader-v2/arrival-chain.mjs', 'reader-v2/live-transport.mjs',
     'reader-v2/backgrounds/manifest.json', 'snapshot-v2/protocol.mjs'];
