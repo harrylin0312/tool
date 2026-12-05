@@ -68,3 +68,7 @@
 - 公網部署需對既有 `kakao-cipher-p5-uat` 授予短效 Editor／Workers Scripts Write。先比對生效設定並保存回退版本，沿用既有 Worker 和 DO。只以合成或已核准公開範圍的資料驗證增量、同一 WebSocket、斷線追趕、HTTPS 加密備援、無變更不發布及 12,000／15,000 請求保護。正式服務及 P5 排程不參與測試。[Cloudflare Worker 權限](https://developers.cloudflare.com/workers/authorization/workers/)。
 - 原生 Reaction 請使用者提供可控制的隔離聊天室名稱及一則合成測試訊息。對同一則原本無反應的訊息，依序新增、改成另一款、取消至零，每步待唯讀快照確認再繼續。離線追趕則在隔離 Reader 暫離時做一次變更，重連後核對。缺列仍保留未知，須藉同一訊息新版 revision 和明確空清單證實歸零。
 - Safari 實機集中在公網連結與核准樣本就緒後。一次完成圖片及相簿原圖、影片跳轉、跨版持續播放、到期提示、貼圖標籤、Reaction 增量及離線回線。4449906 完整清冊與素材發布權利仍未確認，未授權素材保持標籤。既有 Kakao 樣本的讀取驗證授權不延伸為公開部署。
+
+### UAT Worker 已部署
+
+既有 UAT Worker 已啟用版本 `a9f68a32-a4b7-4917-bfd1-8a6ce9cced1c`，程式基準 `68eb4367ce3d1f4bfdf82ea2f186681a5c363541`，回退版本 `7989dd31-674b-48e8-a249-1d81caeccf5e`。Wrangler 因 Mac 暫存寫入不足失敗，改用 Cloudflare 版本 API，逐項比對原綁定及生效設定後才啟用。原 512 MiB 上限、CIPHER、資料集、Origin、ingest secret 與 2,500 ms 最小提交間隔保留。公網冒煙確認正文 Manifest HTTP 200、新 Reaction 路由回 404「missing reactions」、未授權 ingest 回 401。Reaction 尚未灌入或啟用前端。公網增量、媒體、GitHub 備援與 Safari 驗收仍待隔離資料及分享範圍就緒。正式環境未切換。
