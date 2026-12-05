@@ -17,11 +17,16 @@ assert(front.pathname==='/'&&live.pathname==='/'&&backup.pathname.endsWith('/'))
 assert.equal(new Set([front.origin,live.origin,backup.origin]).size,3);
 const source=resolve(product), out=resolve(output);
 const at=path=>import(pathToFileURL(join(source,path)));
-const {encryptSegment,random,sealManifest,sha}=await at('snapshot-v2/protocol.mjs');
-const {sealAttachment}=await at('reader-v2/history-attachment.mjs');
+const {consume,encryptSegment,random,sealManifest,sha}=await at('snapshot-v2/protocol.mjs');
+const {sealAttachment,sealReusableAttachment}=await at('reader-v2/history-attachment.mjs');
 const withHistory=process.env.KAKAO_TEST_HISTORY_ATTACHMENT==='1';
 const withReactions=process.env.KAKAO_TEST_REACTIONS==='1';
 const {sealReactions}=await at('reader-v2/reaction-proof.mjs');
+const {approvedMedia}=await at('reader-v2/media-reference.mjs');
+const {sealMedia}=await at('reader-v2/media-attachment.mjs');
+const {writeArrivalChain}=await at('reader-v2/arrival-chain.mjs');
+const {encodeReleaseIndex}=await at('reader-v2/release-index.mjs');
+const {encodePublicationPayload}=await at('reader-v2/publication-proof.mjs');
 const {sealArrivals}=await at('reader-v2/arrivals.mjs');
 const {signaturePayload,trustFingerprint}=await at('reader-v2/authenticity.mjs');
 
@@ -55,12 +60,37 @@ async function release(target,n){
             precision:'unknown',timestamp:null,
         },
     }}];
-    const messageId=n=>'message_'+String(n).repeat(64);
+    const messageId=n=>'message_'+n.toString(16).repeat(64);
     if(withReactions)records.push({section:'object',value:{
         object:{id:reactionId,native_id:'4',kind:'message',input_version:'1',version:'1',presence:'observed',
             data:{type:'1',scope:'1',sent_at:'1700000004',body:'合成反應驗收'}},
         reply:null,thread_member:null,translations:[],
     }});
+    const media=[];
+    if(withReactions){
+        const add=(id,type,body,status='0')=>records.push({section:'object',value:{
+            object:{id:messageId(id),native_id:String(id),kind:'message',input_version:'1',version:'1',presence:'observed',
+                data:{type,body,status,scope:'1',sent_at:String(1700000000+id)}},
+            reply:null,thread_member:null,translations:[],
+        }});
+        const url=(path,expires=1900000000)=>'https://talk.kakaocdn.net/p6-fixture/'+path+
+            '?credential=synthetic&expires='+expires+'&signature=synthetic';
+        add(5,'0',JSON.stringify({feedType:4,members:[{nickName:'合成測試者'}]}));
+        add(6,'2','');
+        add(7,'27','');
+        add(8,'3','');
+        add(9,'20','');
+        for(const [id,kind,raw] of [
+            [6,'image',{url:url('original'),thumbnailUrl:url('thumbnail')}],
+            [7,'image',{imageUrls:[url('album-a'),url('album-b',1700000000)],
+                thumbnailUrls:[url('album-a-thumb'),url('album-b-thumb',1700000000)]}],
+            [8,'video',{url:url('movie')}],
+        ]){
+            if(id===6&&n>=first+3)continue;
+            media.push({id:messageId(id),inputVersion:'1',kind,items:approvedMedia(kind,raw)});
+        }
+        if(n>=first+3)add(10,'0',JSON.stringify({feedType:14,logId:6,hidden:true}),'5');
+    }
     if(withHistory)for(const id of [2,3]){
         records.push({section:'object',value:{
             object:{id:messageId(id),native_id:String(id),kind:'message',input_version:'1',version:'1',presence:'observed',
@@ -83,15 +113,36 @@ async function release(target,n){
     const manifest={protocol:1,dataset,generation,revision,end:revision,publishedAt:new Date().toISOString(),
         transitions:[{generation,revision:'1'}],checkpoint,deltas:[]};
     const envelope=await sealManifest(manifest,secret),digest=await sha(envelope);
-    const index=await sealArrivals({dataset,manifest,digest},secret,{version:1,start:'0',events:[]});
+    const events={version:1,start:'0',events:[]};
+    const store=(hash,bytes)=>put(target,'blocks/'+hash,bytes);
+    const history=withHistory?[[[records[0].value.id,revision,
+        await sha(new TextEncoder().encode(records[0].value.data.body)),'合成歷史譯文 '+revision]],
+        [[messageId(3),messageId(2),'1','1','manual-review']]]:null;
+    let index,payload;
+    if(withReactions){
+        const chain=await writeArrivalChain(manifest,events,secret,store);
+        const mediaBytes=await sealMedia({context:{...manifest,digest},secret,privateKey:historyKey},media);
+        const mediaHash=await sha(mediaBytes);
+        store(mediaHash,mediaBytes);
+        let attachment=null;
+        if(history){
+            const historyBytes=await sealReusableAttachment({...manifest,secret},history);
+            attachment=[await sha(historyBytes),historyBytes.length];
+            store(attachment[0],historyBytes);
+        }
+        index=encodeReleaseIndex(chain,attachment,[mediaHash,mediaBytes.length]);
+        const snapshot=await consume(envelope,secret,dataset,hash=>readFileSync(join(target,'blocks',hash)));
+        payload=encodePublicationPayload(snapshot,await sha(index),attachment?.[0]??null);
+    }else{
+        index=await sealArrivals({dataset,manifest,digest},secret,events);
+        payload=signaturePayload(manifest,digest,await sha(index));
+        if(history)put(target,'history-attachments/'+digest+'.json',await sealAttachment({
+            manifest,digest,secret,privateKey:historyKey,
+        },history));
+    }
     put(target,'manifest.json',envelope);
     put(target,'events/'+digest+'.bin',index);
-    put(target,'signatures/'+digest+'.bin',sign('sha256',signaturePayload(manifest,digest,await sha(index)),
-        {key:pair.privateKey,dsaEncoding:'ieee-p1363'}));
-    if(withHistory)put(target,'history-attachments/'+digest+'.json',await sealAttachment({
-        manifest,digest,secret,privateKey:historyKey,
-    },[[[records[0].value.id,revision,await sha(new TextEncoder().encode(records[0].value.data.body)),
-        '合成歷史譯文 '+revision]],[[messageId(3),messageId(2),'1','1','manual-review']]]));
+    put(target,'signatures/'+digest+'.bin',sign('sha256',payload,{key:pair.privateKey,dsaEncoding:'ieee-p1363'}));
     if(withReactions){
         const sequence=n-first+1;
         const counts=sequence===3?[]:[[sequence===2?'1200509_001':'1200509_029',sequence]];

@@ -79,3 +79,11 @@
 - 現有合成 Pages 指向 `kakao-cipher-v3-isolated`，公網 Reaction 路由仍回 `404 route`。相對地 `kakao-cipher-p5-uat` 已有新路由，但該 Worker 目前唯一允許的是既有真實 UAT dataset。為避免合成計數或新 publisher 污染其序列，公網技術驗收需限定合成 Worker 與合成 dataset。既有 Pages 權限足夠，待合成 Worker 的短效 Editor 權限。這輪未寫入公網。
 - 正式 Live 健康快照當下為在線、來源擷取就緒、repository 與 pipeline 均 `ready`。工作區和服務資料在同一 APFS Data volume，讀值約 136–146 MiB，先前已發生 ENOSPC，無法判定具備備份、WAL 或暫存尖峰所需的餘裕。僅清理本輪乾跑空目錄、無憑證的臨時部署程式及合成檢查自動暫存，未處理正式資料、素材、見證、spool 或回退檔。正式 P5 程序未重啟。
 - 需集中協作的項目仍為原生隔離聊天室的新增、切換與取消至零，素材權利人與公開分享範圍，以及合成公網連結備妥後的 Safari 實機。圖片、影片、貼圖及跨版本播放的先前隔離瀏覽器證據保留。此次本機合成簽署結果不等同完整公網驗收。
+
+### 公網合成媒體發布包已驗簽
+
+- APFS Data volume 現有約 24 GiB 可用，工作區與正式資料共用。正式 Live 健康摘要起初短暫回報 repository busy，重查已回 `ready`，服務在線且來源擷取就緒。本輪未清理磁碟、重啟服務或修改 P5 排程。
+- 合成包擴至四份已簽署 v2 正文版本、四份 Reaction checkpoint、三份增量及備援。每個 Reaction ingest anchor 和對應正文 digest 一致。合成資料含群組通知、單圖、相簿、影片、貼圖類型、已過期項及第四版收回。以 Reader 真實驗證流程讀回四版與備援，確認過期 URL 未進封套、第四版停止發布已收回媒體參照。CDN 測試路徑只供瀏覽器 fixture 攔截，沒有請求 Kakao 真實媒體或發布其網址。
+- Chromium 因 ENOSPC 中斷的 Worker 整合已在 `c9480f6` 補跑通過，沒有重複。既有隔離瀏覽器的播放、原圖、CDN Range 與快取驗收仍有效。本次合成包的驗簽不代表所有較新媒體案例已在公網完成。
+- `kakao-cipher-v3-isolated` 尚需資源限定的短效 Editor。現有 Wrangler OAuth 仍只有 Pages Write，沒有 Workers Scripts Write。合成 Worker、Pages 及 GitHub 合成備援均未更新，尚無 P6 公網驗收連結。隔離資料命名空間、加密 pin 及可信序列須與真實 UAT 分開。正式部署尚待公網與主控驗收。[Cloudflare Worker 權限](https://developers.cloudflare.com/workers/authorization/workers/)。
+- 待使用者協作集中在隔離房原生 Reaction 新增、切換與取消至零，素材使用範圍與發布授權，以及取得公網合成連結後的 Safari 實機驗收。4449906 在官方目錄未核對到完整清冊，實際使用 Reaction 素材尚無對外發布授權。未授權素材留在純標籤，不影響合成簽署方案。[Kakao 權利保護](https://talksafety.kakao.com/en/policy/protectrights)。

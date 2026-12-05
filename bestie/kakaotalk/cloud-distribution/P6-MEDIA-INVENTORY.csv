@@ -1,113 +1,113 @@
-category,asset_code,visual_label,format,width,height,alpha,animated,bytes,frame_count,cycle_ms,loop_count,message_code_observations,reaction_count,asset_evidence,reader_release_rights,rights_review_date,publication_status
-sticker,4449906.emot_007,白兔粉紅心,WebP,360,360,True,True,396900,20,1800,4,1,,native reference and decoded animation,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_029,紅心,PNG,180,180,True,False,2692,1,,,573,9385,PNG parsed and image matched,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_036,,PNG,180,180,True,False,3045,1,,,77,609,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_021,,,,,,,,,,,137,462,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200281_009,,PNG,180,180,True,False,4815,1,,,74,330,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_001,笑臉,PNG,180,180,True,False,5108,1,,,102,329,PNG parsed and image matched,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_034,,,,,,,,,,,101,293,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200283_027,粉紅角色,PNG,180,180,True,False,11546,1,,,67,226,PNG parsed and image matched,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_028,,PNG,180,180,True,False,4587,1,,,55,220,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_004,,,,,,,,,,,45,193,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200283_034,藍色角色,PNG,180,180,True,False,10057,1,,,59,177,PNG parsed and image matched,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200281_001,,,,,,,,,,,21,150,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400261_031,,,,,,,,,,,40,148,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_006,,,,,,,,,,,26,146,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_011,,,,,,,,,,,17,105,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_005,,PNG,180,180,True,False,5028,1,,,23,99,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_107,,PNG,180,180,True,False,4884,1,,,46,96,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_008,,PNG,180,180,True,False,6882,1,,,28,93,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_007,,,,,,,,,,,19,85,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_055,,,,,,,,,,,3,67,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_024,,,,,,,,,,,20,66,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400244_031,,,,,,,,,,,12,65,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200282_001,,,,,,,,,,,11,55,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_030,,,,,,,,,,,21,54,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_032,,,,,,,,,,,21,54,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_027,,PNG,180,180,True,False,3966,1,,,15,50,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_033,,,,,,,,,,,19,48,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_037,,,,,,,,,,,14,47,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_002,,,,,,,,,,,14,45,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_025,,PNG,180,180,True,False,4464,1,,,10,44,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_031,,,,,,,,,,,17,44,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200282_020,,,,,,,,,,,9,43,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_023,,,,,,,,,,,13,37,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400754_009,,,,,,,,,,,8,31,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_026,,,,,,,,,,,7,28,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_099,,,,,,,,,,,6,27,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400346_028,,,,,,,,,,,8,27,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400731_016,,,,,,,,,,,7,24,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400754_002,,,,,,,,,,,7,21,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200282_026,,,,,,,,,,,10,18,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_009,,,,,,,,,,,6,18,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_014,,,,,,,,,,,7,18,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_110,,,,,,,,,,,5,18,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_013,,,,,,,,,,,3,17,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_078,,,,,,,,,,,2,17,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_114,,,,,,,,,,,2,17,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_108,,,,,,,,,,,2,16,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400193_001,,,,,,,,,,,4,16,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200281_015,,,,,,,,,,,3,15,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200283_036,,,,,,,,,,,6,15,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_017,,,,,,,,,,,4,15,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400754_003,,,,,,,,,,,4,15,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_003,,,,,,,,,,,7,14,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200281_005,,,,,,,,,,,4,13,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200283_008,,,,,,,,,,,5,11,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_012,,,,,,,,,,,3,11,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_070,,,,,,,,,,,2,11,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_038,,,,,,,,,,,4,10,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400731_001,,,,,,,,,,,3,10,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400754_028,,,,,,,,,,,3,10,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200283_025,,,,,,,,,,,1,9,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400349_007,,,,,,,,,,,4,9,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200281_035,,,,,,,,,,,2,8,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200282_025,,,,,,,,,,,4,8,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200282_036,,,,,,,,,,,1,8,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200283_031,,,,,,,,,,,3,8,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_113,,,,,,,,,,,3,8,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400731_003,,,,,,,,,,,3,8,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_111,,,,,,,,,,,1,7,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400100_022,,,,,,,,,,,2,7,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400130_027,,,,,,,,,,,3,7,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200282_029,,,,,,,,,,,3,6,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200282_037,,,,,,,,,,,4,6,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200283_030,,,,,,,,,,,1,6,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200389_015,,,,,,,,,,,3,6,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_039,,,,,,,,,,,1,6,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_059,,,,,,,,,,,2,6,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400668_001,,,,,,,,,,,2,6,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400697_003,,,,,,,,,,,3,6,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200281_004,,,,,,,,,,,1,5,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200283_028,,,,,,,,,,,2,5,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200283_029,,,,,,,,,,,2,5,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_112,,,,,,,,,,,1,5,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400107_003,,,,,,,,,,,2,5,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400255_013,,,,,,,,,,,2,5,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400299_007,,,,,,,,,,,2,5,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400598_022,,,,,,,,,,,2,5,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_081,,,,,,,,,,,2,4,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_106,,,,,,,,,,,1,4,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400100_028,,,,,,,,,,,1,4,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400255_014,,,,,,,,,,,2,4,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400560_005,,,,,,,,,,,2,4,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400731_017,,,,,,,,,,,2,4,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200385_019,,,,,,,,,,,3,3,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_016,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_056,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_065,,,,,,,,,,,2,2,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_080,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_082,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_109,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400257_006,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400556_003,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200390_031,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_073,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200509_076,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1200790_014,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400100_002,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400101_015,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400221_003,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400731_002,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400731_005,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights
-reaction,1400731_021,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights
+category,asset_code,visual_label,format,width,height,alpha,animated,bytes,frame_count,cycle_ms,loop_count,message_code_observations,reaction_count,asset_evidence,reader_release_rights,rights_review_date,publication_status,catalogue_or_rights_note
+sticker,4449906.emot_007,白兔粉紅心,WebP,360,360,True,True,396900,20,1800,4,1,,native reference and decoded animation,unconfirmed,2026-12-05,label_only_pending_rights,official_full_pack_not_verified
+reaction,1200509_029,紅心,PNG,180,180,True,False,2692,1,,,573,9385,PNG parsed and image matched,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_036,,PNG,180,180,True,False,3045,1,,,77,609,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_021,,,,,,,,,,,137,462,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200281_009,,PNG,180,180,True,False,4815,1,,,74,330,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_001,笑臉,PNG,180,180,True,False,5108,1,,,102,329,PNG parsed and image matched,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_034,,,,,,,,,,,101,293,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200283_027,粉紅角色,PNG,180,180,True,False,11546,1,,,67,226,PNG parsed and image matched,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_028,,PNG,180,180,True,False,4587,1,,,55,220,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_004,,,,,,,,,,,45,193,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200283_034,藍色角色,PNG,180,180,True,False,10057,1,,,59,177,PNG parsed and image matched,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200281_001,,,,,,,,,,,21,150,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400261_031,,,,,,,,,,,40,148,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_006,,,,,,,,,,,26,146,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_011,,,,,,,,,,,17,105,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_005,,PNG,180,180,True,False,5028,1,,,23,99,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_107,,PNG,180,180,True,False,4884,1,,,46,96,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_008,,PNG,180,180,True,False,6882,1,,,28,93,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_007,,,,,,,,,,,19,85,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_055,,,,,,,,,,,3,67,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_024,,,,,,,,,,,20,66,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400244_031,,,,,,,,,,,12,65,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200282_001,,,,,,,,,,,11,55,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_030,,,,,,,,,,,21,54,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_032,,,,,,,,,,,21,54,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_027,,PNG,180,180,True,False,3966,1,,,15,50,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_033,,,,,,,,,,,19,48,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_037,,,,,,,,,,,14,47,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_002,,,,,,,,,,,14,45,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_025,,PNG,180,180,True,False,4464,1,,,10,44,PNG structure checked,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_031,,,,,,,,,,,17,44,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200282_020,,,,,,,,,,,9,43,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_023,,,,,,,,,,,13,37,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400754_009,,,,,,,,,,,8,31,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_026,,,,,,,,,,,7,28,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_099,,,,,,,,,,,6,27,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400346_028,,,,,,,,,,,8,27,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400731_016,,,,,,,,,,,7,24,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400754_002,,,,,,,,,,,7,21,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200282_026,,,,,,,,,,,10,18,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_009,,,,,,,,,,,6,18,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_014,,,,,,,,,,,7,18,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_110,,,,,,,,,,,5,18,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_013,,,,,,,,,,,3,17,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_078,,,,,,,,,,,2,17,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_114,,,,,,,,,,,2,17,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_108,,,,,,,,,,,2,16,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400193_001,,,,,,,,,,,4,16,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200281_015,,,,,,,,,,,3,15,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200283_036,,,,,,,,,,,6,15,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_017,,,,,,,,,,,4,15,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400754_003,,,,,,,,,,,4,15,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_003,,,,,,,,,,,7,14,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200281_005,,,,,,,,,,,4,13,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200283_008,,,,,,,,,,,5,11,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_012,,,,,,,,,,,3,11,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_070,,,,,,,,,,,2,11,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_038,,,,,,,,,,,4,10,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400731_001,,,,,,,,,,,3,10,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400754_028,,,,,,,,,,,3,10,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200283_025,,,,,,,,,,,1,9,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400349_007,,,,,,,,,,,4,9,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200281_035,,,,,,,,,,,2,8,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200282_025,,,,,,,,,,,4,8,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200282_036,,,,,,,,,,,1,8,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200283_031,,,,,,,,,,,3,8,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_113,,,,,,,,,,,3,8,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400731_003,,,,,,,,,,,3,8,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_111,,,,,,,,,,,1,7,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400100_022,,,,,,,,,,,2,7,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400130_027,,,,,,,,,,,3,7,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200282_029,,,,,,,,,,,3,6,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200282_037,,,,,,,,,,,4,6,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200283_030,,,,,,,,,,,1,6,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200389_015,,,,,,,,,,,3,6,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_039,,,,,,,,,,,1,6,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_059,,,,,,,,,,,2,6,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400668_001,,,,,,,,,,,2,6,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400697_003,,,,,,,,,,,3,6,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200281_004,,,,,,,,,,,1,5,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200283_028,,,,,,,,,,,2,5,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200283_029,,,,,,,,,,,2,5,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_112,,,,,,,,,,,1,5,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400107_003,,,,,,,,,,,2,5,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400255_013,,,,,,,,,,,2,5,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400299_007,,,,,,,,,,,2,5,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400598_022,,,,,,,,,,,2,5,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_081,,,,,,,,,,,2,4,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_106,,,,,,,,,,,1,4,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400100_028,,,,,,,,,,,1,4,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400255_014,,,,,,,,,,,2,4,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400560_005,,,,,,,,,,,2,4,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400731_017,,,,,,,,,,,2,4,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200385_019,,,,,,,,,,,3,3,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_016,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_056,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_065,,,,,,,,,,,2,2,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_080,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_082,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_109,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400257_006,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400556_003,,,,,,,,,,,1,2,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200390_031,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_073,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200509_076,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1200790_014,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400100_002,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400101_015,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400221_003,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400731_002,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400731_005,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
+reaction,1400731_021,,,,,,,,,,,1,1,count only,unconfirmed,2026-12-05,label_only_pending_rights,external_publication_not_verified
