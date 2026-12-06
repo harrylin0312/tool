@@ -7,7 +7,11 @@ const potluck={id:'prw6wJGJroI',duration:2026,language:'en',label:'英文',
  title:'BESTie 聚餐特輯',edition:'꼰대희 · 2026.11.21',
  subtitles:'potluck-subtitles.json',prefs:'bestie-potluck-prefs',download:'BESTie-potluck',
  note:'依原片英文字幕的時間碼翻成繁體中文。中文為機器翻譯並局部校訂。'};
-const episodes=new Map([['radio',radio],['potluck',potluck]]);
+const dahye={id:'rMsXMwR9M6Q',duration:1779,language:'ko',label:'韓文',
+ title:'好友結婚，我當偶像｜多惠的日常',edition:'다혜가다했다DAHYE · 2026.12.03',
+ subtitles:'dahye-vlog-subtitles.json',prefs:'bestie-dahye-vlog-prefs',download:'Dahye-261203',
+ note:'結合 Whisper Large V3 韓語原音轉錄與作者韓文字幕，經韓文校訂後譯為繁體中文。目前為校訂稿，仍有待聽校段落，已在字幕中標記。'};
+const episodes=new Map([['radio',radio],['potluck',potluck],['dahye',dahye]]);
 const requestedEpisode=new URLSearchParams(location.search).get('episode');
 const episodeKey=episodes.has(requestedEpisode)?requestedEpisode:'radio';
 const episode=episodes.get(episodeKey);
