@@ -95,3 +95,11 @@
 - 合成站由 `kakao-cipher-v3-isolated` 服務，正文索引回 HTTP 200，Reaction 回 HTTP 404 `route`。前次用該 Worker 專屬 Editor 憑證核對生效設定，發現仍含真實 UAT 等資料集的 Origin、白名單與 ingest 綁定。部署守門在上傳 Worker 版本前停止，沒有寫入 Cloudflare。名稱中的 isolated 不能用來判定機密資料的隔離範圍。
 - 已簽署合成發布包的本機證據仍有效。下一步需主控核准一條經驗證的合成專用發布路徑。其中一案是在現有 Worker 上先證明可保留其他資料集的設定及分流，以獨立 dataset、DO ID、publisher pin 和 ingest secret 驗收。只有確認無法以既有資源清楚隔離時，才考慮獨立 Worker。這兩案均不應使用現有真實 UAT dataset 發布合成資料。
 - 集中協作仍為一個可控制的 Kakao 隔離房及一則測試訊息，按新增、切換、取消至零逐步核對快照。Safari 於可用公網合成連結準備後一次驗收。4449906 完整清冊、使用中的 Reaction 素材重新發布權限及真實照片影片公開驗收範圍仍待確認。未授權資產原樣維持標籤。
+
+### 獨立 P6 合成公網驗收
+
+- 新建 Free 方案 Worker `kakao-cipher-p6-synthetic`，程式首次部署版本 `331f156b-c679-4e52-afb0-40184e02b9b2`，隨後設定獨立 `INGEST_SECRET`。配置全新 SQLite DO、合成 dataset、發布者 pin 及唯一來源 `https://reader-v3-fixture.pages.dev`。容量 128 MiB、最小提交間隔 2,500 ms，程式原 12,000／15,000 保護未改。既有正式、真實 UAT 和舊 isolated Worker 均未改動。
+- 合成 Reader Pages 部署 `ed4ffee5`。既有 GitHub 合成備援路徑更新於 main `e1aeaf86a0616454c243da542b3416f065fe1417`。HTTPS 的正文封套與第 1 版 Reaction 逐位元組等於簽署產物。全新 Chromium 工作階段封鎖 Worker HTTP 和 WebSocket 後，從 GitHub 冷開並顯示已驗證正文版本 1 及 Reaction。初次備援視窗逾時，後續單獨複驗通過。
+- 在 Chromium 實際連線 Pages 與 Worker，確認正文及 Reaction 共用 WebSocket，Reaction 1→2 取得 HTTP 增量，原圖與播放中影片跨版保留，且相簿過期項未向 CDN 發出請求。合成媒體 bytes 由測試瀏覽器攔截提供，公開 CDN 沒有發布這些樣本。第一次切入離線測試時版本 3 的提交被既有冷卻拒絕（HTTP 429），保持設定後重試通過。
+- 第二次從版本 2 離線，公網發布 3／4，恢復網路後 Reader 追趕至版本 4 並取得從 2 補件的同世代 checkpoint，驗到第 4 版收回遮蔽。重送 4 返回相同確認，沒有第二次 Reaction 通知。未進行壓測。
+- 原生受控 Reaction、真實媒體分享、4449906 完整清冊與素材權利、Safari 實機及正式切換仍需另行驗收。現行合成 Reader 未將未授權貼圖外部發布，顯示純標籤。這次沒有直接測公網取得 Kakao 真實媒體。
