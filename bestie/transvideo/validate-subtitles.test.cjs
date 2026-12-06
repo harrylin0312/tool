@@ -1,0 +1,14 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {validate}=require('./validate-subtitles.cjs');
+const sources={whisper:[{id:'w1',start:0,end:2,text:'안녕'},{id:'w2',start:3,end:5,text:'반가워'}],manual:[{id:'m1',start:0,end:2,text:'안녕'}]};
+const first={start:0,end:2,ko:'안녕',zh:'你好',sourceIds:['w1','m1']};
+const second={start:3,end:5,ko:'반가워',zh:'很高興見到你',sourceIds:['w2']};
+test('union includes whisper-only cue',()=>assert.deepEqual(validate([first,second],'ko',sources).errors,[]));
+test('missing whisper-only cue blocks',()=>assert.ok(validate([first],'ko',sources).errors.includes('unaccounted source w2')));
+test('unknown ID blocks',()=>assert.ok(validate([first,{...second,sourceIds:['bad']}],'ko',sources).errors.some(e=>e.includes('unknown source'))));
+test('explicit exclusion accounted for',()=>assert.deepEqual(validate([first],'ko',sources,[{id:'w2',reason:'回聽確認是純背景音效而非對話'}]).errors,[]));
+test('empty translation blocks',()=>assert.ok(validate([{...first,zh:''}],'ko').errors.length));
+test('timestamp mismatch blocks',()=>assert.ok(validate([first,{...second,start:20,end:22}],'ko',sources).errors.some(e=>e.includes('timestamp mismatch'))));
+test('legacy JSON structural validation',()=>assert.deepEqual(validate([{start:0,end:1,en:'hello',zh:'你好'}],'en').errors,[]));
+test('duplicate source IDs block',()=>assert.ok(validate([first,{...second,sourceIds:['w2','w2']}],'ko',sources).errors.length));
