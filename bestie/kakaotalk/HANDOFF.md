@@ -68,3 +68,5 @@ Pages 使用 Direct Upload，平台顯示的 Source `da9bc35` 是部署指令當
 - Mac 選單與正常登入、實體 Mac 離線、iPhone Safari 的長按、相簿、下拉以及長時間閱讀由使用者後續驗收。真實即時編輯及未觀察到的來源語意持續保留未知狀態。
 - V3 區塊回收端點已實作，定期排程與帳號全域額度保護仍待維護。24 小時觀測及額外壓測已依決策取消，日常採被動監控。Cloudflare MCP 暫緩。
 - Git 之外保留私人原圖、運行設定、資料庫、配對見證、日誌、授權和素材驗證細節。上傳用密鑰與 Cloudflare 部署權限分離。任何重建都依現有安全取用方式取得，避免將秘密或未加密資料放入提交。先前的合成、隔離及真實驗收證據請見 [V3 驗收](cloud-distribution/ACCEPTANCE.md)、[前端 UAT](reader-v2/UAT-CANDIDATE.md) 與 [App 實機驗收](capture-app/INTEGRATION-ACCEPTANCE.md)。
+
+- [P6 現有聊天室唯讀驗收與正式部署方案](cloud-distribution/P6-IMPLEMENTATION.md#現有聊天室唯讀驗收與正式部署方案)。受控 Reaction 操作已取消，保留保守資料處理及自然更新觀察。真實媒體等候明確分享範圍，Safari 公網實機及正式切換仍待驗收。
