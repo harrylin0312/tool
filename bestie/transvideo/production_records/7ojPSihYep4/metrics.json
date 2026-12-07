@@ -1,0 +1,309 @@
+{
+  "video_id": "7ojPSihYep4",
+  "started_at": "2026-12-07T18:06:57+08:00",
+  "status": "ready_for_publication",
+  "duration_seconds": 1383,
+  "stages": {
+    "download_seconds": 4,
+    "asr_seconds": 434,
+    "spot_seconds": 15,
+    "visual_seconds": 6,
+    "brand_frame_extraction_seconds": 0,
+    "gpt_window_seconds": 783,
+    "through_local_player_qa_seconds": 1381.9
+  },
+  "tools": {
+    "yt_dlp": "2026.11.23",
+    "ffmpeg": "8.1.1",
+    "codex": "0.173.0-alpha.4.1",
+    "mlx_whisper": "0.4.3",
+    "mlx": "0.32.5"
+  },
+  "models": {
+    "asr": {
+      "name": "Whisper Large V3",
+      "implementation": "MLX FP16",
+      "snapshot": "49e6aa286ad60c14352c404340ded53710378a11",
+      "language": "ko",
+      "condition_on_previous_text": false,
+      "word_timestamps": true
+    },
+    "gpt": {
+      "name": "gpt-6.2-sol",
+      "effort": "medium"
+    }
+  },
+  "sources": {
+    "youtube_track": "youtube-standard ko",
+    "original_track_events": 689,
+    "audio_sha256": "8a86291720427de01913e3959c236b426f00989eecb9e7cac5413ddcf2499ad2",
+    "original_track_sha256": "6602de719fa33f0d6b9ac032f34777e4a1a35224f0810360b8edea02d2c8ab32",
+    "whisper": 565,
+    "manual": 689,
+    "invalid_segments": 8,
+    "raw_asr_sha256": "2206d7f75f9604ea9112e4fa380938722ebc493d062068712aff9e2d577077ad",
+    "normalized_sha256": "47203e06b1bb55e36622b1f914bef884732282ed2f7c8742aca0a46fb32f7aa5"
+  },
+  "output": {
+    "cues": 566,
+    "exclusions": 18,
+    "uncertain": 10,
+    "start_seconds": 0,
+    "end_seconds": 1382.42,
+    "validation_errors": 0,
+    "time_coverage_warnings": 78,
+    "overlaps": 0,
+    "subtitle_sha256": "d88691ea6d240378c383354c5ccfa8064f753b5c74b8f789d78af882001dfacb"
+  },
+  "title": "해령이 생일 파티에 베스티 언니들을 몰래 불러봤습니다🤫",
+  "channel": "별소리남",
+  "upload_date": "20261207",
+  "audio_duration_seconds": 1382.481,
+  "planned_batches": 10,
+  "batches": [
+    {
+      "batch": "batch-01",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 71.524,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 30411,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 3293,
+              "reasoning_output_tokens": 113
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    },
+    {
+      "batch": "batch-02",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 103.876,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 31781,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 4936,
+              "reasoning_output_tokens": 606
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    },
+    {
+      "batch": "batch-03",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 78.476,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 31207,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 3688,
+              "reasoning_output_tokens": 223
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    },
+    {
+      "batch": "batch-04",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 87.701,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 31417,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 4151,
+              "reasoning_output_tokens": 515
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    },
+    {
+      "batch": "batch-05",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 88.069,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 31309,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 4109,
+              "reasoning_output_tokens": 342
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    },
+    {
+      "batch": "batch-06",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 87.575,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 31358,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 4110,
+              "reasoning_output_tokens": 516
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    },
+    {
+      "batch": "batch-07",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 81.988,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 30568,
+              "cached_input_tokens": 22400,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 3869,
+              "reasoning_output_tokens": 393
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    },
+    {
+      "batch": "batch-08",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 89.921,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 30963,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 4282,
+              "reasoning_output_tokens": 90
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    },
+    {
+      "batch": "batch-09",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 83.671,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 31037,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 3845,
+              "reasoning_output_tokens": 246
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    },
+    {
+      "batch": "batch-10",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 9.106,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 25103,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 112,
+              "reasoning_output_tokens": 27
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    }
+  ],
+  "gpt_cli": {
+    "invocations": 10,
+    "completed_turns": 10,
+    "model_tool_calls": 0,
+    "cli_wall_seconds": 781.907,
+    "input_tokens": 305154,
+    "cached_input_tokens": 22400,
+    "output_tokens": 36395,
+    "reasoning_output_tokens": 3071,
+    "checkpoint_reuses": 0,
+    "retries": 0,
+    "outer_session_tool_calls": null,
+    "total_model_requests_inside_cli": null
+  },
+  "auxiliary": {
+    "local_asr_clips": 2,
+    "local_asr_clip_seconds": {
+      "start_967": 20,
+      "start_1357": 25.481
+    },
+    "frame_files": 20,
+    "frames_sent_in_one_contact_sheet": 9,
+    "contact_sheets": 3,
+    "frames_shown_to_model": 20,
+    "brand_cues_confirmed": 3,
+    "speaker_cues_confirmed": 1
+  },
+  "player_checks": {
+    "existing_unit_tests_passed": 28,
+    "local_seek_seconds": 1047.7,
+    "local_search": true,
+    "local_korean_toggle": true,
+    "local_srt_button_triggered": true
+  }
+}

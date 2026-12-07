@@ -11,7 +11,11 @@ const dahye={id:'rMsXMwR9M6Q',duration:1779,language:'ko',label:'韓文',
  title:'好友結婚，我當偶像｜多惠的日常',edition:'다혜가다했다DAHYE · 2026.12.03',
  subtitles:'dahye-vlog-subtitles.json',prefs:'bestie-dahye-vlog-prefs',download:'Dahye-261203',
  note:'結合 Whisper Large V3 韓語原音轉錄與作者韓文字幕，經韓文校訂後譯為繁體中文。目前為校訂稿，仍有待聽校段落，已在字幕中標記。'};
-const episodes=new Map([['radio',radio],['potluck',potluck],['dahye',dahye]]);
+const birthday={id:'7ojPSihYep4',duration:1383,language:'ko',label:'韓文',
+ title:'瞞著海嶺找來 BESTie 姊姊們｜生日驚喜',edition:'별소리남 · 2026.12.07',
+ subtitles:'haeryung-birthday-subtitles.json',prefs:'bestie-haeryung-birthday-prefs',download:'Haeryung-261207',
+ note:'以 Whisper Large V3 韓語原音辨識與 YouTube 一般韓文字幕為來源，校訂後譯為繁體中文。辨識不確定處已標記。'};
+const episodes=new Map([['radio',radio],['potluck',potluck],['dahye',dahye],['birthday',birthday]]);
 const requestedEpisode=new URLSearchParams(location.search).get('episode');
 const episodeKey=episodes.has(requestedEpisode)?requestedEpisode:'radio';
 const episode=episodes.get(episodeKey);

@@ -8,14 +8,15 @@
 3. [translation_reference.md](translation_reference.md)：姓名、專名、用語與參考資料。
 4. 本 README：影片、格式、播放器操作與遷移狀態。
 
-## 現有影片（原樣搬移，非新版重新聽校）
+## 現有影片
 | 影片 | 選片參數 | 原片 | 字幕 | 段數 | 來源 |
 |---|---|---|---|---:|---|
 | SBS 電台訪談（2026-11-18） | radio（預設） | https://www.youtube.com/watch?v=lZVbK5Iz-_A | subtitles.json | 727 | 韓語原音辨識、翻譯與校訂；舊紀錄不足以排除部分曾用自動字幕 |
 | 《밥묵자》聚餐特輯（2026-11-21） | potluck | https://www.youtube.com/watch?v=prw6wJGJroI | potluck-subtitles.json | 783 | 上傳者英文字幕及時間碼翻譯、局部校訂 |
+| 多惠 Vlog（2026-12-03） | dahye | https://www.youtube.com/watch?v=rMsXMwR9M6Q | dahye-vlog-subtitles.json | 592 | Large V3 與一般韓文字幕校訂稿 |
+| 海嶺生日驚喜（2026-12-07） | birthday | https://www.youtube.com/watch?v=7ojPSihYep4 | haeryung-birthday-subtitles.json | 566 | Large V3 與一般韓文字幕，[驗收及製作紀錄](production_records/7ojPSihYep4/report.md) |
 
-舊資料原樣保留，不能宣稱已依新版流程驗收。新製作／重製必須遵循 WORKFLOW.md。
-多惠 Vlog 是下一個待處理項目；遷移時原儲存庫 main 未含其完整成品或原始轉錄，勿將尚未確認的版本發布。使用者此前比對過 04:23–10:00，發現模型有辨識而成品遺失的問題，詳見 WORKFLOW.md。
+前兩部資料原樣保留，不能宣稱已依新版流程驗收。新製作／重製必須遵循 WORKFLOW.md。
 原始 YouTube 播放器提供影片，本專案不保存影片本體。
 
 ## 結構
@@ -23,6 +24,7 @@
 - player-gestures.js / video-layout.js：手勢與橫屏布局；對應 *.test.cjs 為原有測試。
 - subtitles.json / potluck-subtitles.json：既有字幕。
 - AGENTS.md / WORKFLOW.md / translation_reference.md：交接規範。
+- [製作紀錄](production_records/)：各影片的來源、成本與驗收。
 - validate-subtitles.cjs：成品結構與新版來源追溯檢查；不是語意正確性保證。
 
 ## 新增影片
