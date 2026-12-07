@@ -166,3 +166,10 @@ body #stage.fitted-video .viewer-transport {
 body #stage.fitted-video .viewer-top {
  bottom: max(8px, calc(env(safe-area-inset-bottom) - var(--video-bottom)));
 }
+
+@media (orientation: portrait) {
+ body #stage.fitted-video:is(.browser-fullscreen,.theater):not(.native-mode) #caption {
+  top: calc(var(--video-top) + var(--video-height) + 8px);
+  bottom: auto;
+ }
+}

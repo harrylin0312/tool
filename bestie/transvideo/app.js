@@ -57,13 +57,34 @@ const icons={
 const svg=name=>`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icons[name]}</svg>`;
 function iconButton(id,name,label){$(id).innerHTML=svg(name);$(id).setAttribute('aria-label',label);$(id).title=label}
 function syncPlaybackUI(){const playing=ready&&player.getPlayerState()===1;for(const id of ['viewer-play','viewer-center-play'])iconButton(id,playing?'pause':'play',playing?'暫停':'播放')}
-function syncFullscreenUI(){const full=!!(document.fullscreenElement||document.webkitFullscreenElement||$('stage').classList.contains('theater'));iconButton('fullscreen',full?'exit':'full',full?'離開全螢幕':'全螢幕');document.body.classList.toggle('theater-open',full);setChrome(true)}
-$('fullscreen').onclick=async()=>{
- const el=$('stage'),active=document.fullscreenElement||document.webkitFullscreenElement;
- if(active){try{await (document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch{}return}
- if(el.classList.contains('theater')){el.classList.remove('theater');syncFullscreenUI();return}
- try{if(el.requestFullscreen)await el.requestFullscreen({navigationUI:'hide'});else if(el.webkitRequestFullscreen)await el.webkitRequestFullscreen();else throw new Error('fullscreen unavailable')}catch{el.classList.add('theater')}
+function syncFullscreenUI(){const full=fullscreenElement()===$('stage')||$('stage').classList.contains('theater');iconButton('fullscreen',full?'exit':'full',full?'離開全螢幕':'全螢幕');document.body.classList.toggle('theater-open',full);setChrome(true)}
+function fullscreenElement(){return document.fullscreenElement||document.webkitFullscreenElement}
+async function exitPlayerFullscreen(){
+ const el=$('stage');
+ if(fullscreenElement()===el){
+  try{await (document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch{}
+ }
+ el.classList.remove('theater');
  syncFullscreenUI();
+ updateVideoLayout();
+}
+const viewportLandscape=matchMedia('(orientation: landscape)');
+viewportLandscape.addEventListener('change',event=>{
+ if(!event.matches&&(fullscreenElement()===$('stage')||$('stage').classList.contains('theater')))void exitPlayerFullscreen();
+});
+$('fullscreen').onclick=async()=>{
+ const el=$('stage'),startedLandscape=viewportLandscape.matches;
+ if(fullscreenElement()===el||el.classList.contains('theater')){
+  await exitPlayerFullscreen();
+  return;
+ }
+ try{if(el.requestFullscreen)await el.requestFullscreen({navigationUI:'hide'});else if(el.webkitRequestFullscreen)await el.webkitRequestFullscreen();else throw new Error('fullscreen unavailable')}catch{el.classList.add('theater')}
+ if(startedLandscape&&!viewportLandscape.matches){
+  await exitPlayerFullscreen();
+  return;
+ }
+ syncFullscreenUI();
+ updateVideoLayout();
 };
 for(const name of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(name,syncFullscreenUI);
 document.addEventListener('keydown',e=>{
@@ -169,7 +190,7 @@ fetch(episode.subtitles).then(r=>{if(!r.ok)throw new Error('字幕載入失敗')
 function updateVideoLayout(){
  const viewport=window.visualViewport,root=document.documentElement;
  for(const [key,value] of Object.entries({left:viewport?.offsetLeft||0,top:viewport?.offsetTop||0,width:viewport?.width||innerWidth,height:viewport?.height||innerHeight}))root.style.setProperty('--viewport-'+key,value+'px');
- const fullscreen=(document.fullscreenElement||document.webkitFullscreenElement)===stage;
+ const fullscreen=fullscreenElement()===stage;
  stage.classList.toggle('browser-fullscreen',fullscreen);
  const fitted=fullscreen||document.body.classList.contains('focus-view')||stage.classList.contains('theater')||nativeMode;
  stage.classList.toggle('fitted-video',fitted);
