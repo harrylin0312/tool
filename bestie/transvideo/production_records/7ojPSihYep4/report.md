@@ -23,7 +23,13 @@
 
 ## 用量與本機追溯
 
-- Large V3 全片 434 秒；獨立 CLI 10 次，合計 781.907 秒。CLI 回報輸入 305,154 Token，含快取 22,400，輸出 36,395。CLI 事件中的模型工具呼叫 0。CLI 內部請求量及外層助理工具總數未知。
+- Large V3 全片 434 秒；獨立 CLI 10 次，合計 781.907 秒。CLI 回報輸入 305,154 Token，含快取 22,400，輸出 36,395。CLI 事件中的模型工具呼叫 0。CLI 內部實際請求量未知。外層助理工具另按事件日誌統計，包含紀錄、等待與驗收，不計入批次 CLI 工具數。
 - 本機工作區的 `production-7ojPSihYep4/` 存放 `original.webm`、`original.ko.json3`、`original.json`、`input-sources.json`、`invalid-source-segments.json`。批次資料、原始回應、排除及初次驗證在 `job/`。局部轉錄和畫面位於 `spot/`、`frames/`。最終成品與驗證為 `final-subtitles.json`、`final.zh-Hant.srt`、`final-validation.json`。原始檔及成品指紋見 metrics.json。
 - 觀看入口為 [海嶺生日驚喜](https://harrylin0312.github.io/tool/bestie/transvideo/?episode=birthday)。
 - 2026-12-07T18:29:58+08:00 本機實測載入 566 段、搜尋、跳轉到 17:27、韓文對照及 SRT 按鈕。確認四個選片入口。另核對 [Hearts2Hearts 官方〈Lemon Tang〉MV](https://www.youtube.com/watch?v=1VqxWNwgf5Q) 的專名。
+
+## 發布確認
+
+- 正式 `main` 提交 `fb6d74a`。2026-12-07T18:30:51+08:00 確認 GitHub Pages 成品 JSON 與本機一致，推送至可讀取耗時 50 秒。
+- 2026-12-07T18:31:59+08:00 完成線上驗收。網頁搜尋定位到 17:27，點選後原片開始播放並顯示對應字幕。三部既有字幕檔線上逐位元組比對一致。
+- 從接手至公開播放器驗收約 1540 秒。外層可見工具呼叫截至記錄時為 94 次，包含等待和瀏覽器驗收。

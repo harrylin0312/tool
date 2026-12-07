@@ -1,7 +1,7 @@
 {
   "video_id": "7ojPSihYep4",
   "started_at": "2026-12-07T18:06:57+08:00",
-  "status": "ready_for_publication",
+  "status": "published",
   "duration_seconds": 1383,
   "stages": {
     "download_seconds": 4,
@@ -10,7 +10,9 @@
     "visual_seconds": 6,
     "brand_frame_extraction_seconds": 0,
     "gpt_window_seconds": 783,
-    "through_local_player_qa_seconds": 1381.9
+    "through_local_player_qa_seconds": 1381.9,
+    "pages_seconds_from_push": 50,
+    "total_to_public_player_verification_seconds": 1539.6
   },
   "tools": {
     "yt_dlp": "2026.11.23",
@@ -304,6 +306,21 @@
     "local_seek_seconds": 1047.7,
     "local_search": true,
     "local_korean_toggle": true,
-    "local_srt_button_triggered": true
+    "local_srt_button_triggered": true,
+    "pages_subtitles_byte_match": true,
+    "existing_subtitle_files_byte_match": 3,
+    "online_search": true,
+    "online_seek_seconds": 1047.7,
+    "online_playback": true
+  },
+  "release_commit": "fb6d74a",
+  "verified_at": "2026-12-07T18:31:59+08:00",
+  "outer_tools_through_recording": {
+    "total": 94,
+    "by_tool": {
+      "exec": 68,
+      "wait": 17,
+      "js": 9
+    }
   }
 }
