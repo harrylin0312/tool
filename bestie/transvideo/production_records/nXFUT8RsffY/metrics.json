@@ -4,21 +4,22 @@
   "batch_target_seconds": 300,
   "duration_seconds": 1184,
   "outer_codex_usage": {
-    "snapshot_at": "2026-12-08T11:02:31.721Z",
-    "scope": "本次外層對話的已落盤快照，非全程總量，未加總 CLI",
+    "snapshot_at": "2026-12-08T11:22:00.591Z",
+    "scope": "外層對話至快照時間的累計值，未含獨立 CLI，最後收尾尚未計入",
     "usage": {
-      "input_tokens": 357563,
-      "cached_input_tokens": 304256,
+      "input_tokens": 4009718,
+      "cached_input_tokens": 3886720,
       "cache_write_input_tokens": 0,
-      "output_tokens": 1421,
-      "reasoning_output_tokens": 477,
-      "total_tokens": 358984
+      "output_tokens": 4987,
+      "reasoning_output_tokens": 1290,
+      "total_tokens": 4014705,
+      "non_cached_input_tokens": 122998
     },
     "tool_calls_logged": null,
     "task_final_usage": null
   },
   "cli_usage": null,
-  "publish_status": "awaiting_push",
+  "publish_status": "published_and_verified",
   "video_title": "베스티가 빌보드에..?ㅣ연애의조건 막방 브이로그 🤍",
   "uploader": "다혜가다했다DAHYE",
   "upload_date": "20261208",
@@ -29,7 +30,11 @@
     "ending_video_fetch_seconds": 11,
     "gpt_window_seconds": 730,
     "subtitle_qa_elapsed_before_release_seconds": 95,
-    "audio_verification_elapsed_seconds_from_download_start": 170.77
+    "audio_verification_elapsed_seconds_from_download_start": 170.77,
+    "subtitle_qa_and_release_preparation_seconds": 117,
+    "github_pages_deployment_seconds": 138,
+    "push_to_live_file_and_player_verification_seconds": 362,
+    "total_to_public_verification_seconds": 1985
   },
   "sources": {
     "track": "youtube-standard",
@@ -274,6 +279,18 @@
   },
   "player_checks": {
     "existing_unit_tests_passed": 28,
-    "existing_subtitle_files_changed": 0
-  }
+    "existing_subtitle_files_changed": 0,
+    "online_load": true,
+    "online_playback": true,
+    "online_search": true,
+    "online_search_seek_seconds": 125.4,
+    "online_blank_at_seconds": 1183.5,
+    "old_birthday_episode_load": true,
+    "online_json_and_srt_match": true,
+    "existing_online_subtitle_hashes_match": 4
+  },
+  "release_commit": "11c15cb",
+  "pages_workflow_run": 48048052194,
+  "task_started_at": "2026-12-08T18:48:58+08:00",
+  "production_verified_at": "2026-12-08T19:22:03+08:00"
 }
