@@ -294,7 +294,7 @@
   "task_started_at": "2026-12-08T18:48:58+08:00",
   "production_verified_at": "2026-12-08T19:22:03+08:00",
   "revision_2": {
-    "status": "awaiting_push",
+    "status": "published_and_verified",
     "cues": 709,
     "previous_cues_preserved": 510,
     "restored_standard_track_ids": 107,
@@ -322,6 +322,11 @@
       "subtitles.zh-Hant.srt": "69298cefdc170100090970536d80e68d592f7eda3d6e16b1e9def17f0902b78d",
       "exclusions.json": "b03d080111f4f462f5cbcba9a01124f87cfb63f1c7f8dce6ec901c153b2bf8fd",
       "validation.json": "2fdc67bcaaf2a1a55d1b9744995f525999a0eb09afd8ceb9e8514c4b8872bd9c"
-    }
+    },
+    "release_commit": "c7e815f",
+    "verified_at": "2026-12-08T19:54:52+08:00",
+    "pages_json_and_srt_match": true,
+    "online_search_seek_seconds": 461.8,
+    "player_tests_passed": 28
   }
 }
