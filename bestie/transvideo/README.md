@@ -15,7 +15,7 @@
 | 《밥묵자》聚餐特輯（2026-11-21） | potluck | https://www.youtube.com/watch?v=prw6wJGJroI | potluck-subtitles.json | 783 | 上傳者英文字幕及時間碼翻譯、局部校訂 |
 | 多惠 Vlog（2026-12-03） | dahye | https://www.youtube.com/watch?v=rMsXMwR9M6Q | dahye-vlog-subtitles.json | 592 | Large V3 與一般韓文字幕校訂稿 |
 | 海嶺生日驚喜（2026-12-07） | birthday | https://www.youtube.com/watch?v=7ojPSihYep4 | haeryung-birthday-subtitles.json | 566 | Large V3 與一般韓文字幕，[驗收及製作紀錄](production_records/7ojPSihYep4/report.md) |
-| 多惠末放 Vlog（2026-12-08） | comeback | https://www.youtube.com/watch?v=nXFUT8RsffY | dahye-comeback-subtitles.json | 510 | Large V3 與一般韓文字幕，[繁中 SRT](dahye-comeback.zh-Hant.srt)及[製作紀錄](production_records/nXFUT8RsffY/report.md) |
+| 多惠末放 Vlog（2026-12-08） | comeback | https://www.youtube.com/watch?v=nXFUT8RsffY | dahye-comeback-subtitles.json | 709 | Large V3 與一般韓文字幕，[繁中 SRT](dahye-comeback.zh-Hant.srt)及[製作紀錄](production_records/nXFUT8RsffY/report.md) |
 
 前兩部資料原樣保留，不能宣稱已依新版流程驗收。新製作／重製必須遵循 WORKFLOW.md。
 原始 YouTube 播放器提供影片，本專案不保存影片本體。

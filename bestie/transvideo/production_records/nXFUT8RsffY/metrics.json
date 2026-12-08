@@ -292,5 +292,36 @@
   "release_commit": "11c15cb",
   "pages_workflow_run": 48048052194,
   "task_started_at": "2026-12-08T18:48:58+08:00",
-  "production_verified_at": "2026-12-08T19:22:03+08:00"
+  "production_verified_at": "2026-12-08T19:22:03+08:00",
+  "revision_2": {
+    "status": "awaiting_push",
+    "cues": 709,
+    "previous_cues_preserved": 510,
+    "restored_standard_track_ids": 107,
+    "restored_whisper_ids": 17,
+    "standard_track_exclusions": 0,
+    "whisper_exclusions": 81,
+    "mixed_source_annotations_restored": 38,
+    "validation_errors": 0,
+    "time_coverage_warnings": 51,
+    "overlaps": 0,
+    "placeholder_cues": 0,
+    "local_asr_reruns": 0,
+    "original_cli_batches_rerun": 0,
+    "supplemental_cli_invocations": 1,
+    "supplemental_cli_seconds": 62,
+    "gpt_cli_usage": {
+      "input_tokens": 28791,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 2827,
+      "reasoning_output_tokens": 120
+    },
+    "fingerprints": {
+      "subtitles.json": "2beb02b991c030f329730292876186de9a68f05fbccc387272075d790eb24bec",
+      "subtitles.zh-Hant.srt": "69298cefdc170100090970536d80e68d592f7eda3d6e16b1e9def17f0902b78d",
+      "exclusions.json": "b03d080111f4f462f5cbcba9a01124f87cfb63f1c7f8dce6ec901c153b2bf8fd",
+      "validation.json": "2fdc67bcaaf2a1a55d1b9744995f525999a0eb09afd8ceb9e8514c4b8872bd9c"
+    }
+  }
 }

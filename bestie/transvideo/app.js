@@ -17,7 +17,7 @@ const birthday={id:'7ojPSihYep4',duration:1383,legacyGapHint:true,language:'ko',
  note:'以 Whisper Large V3 韓語原音辨識與 YouTube 一般韓文字幕為來源，校訂後譯為繁體中文。辨識不確定處已標記。'};
 const comeback={id:'nXFUT8RsffY',duration:1184,language:'ko',label:'韓文',
  title:'BESTie 上了 Billboard？｜〈戀愛的條件〉末放 Vlog',edition:'다혜가다했다DAHYE · 2026.12.08',
- subtitles:'dahye-comeback-subtitles.json',prefs:'bestie-dahye-comeback-prefs',download:'Dahye-261208',
+ subtitles:'dahye-comeback-subtitles.json?v=2',prefs:'bestie-dahye-comeback-prefs',download:'Dahye-261208',
  note:'依 Whisper Large V3 韓語原音辨識與 YouTube 一般韓文字幕校訂，再翻譯成繁體中文。辨識不確定處會在字幕中標示。'};
 const episodes=new Map([['radio',radio],['potluck',potluck],['dahye',dahye],['birthday',birthday],['comeback',comeback]]);
 const requestedEpisode=new URLSearchParams(location.search).get('episode');
