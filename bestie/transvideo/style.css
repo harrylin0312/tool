@@ -173,3 +173,5 @@ body #stage.fitted-video .viewer-top {
   bottom: auto;
  }
 }
+
+#stage #caption[hidden]{display:none}

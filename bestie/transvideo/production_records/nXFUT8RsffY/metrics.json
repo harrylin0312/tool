@@ -1,0 +1,279 @@
+{
+  "video_id": "nXFUT8RsffY",
+  "record_started_at": "2026-12-08T18:49:36.218478+08:00",
+  "batch_target_seconds": 300,
+  "duration_seconds": 1184,
+  "outer_codex_usage": {
+    "snapshot_at": "2026-12-08T11:02:31.721Z",
+    "scope": "本次外層對話的已落盤快照，非全程總量，未加總 CLI",
+    "usage": {
+      "input_tokens": 357563,
+      "cached_input_tokens": 304256,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1421,
+      "reasoning_output_tokens": 477,
+      "total_tokens": 358984
+    },
+    "tool_calls_logged": null,
+    "task_final_usage": null
+  },
+  "cli_usage": null,
+  "publish_status": "awaiting_push",
+  "video_title": "베스티가 빌보드에..?ㅣ연애의조건 막방 브이로그 🤍",
+  "uploader": "다혜가다했다DAHYE",
+  "upload_date": "20261208",
+  "stages": {
+    "source_download_seconds": 55,
+    "asr_seconds": 663,
+    "spot_asr_seconds": 192,
+    "ending_video_fetch_seconds": 11,
+    "gpt_window_seconds": 730,
+    "subtitle_qa_elapsed_before_release_seconds": 95,
+    "audio_verification_elapsed_seconds_from_download_start": 170.77
+  },
+  "sources": {
+    "track": "youtube-standard",
+    "language": "ko",
+    "audio_sha256": "8eba44420905571fbad839ad98be0c1f56f39f2515eae32b5154a4653343416b",
+    "korean_track_sha256": "a862d841ca53f5772dc174fd113f365f47bd4afa0a2a7b735ea6604cb3a21edd",
+    "audio_decoded_seconds": 1183.521,
+    "reference_audio_decoded_seconds": 1183.531,
+    "reference_audio_sha256": "59a9582465b3093fffb83f8ddb9f75e18803bbb2516fa53c97825f2b34fdbd18",
+    "checked_audio_offsets_seconds": [
+      -0.036,
+      -0.036,
+      -0.036,
+      -0.036,
+      -0.036,
+      -0.036
+    ],
+    "whisper": 583,
+    "manual": 510,
+    "invalid_segments": 43,
+    "raw_asr_sha256": "a579b7dbb76831021e5c6c35bf0204c765ff280b8200e047c7455064ecb50da5",
+    "normalized_sha256": "859c9e458f3d780a3a2dfe6b24bd73307636cbc27f57ca23c0df2afe89bd125a"
+  },
+  "tools": {
+    "yt_dlp_initial": "2026.03.17",
+    "yt_dlp_audio": "2026.12.06",
+    "codex_cli": "codex-cli 0.173.0-alpha.4.1",
+    "node": "v24.3.0",
+    "mlx_whisper": "0.4.3",
+    "mlx": "0.32.5"
+  },
+  "models": {
+    "asr": "mlx-community/whisper-large-v3-mlx",
+    "asr_revision": "49e6aa286ad60c14352c404340ded53710378a11",
+    "asr_language": "ko",
+    "word_timestamps": true,
+    "condition_on_previous_text": false,
+    "gpt": "gpt-6.2-sol",
+    "effort": "medium"
+  },
+  "source_download_attempts": 4,
+  "planned_batches": 4,
+  "batches": [
+    {
+      "batch": "batch-01",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 173.757,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 36155,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 8365,
+              "reasoning_output_tokens": 440
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    },
+    {
+      "batch": "batch-02",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 162.735,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 34109,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 7811,
+              "reasoning_output_tokens": 730
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    },
+    {
+      "batch": "batch-03",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 206.464,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 35876,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 10051,
+              "reasoning_output_tokens": 516
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    },
+    {
+      "batch": "batch-04",
+      "checkpoint": true,
+      "attempts": [
+        {
+          "seconds": 186.603,
+          "exit": 0,
+          "usage": [
+            {
+              "input_tokens": 37260,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 9107,
+              "reasoning_output_tokens": 488
+            }
+          ],
+          "model_tool_calls": 0,
+          "validation_errors": 0
+        }
+      ]
+    }
+  ],
+  "gpt_cli": {
+    "invocations": 4,
+    "completed_turns": 4,
+    "model_tool_calls": 0,
+    "cli_wall_seconds": 729.559,
+    "input_tokens": 143400,
+    "cached_input_tokens": 0,
+    "output_tokens": 35334,
+    "reasoning_output_tokens": 2174,
+    "checkpoint_reuses": 0,
+    "retries": 0,
+    "internal_provider_request_count": null
+  },
+  "auxiliary": {
+    "clips": [
+      [
+        114,
+        131
+      ],
+      [
+        465,
+        499
+      ],
+      [
+        1159,
+        1183.52
+      ]
+    ],
+    "frame_count": 4,
+    "frames_examined": 4,
+    "frames_contact_sheets": 1
+  },
+  "batch_windows": [
+    {
+      "core": [
+        0.0,
+        299.59
+      ],
+      "source_cues": 271
+    },
+    {
+      "core": [
+        299.59,
+        600.057
+      ],
+      "source_cues": 210
+    },
+    {
+      "core": [
+        600.057,
+        900.649
+      ],
+      "source_cues": 327
+    },
+    {
+      "core": [
+        900.649,
+        1184.0
+      ],
+      "source_cues": 285
+    }
+  ],
+  "output": {
+    "cues": 510,
+    "raw_assembled_cues": 526,
+    "exclusions": 205,
+    "whisper_exclusions": 98,
+    "standard_track_exclusions": 107,
+    "supplemental_source_cues": 3,
+    "supplemental_display_cues": 1,
+    "source_ids_accounted_for": 1096,
+    "source_ids_mapped": 891,
+    "validation_errors": 0,
+    "time_coverage_warnings": 56,
+    "overlaps": 0,
+    "uncertain_cues": 41,
+    "placeholder_cues": 0,
+    "json_srt_match": true
+  },
+  "fingerprints": {
+    "final/subtitles.json": "176ae65abce922e18eebbc94430937ee9f0bc92b31146c4c33af6fdf9df77864",
+    "final/subtitles.zh-Hant.srt": "99cb7f8fbe1bd83b208acb6d79203e5ae0891684a8bcae0812d87db8398483d0",
+    "final/sources.json": "4678dfae856906f749bd5ce50ccbb0a8ccf0fb879898664fb4c29f006916ec96",
+    "final/exclusions.json": "281c820e7a95dece0bf3aaa7a7fc63a05cec52a8cfe03e905de93466a4f09b35",
+    "final/validation.json": "acff07ce5b43f1a8751ed0e7c285aecce58d24a02af88a94424040feb8678b89",
+    "spot/114-recovered.json": "f0116e8357d8a52004b719cfaf73e8d8fe7906de3175d980f4f0012e57f9cb75",
+    "job/manifest.json": "e54aed8de47951012520ea169a6936c6ad6c6225738c8a0b049cf002b98eee04"
+  },
+  "comparison_with_7ojPSihYep4": {
+    "input_tokens": {
+      "previous": 305154,
+      "current": 143400,
+      "total_change_percent": -53.0,
+      "per_video_minute_change_percent": -45.1
+    },
+    "output_tokens": {
+      "previous": 36395,
+      "current": 35334,
+      "total_change_percent": -2.9,
+      "per_video_minute_change_percent": 13.4
+    },
+    "cli_wall_seconds": {
+      "previous": 781.907,
+      "current": 729.559,
+      "total_change_percent": -6.7,
+      "per_video_minute_change_percent": 9.0
+    },
+    "invocations": {
+      "previous": 10,
+      "current": 4,
+      "total_change_percent": -60.0,
+      "per_video_minute_change_percent": -53.3
+    }
+  },
+  "player_checks": {
+    "existing_unit_tests_passed": 28,
+    "existing_subtitle_files_changed": 0
+  }
+}

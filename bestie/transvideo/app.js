@@ -1,26 +1,33 @@
 'use strict';
-const radio={id:'lZVbK5Iz-_A',duration:2515,language:'ko',label:'韓文',
+const radio={id:'lZVbK5Iz-_A',duration:2515,legacyGapHint:true,language:'ko',label:'韓文',
  title:'BESTie 電台訪談',edition:'SBS RADIO · 2026.11.18',
  subtitles:'subtitles.json',prefs:'bestie-prefs',download:'BESTie-261118',
  note:'依韓語原音辨識、翻譯並校訂；演唱段落顯示歌曲提示。'};
-const potluck={id:'prw6wJGJroI',duration:2026,language:'en',label:'英文',
+const potluck={id:'prw6wJGJroI',duration:2026,legacyGapHint:true,language:'en',label:'英文',
  title:'BESTie 聚餐特輯',edition:'꼰대희 · 2026.11.21',
  subtitles:'potluck-subtitles.json',prefs:'bestie-potluck-prefs',download:'BESTie-potluck',
  note:'依原片英文字幕的時間碼翻成繁體中文。中文為機器翻譯並局部校訂。'};
-const dahye={id:'rMsXMwR9M6Q',duration:1779,language:'ko',label:'韓文',
+const dahye={id:'rMsXMwR9M6Q',duration:1779,legacyGapHint:true,language:'ko',label:'韓文',
  title:'好友結婚，我當偶像｜多惠的日常',edition:'다혜가다했다DAHYE · 2026.12.03',
  subtitles:'dahye-vlog-subtitles.json',prefs:'bestie-dahye-vlog-prefs',download:'Dahye-261203',
  note:'結合 Whisper Large V3 韓語原音轉錄與作者韓文字幕，經韓文校訂後譯為繁體中文。目前為校訂稿，仍有待聽校段落，已在字幕中標記。'};
-const birthday={id:'7ojPSihYep4',duration:1383,language:'ko',label:'韓文',
+const birthday={id:'7ojPSihYep4',duration:1383,legacyGapHint:true,language:'ko',label:'韓文',
  title:'瞞著海嶺找來 BESTie 姊姊們｜生日驚喜',edition:'별소리남 · 2026.12.07',
  subtitles:'haeryung-birthday-subtitles.json',prefs:'bestie-haeryung-birthday-prefs',download:'Haeryung-261207',
  note:'以 Whisper Large V3 韓語原音辨識與 YouTube 一般韓文字幕為來源，校訂後譯為繁體中文。辨識不確定處已標記。'};
-const episodes=new Map([['radio',radio],['potluck',potluck],['dahye',dahye],['birthday',birthday]]);
+const comeback={id:'nXFUT8RsffY',duration:1184,language:'ko',label:'韓文',
+ title:'BESTie 上了 Billboard？｜〈戀愛的條件〉末放 Vlog',edition:'다혜가다했다DAHYE · 2026.12.08',
+ subtitles:'dahye-comeback-subtitles.json',prefs:'bestie-dahye-comeback-prefs',download:'Dahye-261208',
+ note:'依 Whisper Large V3 韓語原音辨識與 YouTube 一般韓文字幕校訂，再翻譯成繁體中文。辨識不確定處會在字幕中標示。'};
+const episodes=new Map([['radio',radio],['potluck',potluck],['dahye',dahye],['birthday',birthday],['comeback',comeback]]);
 const requestedEpisode=new URLSearchParams(location.search).get('episode');
 const episodeKey=episodes.has(requestedEpisode)?requestedEpisode:'radio';
 const episode=episodes.get(episodeKey);
 
 const $=id=>document.getElementById(id);let cues=[],player,ready=false,active=-1,buttons=[],query='',lastFollow=0;const {duration}=episode;const fmt=t=>`${Math.floor(Math.max(0,t)/60).toString().padStart(2,'0')}:${Math.floor(Math.max(0,t)%60).toString().padStart(2,'0')}`;
+const initialCaption='按下播放，字幕會隨影片顯示。';
+$('zh').textContent=episode.legacyGapHint?initialCaption:'';
+$('caption').hidden=!episode.legacyGapHint;
 document.title=episode.title;
 $('episode-title').textContent=episode.title;
 $('episode-edition').textContent=episode.edition;
@@ -95,7 +102,7 @@ document.addEventListener('keydown',e=>{
  if(e.key.toLowerCase()==='f'){e.preventDefault();$('fullscreen').click()}
 });
 function find(t){let lo=0,hi=cues.length-1,ans=-1;while(lo<=hi){const m=(lo+hi)>>1;if(cues[m].start<=t){ans=m;lo=m+1}else hi=m-1}return ans>=0&&t<cues[ans].end?ans:-1}
-function update(force=false){if(!ready&&!force)return;const time=ready?player.getCurrentTime():0;const t=time+(Number($('offset').value)||0);$('clock').textContent=`${fmt(time)} / ${fmt(duration)}`;if(!scrubbing)$('viewer-seek').value=time;const pct=Math.max(0,Math.min(100,time/duration*100));$('viewer-seek').style.setProperty('--played',`${pct}%`);const i=find(t);if(i!==active||force){if(active>=0)buttons[active]?.classList.remove('active');active=i;const cue=cues[i];$('zh').textContent=cue?cue.zh:(time>0?'（此處無對話或正在播放音樂）':'按下播放，字幕會隨影片顯示。');$('ko').textContent=cue?.[episode.language]||'';if(i>=0){const b=buttons[i];b?.classList.add('active');if(b&&$('follow').checked&&!query&&Date.now()-lastFollow>2000){const list=$('transcript');list.scrollTo({top:b.offsetTop-list.offsetTop-list.clientHeight/2+b.clientHeight/2,behavior:'smooth'})}}}}
+function update(force=false){if(!ready&&!force)return;const time=ready?player.getCurrentTime():0;const t=time+(Number($('offset').value)||0);$('clock').textContent=`${fmt(time)} / ${fmt(duration)}`;if(!scrubbing)$('viewer-seek').value=time;const pct=Math.max(0,Math.min(100,time/duration*100));$('viewer-seek').style.setProperty('--played',`${pct}%`);const i=find(t);if(i!==active||force){if(active>=0)buttons[active]?.classList.remove('active');active=i;const cue=cues[i];$('zh').textContent=cue?cue.zh:(episode.legacyGapHint?(time>0?'（此處無對話或正在播放音樂）':initialCaption):'');$('caption').hidden=!cue&&!episode.legacyGapHint;$('ko').textContent=cue?.[episode.language]||'';if(i>=0){const b=buttons[i];b?.classList.add('active');if(b&&$('follow').checked&&!query&&Date.now()-lastFollow>2000){const list=$('transcript');list.scrollTo({top:b.offsetTop-list.offsetTop-list.clientHeight/2+b.clientHeight/2,behavior:'smooth'})}}}}
 function render(){const frag=document.createDocumentFragment();buttons=[];let count=0;for(let i=0;i<cues.length;i++){const c=cues[i];if(query&&!`${c.zh} ${c[episode.language]}`.toLowerCase().includes(query))continue;count++;const b=document.createElement('button');b.type='button';b.className='cue'+(i===active?' active':'');b.setAttribute('aria-label',`${fmt(c.start)} ${c.zh}`);const time=document.createElement('time');time.textContent=fmt(c.start);const body=document.createElement('span');body.textContent=c.zh;if($('bilingual').checked){const ko=document.createElement('small');ko.lang=episode.language;ko.textContent=c[episode.language];body.append(ko)}b.append(time,body);b.onclick=()=>seek(c.start-(Number($('offset').value)||0));buttons[i]=b;frag.append(b)}$('transcript').replaceChildren(frag);$('results').textContent=query?`找到 ${count} 段`:`共 ${cues.length} 段 · 點選文字即可跳轉`}
 $('search').addEventListener('input',()=>{query=$('search').value.trim().toLowerCase();render()});$('transcript').addEventListener('wheel',()=>lastFollow=Date.now(),{passive:true});$('transcript').addEventListener('touchstart',()=>lastFollow=Date.now(),{passive:true});
 $('download').onclick=()=>{if(!cues.length)return;const ts=t=>{let ms=Math.max(0,Math.round(t*1000));return `${Math.floor(ms/3600000).toString().padStart(2,'0')}:${(Math.floor(ms/60000)%60).toString().padStart(2,'0')}:${(Math.floor(ms/1000)%60).toString().padStart(2,'0')},${(ms%1000).toString().padStart(3,'0')}`};const srt=cues.map((c,i)=>`${i+1}\n${ts(c.start)} --> ${ts(c.end)}\n${c.zh}\n`).join('\n');const url=URL.createObjectURL(new Blob(['\ufeff'+srt],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=episode.download+'.zh-Hant.srt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
@@ -185,7 +192,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 setInterval(()=>{if(ready&&player.getPlayerState()===1)saveProgress()},3000);
 window.onYouTubeIframeAPIReady=()=>initPlayer({time:readProgress()});
-fetch(episode.subtitles).then(r=>{if(!r.ok)throw new Error('字幕載入失敗');return r.json()}).then(data=>{cues=data;render();update(true)}).catch(()=>{$('zh').textContent='字幕載入失敗，請重新整理頁面。';$('status').textContent='無法載入字幕檔案。'});const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>{$('status').textContent='YouTube 播放器載入失敗，請檢查網路或使用原片連結。'};document.head.append(script);
+fetch(episode.subtitles).then(r=>{if(!r.ok)throw new Error('字幕載入失敗');return r.json()}).then(data=>{cues=data;render();update(true)}).catch(()=>{if(episode.legacyGapHint)$('zh').textContent='字幕載入失敗，請重新整理頁面。';$('status').textContent='無法載入字幕檔案。'});const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>{$('status').textContent='YouTube 播放器載入失敗，請檢查網路或使用原片連結。'};document.head.append(script);
 
 function updateVideoLayout(){
  const viewport=window.visualViewport,root=document.documentElement;
