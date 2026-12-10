@@ -51,6 +51,7 @@ Pages 使用 Direct Upload，平台顯示的 Source `da9bc35` 是部署指令當
 - **根網址解鎖**。`f4d6eb5e` 缺 Fragment 時狀態提示不準確，且同頁補上 Fragment 沒有重新初始化。已在固定舊部署重現。`c8e7ea7` 加入清楚提示、本機貼入入口及 hashchange 重載。乾淨手機尺寸 WebKit 以完整正式連結驗簽並建立 WebSocket，也確認錯誤 pin 被拒絕。
 - **P6 原生媒體調查**。[系統事件、訊息類型、貼圖與反應](cloud-distribution/P6-MEDIA-ANALYSIS.md)及[去識別清單](cloud-distribution/P6-MEDIA-INVENTORY.csv)記錄目前唯讀證據、容量與授權邊界。[照片與影片直載調查](cloud-distribution/P6-MEDIA-ANALYSIS.md#照片與影片直接從-kakao-cdn-載入)已核對兩引擎、影片 Range、約 72 小時的網址期限及加密參照限制。
 - **P6 候選交付**。[實作與隔離驗收](cloud-distribution/P6-IMPLEMENTATION.md)記錄通知、媒體跨版保留、素材接線及 Reaction 同源 Live 簽署對帳。公開 Worker、認證 uploader、WebSocket 與加密備援候選已接入。Chromium 補跑與既有隔離 Worker 乾跑已通過。隔離 Worker 已啟用 P6 版本 `a9f68a32-a4b7-4917-bfd1-8a6ce9cced1c`。合成 P6 已在獨立 Worker 與既有合成 Pages 發布，Chromium 公網已驗 Reaction 增量、追趕與備援冷開。Safari、可公開的素材權利及正式切換尚待驗收。正式監測為 ready，磁碟約 23 GiB 可用。真實 UAT 未寫入合成資料，素材授權和正式切換仍待完成。
+- **P6 正式切換進度**。Pages 相容前端 `798c4337` 已讀回確認。正式 Worker 權限、後續程序換版及全量歷史補譯尚待處理，詳見 [2026-12-10 記錄](cloud-distribution/P6-IMPLEMENTATION.md#2026-12-10-正式切換第一步與全量對帳)。
 - **媒體風險與界線**。現有 P2 投影排除原生附件全文。新照片與影片樣本可由瀏覽器直接向 Kakao 載入。實作前須核准分享授權及版號綁定的加密簽署參照，並處理到期與收回。禁止把含存取參數的網址寫入公開資產、日誌或 Git。貼圖參照包含檔名及原生標籤，指定項目已驗到素材，仍須確認發布權利。
 
 ## 運行、監控和回退
