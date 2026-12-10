@@ -16,7 +16,29 @@ function musicShow(date, show, channel, stage, angles, note = '打歌舞台') {
   };
 }
 
+// 待恢復公開：2026-12-07 별소리남｜Haeryung 生日驚喜（7ojPSihYep4）。
+// 截至 2026-12-10，原片為私人影片，未找到公開說明或重上架。
 const events = [
+  {
+    date: '2026-12-08', dateLabel: '上架', show: 'Dahye 的 Vlog', channel: '다혜가다했다DAHYE',
+    title: 'BESTie 打歌末放',
+    videos: [['nXFUT8RsffY', '幕後 Vlog', null, '19:44']]
+  },
+  {
+    date: '2026-12-05', dateLabel: '演出', show: 'Hyeyeon 演唱會 · 혜연이의 초대', channel: 'mang2goon ／ 떡상배',
+    title: 'BESTie 三人同台', guests: [members[0], members[2], members[3]],
+    videos: [
+      ['3D_6YyU5Nwc', '完整嘉賓舞台 · I Need You／Love Options', null, '19:53'],
+      ['xZsvZ0yYudg', '成員直拍 · I Need You', members[2], '3:01'],
+      ['VTlKLuglJ4k', '成員直拍 · Love Options', members[2], '3:12'],
+      ['xlAXv7fWyxY', '成員直拍 · Love Options', members[3], '3:41']
+    ]
+  },
+  {
+    date: '2026-12-05', dateLabel: '上架', show: '兩點逃出 Cultwo Show · 두시탈출 컬투쇼', channel: '오늘의강혜연',
+    title: '11/18 電台未播幕後②',
+    videos: [['uu5Lopdo1rI', '電台幕後', null, '5:51']]
+  },
   {
     date: '2026-11-22', dateLabel: '上架', show: 'Dahye 的 Vlog', channel: '다혜가다했다DAHYE',
     title: 'BESTie 第二週打歌幕後', note: 'Dahye 記錄重組後第二週的音樂節目活動。原片名為「어른여자 생활 | 베스티 음방 브이로그」。',

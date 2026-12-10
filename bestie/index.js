@@ -1,6 +1,6 @@
 const categories = {
   all: '全部',
-  stage: '打歌',
+  stage: '舞台',
   program: '節目',
   camera: '直拍',
   behind: '幕後',
@@ -18,7 +18,10 @@ function categoryOf(event, format) {
   if (event.dateLabel === '播出' && event.videos[0][1] === '播出舞台') {
     return format === '播出舞台' ? 'stage' : 'camera';
   }
-  if (format === '個人舞台' || format.startsWith('完整現場演唱')) return 'stage';
+  if (format.startsWith('成員直拍')) return 'camera';
+  if (format === '個人舞台' || format.startsWith('完整現場演唱') || format.startsWith('完整嘉賓舞台')) {
+    return 'stage';
+  }
   return /舞蹈|幕後|花絮|Vlog/.test(format) ? 'behind' : 'program';
 }
 
