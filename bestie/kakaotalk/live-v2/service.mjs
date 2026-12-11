@@ -58,7 +58,7 @@ async function main(){
         !ready?'source-stale':repository!=='ready'?'repository-unconfirmed':'ready',
       capture:externalCapture?(ready?'external-ready':'external-stale'):lastCapture,
       publish:lastPublish,translation:lastTranslation,remainingTranslations,
-      backup:config.backupURL?'configured':'not-configured'};
+      backup:config.backupURL?'configured':'not-configured',reaction:reactionHealth};
   };
   const notify=()=>{
     const mark=performance.now();
@@ -70,10 +70,17 @@ async function main(){
   const reactionsEnabled=config.reactions===true&&Boolean(config.reactionObservation||config.reactionCapture||config.capture);
   const reactionSource=fileURLToPath(new URL('./reaction-source.py',import.meta.url));
   let reactionLane=null,reactionGeneration=null,reactionBusy=false,nextReaction=0;
+  let reactionHealth={state:reactionsEnabled?'waiting':'disabled',lastAttemptAt:null,
+    lastObservedAt:null,lastReconciledAt:null,signedSequence:null,confirmedSequence:null};
+  function reactionState(state,fields={}){
+    if(reactionHealth.state!==state)log('reaction',{state,...fields});
+    reactionHealth={...reactionHealth,...fields,state};
+  }
   function reconcileReactions(now){
     if(!reactionsEnabled||reactionBusy||now<nextReaction||!release.current)return;
     nextReaction=now+30000;
     reactionBusy=true;
+    reactionHealth.lastAttemptAt=new Date().toISOString();
     void (async()=>{
       try{
         const {generation}=release.current.manifest;
@@ -81,23 +88,38 @@ async function main(){
           reactionLane=await reactionLive(root,{dataset:publisher.dataset,generation,secret,key,spki:release.spki});
           reactionGeneration=generation;
         }
-        let observation;
+        let observation,observedAt=new Date().toISOString(),confirmedSequence=null;
+        if(config.reactionReceipt){
+          try{
+            const receipt=JSON.parse(readFileSync(config.reactionReceipt,'utf8'));
+            if(receipt.generation===generation&&Number.isSafeInteger(receipt.sequence)&&receipt.sequence>0)
+              confirmedSequence=receipt.sequence;
+          }catch{/* Receipt may be absent during bootstrap. */}
+        }
+        reactionHealth={...reactionHealth,signedSequence:reactionLane.sequence,confirmedSequence};
         if(config.reactionObservation){
-          const stat=statSync(config.reactionObservation);
+          let stat;
+          try{stat=statSync(config.reactionObservation);}
+          catch(error){if(error.code==='ENOENT')return reactionState('missing');throw error;}
+          observedAt=new Date(stat.mtimeMs).toISOString();
           const age=Date.now()-stat.mtimeMs;
           if(!stat.isFile()||stat.mode%512!==384||stat.uid!==process.getuid()||
-             age<0||age>90000||stat.size>2*1024*1024)return;
+             stat.size>2*1024*1024)return reactionState('invalid-observation');
+          if(age<0||age>90000)return reactionState('stale',{lastObservedAt:observedAt});
           observation=JSON.parse(readFileSync(config.reactionObservation,'utf8'));
         }else{
           const {stdout}=await exec('nice',['-n','10','python3',reactionSource,root],
             {timeout:5000,maxBuffer:2*1024*1024});
           observation=JSON.parse(stdout);
         }
-        if(observation.generation!==generation)return;
+        if(observation.generation!==generation)return reactionState('generation-mismatch');
         if(stopping||release.current.manifest.generation!==generation)return;
         const visible=new Set(adapt(projection(release.current.view)).messages
           .filter(row=>!row.historical&&!row.recalled&&!row.mediaRestricted&&row.presence==='observed').map(row=>row.id));
-        if(await reactionLane.update(observation,visible)){
+        const changed=await reactionLane.update(observation,visible);
+        reactionState(changed?'signed':confirmedSequence===null||confirmedSequence<reactionLane.sequence?'awaiting-upload':'current',
+          {lastObservedAt:observedAt,lastReconciledAt:new Date().toISOString(),signedSequence:reactionLane.sequence,failureClass:null});
+        if(changed){
           for(const response of clientSet)
             if(!response.write('event: reactions\ndata: update\n\n'))response.destroy();
         }
@@ -105,7 +127,7 @@ async function main(){
         const stderr=typeof error.stderr==='string'?error.stderr:'';
         const failureClass=stderr.match(/(?:^|\n)(PermissionError|WitnessBusy|SourceError|ValueError):/)?.[1]??
           (error.killed?'timeout':typeof error.code==='string'&&/^[A-Z0-9_]+$/.test(error.code)?error.code:'unclassified');
-        log('reaction',{state:'retry',failureClass});
+        reactionState('retry',{failureClass});
       }
       finally{reactionBusy=false;}
     })();

@@ -21,6 +21,7 @@ export async function reactionLive(root,{dataset,generation,secret,key,spki}){
   state??={dataset,generation,sequence:0,rows:[],packet:null};
   const sorted=rows=>[...rows.values()].sort(([a],[b])=>a.localeCompare(b));
   return {
+    get sequence(){return state.sequence;},
     get packet(){return state.packet?Buffer.from(state.packet,'base64'):null;},
     since(prior){
       const value=prior>0&&prior===state.sequence-1?state.delta:null;
