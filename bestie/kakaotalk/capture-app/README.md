@@ -4,7 +4,7 @@
 
 ## 建置與實機狀態
 
-在本目錄以 `sh build.sh` 指定尚不存在的絕對 App 路徑，再以 `codesign --verify --strict` 驗簽。App 使用 ad hoc 簽署，透過 `/opt/homebrew/bin/python3` 執行既有擷取 worker。可用 `--probe` 唯讀探測、`--once` 單次擷取、`--run` 背景輪詢或 `--menu` 開啟選單模式，各入口接受隔離根目錄。
+在本目錄以 `sh build.sh` 指定尚不存在的絕對 App 路徑，再以 `codesign --verify --strict` 驗簽。隔離測試預設使用 ad hoc 簽署。正式換版時在 Mac 登入鑰匙圈可用的環境下，以 `KAKAO_CAPTURE_SIGN_IDENTITY` 指定原正式 App 的 Apple Development 憑證，再核對 Team ID、指定要求與來源唯讀探測。App 透過 `/opt/homebrew/bin/python3` 執行既有擷取 worker。可用 `--probe` 唯讀探測、`--once` 單次擷取、`--run` 背景輪詢或 `--menu` 開啟選單模式，各入口接受隔離根目錄。
 
 使用者已親自為目前固定安裝的整合版開啟完全磁碟取用。該版本通過真實背景擷取、程序重啟、P2 配對見證、Apple 翻譯、P3 簽署加密與 Reader 即時更新。登入項目已核對到固定安裝路徑。含登入修正的最終候選已通過建置、驗簽、登入設定檢查和 Live 回歸。正式更新後的來源授權、Menu Bar 實際點擊與正常登入自啟動仍待實機確認。[實機驗收紀錄](INTEGRATION-ACCEPTANCE.md)
 

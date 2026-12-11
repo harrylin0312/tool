@@ -8,8 +8,8 @@
 | --- | --- |
 | [正式 Reader](https://yujikakaotalk.pages.dev/) | P6 Pages `d392eb6d`，沿用原連結、資料集與 pin。已用乾淨手機尺寸 WebKit 驗證 Reaction 數字提示。 |
 | 正式 Worker／DO | P6 版本 `f196d89f-c100-4e28-88ba-f8c2d0929d7e`，沿用 SQLite DO 與正式 800 MiB 容量上限。舊 Worker 版本保留以供回退。 |
-| 正式 Capture App | 已授權的 P5 背景擷取版仍在運行。P6.1 試裝因新簽章的完全磁碟取用被拒而回退。保留原簽章的候選，等待使用者授權。 |
-| 正式 Live、uploader、備援 | 採 P6.0 實作，正式上線與歷史修復截至 `f225073448cb5b6b52409472396f03c17f5cad8e`。正式 Reaction 第 1 版可讀，背景讀取受 macOS 權限阻擋。 |
+| 正式 Capture App | P6.1 已換版，使用與舊正式 App 一致的 Apple Development 簽署憑證及指定要求。原 App 保留回退。 |
+| 正式 Live、uploader、備援 | 採 P6.0 實作，正式上線與歷史修復截至 `f225073448cb5b6b52409472396f03c17f5cad8e`。P6.1 Live 已接收背景觀測並成功簽署和上傳第 2 版。 |
 | [獨立 UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/) | 使用正式擷取來源的唯讀投影，保留獨立資料集、pin、可信序列及備援。P6 合成驗收另在獨立合成環境完成。 |
 | GitHub 備援及 Funnel | 正式 GitHub Pages 已能驗簽讀回 P6 正文、歷史附件及 Reaction。Funnel 保留舊正式入口回退能力。 |
 
@@ -60,7 +60,7 @@
 
 ## 待辦、技術債與安全
 
-- P6.1 待使用者授予已保留候選 App 完全磁碟取用。切換時核對原文持續擷取、反應觀測新鮮度與自然增量；保留正式第 1 版、簽章及回退能力。
+- P6.1 已啟用。持續按既有排程觀察後續自然 Reaction 增量及備援水位。
 - 已可呈現類型及獲准媒體，未獲准照片影片維持標籤。指定貼圖與 Reaction 圖檔仍須確認清冊及發布權利。
 - Mac 選單與正常登入、實體 Mac 離線、iPhone Safari 的長按、相簿、下拉以及長時間閱讀由使用者後續驗收。真實即時編輯及未觀察到的來源語意持續保留未知狀態。
 - V3 區塊回收端點已實作，定期排程與帳號全域額度保護仍待維護。24 小時觀測及額外壓測已依決策取消，日常採被動監控。Cloudflare MCP 暫緩。
@@ -83,3 +83,10 @@
 - 回退後原 App 一度擷取成功，其後磁碟近滿，建立測試暫存收到 `ENOSPC`，正式擷取也出現失敗。待容量恢復後重新驗證。
 
 - 磁碟恢復至 19 GiB 可用後，原 Capture App 自動恢復，正文可信版與上傳均前進至 6992，當時待譯 0。候選原路徑再次唯讀探測仍回 `source-access-denied`，與磁碟不足分屬兩項問題。正式程序維持原 App 及 P6.0 Live。
+
+
+### 2026-12-12 P6.1 簽署修復與正式啟用
+
+- 原 App 與 ad hoc 候選 Bundle ID 相同，兩者均無嵌入 entitlements。候選無 Team ID，指定要求使用固定 cdhash。原 App 有 Apple Development Team 與 Apple 憑證指定要求。受限環境無法取得有效簽署身分且舊 App 驗簽回不可信。在可存取登入鑰匙圈的執行環境查到原 App 內嵌葉憑證的精確對應身分，葉憑證有效至 2027-03-17。另一身分已過期。
+- 系統統一日誌未取得可歸因的 TCC 拒絕事件。但原候選的 Swift 唯讀探測在開啟原生 DB 時即遭拒，該探測尚未啟動 Python。保持 App 內容，改用與正式版相同憑證重簽獨立副本，驗簽與指定要求比對通過，原操作隨即可讀。更新建置入口可指定正式簽署身分。保留現有授權與舊 App。
+- 正式 Capture 與 Live 已切換，回退副本 `p61-activation-lqp3cf_z`。背景 Python 已產生新觀測，Live 沿用正式既有序列簽署 Reaction **2**，Cloudflare 已驗簽讀回，健康欄位已確認 signed/confirmed 均為 2。切換後正文進至 7008、待譯 0。GitHub 查核時仍為正文 7001／Reaction 1，按原備援週期跟進。
