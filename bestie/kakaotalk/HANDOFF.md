@@ -52,6 +52,8 @@ Pages 使用 Direct Upload，平台顯示的 Source `da9bc35` 是部署指令當
 - **P6 原生媒體調查**。[系統事件、訊息類型、貼圖與反應](cloud-distribution/P6-MEDIA-ANALYSIS.md)及[去識別清單](cloud-distribution/P6-MEDIA-INVENTORY.csv)記錄目前唯讀證據、容量與授權邊界。[照片與影片直載調查](cloud-distribution/P6-MEDIA-ANALYSIS.md#照片與影片直接從-kakao-cdn-載入)已核對兩引擎、影片 Range、約 72 小時的網址期限及加密參照限制。
 - **P6 候選交付**。[實作與隔離驗收](cloud-distribution/P6-IMPLEMENTATION.md)記錄通知、媒體跨版保留、素材接線及 Reaction 同源 Live 簽署對帳。公開 Worker、認證 uploader、WebSocket 與加密備援候選已接入。Chromium 補跑與既有隔離 Worker 乾跑已通過。隔離 Worker 已啟用 P6 版本 `a9f68a32-a4b7-4917-bfd1-8a6ce9cced1c`。合成 P6 已在獨立 Worker 與既有合成 Pages 發布，Chromium 公網已驗 Reaction 增量、追趕與備援冷開。Safari、可公開的素材權利及正式切換尚待驗收。正式監測為 ready，磁碟約 23 GiB 可用。真實 UAT 未寫入合成資料，素材授權和正式切換仍待完成。
 - **P6 正式切換**。正式 Pages `d392eb6d`、Worker `f196d89f-c100-4e28-88ba-f8c2d0929d7e` 及 Mac Live／uploader／備援已換版。全歷史對帳、補譯進度、備援讀回及背景 Reaction 權限限制見 [2026-12-11 紀錄](cloud-distribution/P6-IMPLEMENTATION.md#2026-12-11-正式後端切換與歷史修復)。
+- **P6.1 Reaction 背景來源**。Capture worker 在已通過 P2 對帳的同一份穩定 DB/WAL 快照上，每 30 秒至多做一次 Reaction 觀測。資料只包含不透明訊息 ID、來源 revision 與反應計數，以私有檔案原子交接給 Live。Live 每 30 秒讀取同世代、新鮮且屬於當前使用者的觀測，沿用既有第 1 版檢查點、簽署、缺列保留及明確空集合規則。捕獲錯誤獨立於正文交易。
+- **P6.1 驗收與換版狀態**。既有 Node checkpoint 回歸與 3 項 Python 反應回歸通過，隔離真實來源唯讀快照取得 1,459 筆觀測，其中 193 筆為明確空集合。確認輸出檔權限 0600 且限頻不重寫。正式背景換版探測回 `source-access-denied`，已還原舊 App 與設定並確認 `capture-ok`、翻譯閒置與可信正文 6822，Live 仍使用原正式設定。待使用者對已保留的同一簽章候選授予完全磁碟取用，再把 Capture 設定開啟 `observeReactions`，將正式 Live 的 `reactionObservation` 指向該固定 Capture 私有目錄的 `reaction-observation.json`，核對自然變化。回退時恢復 App、LaunchAgent 和設定，保留獨立 Reaction 檢查點與所有可信水位。
 - **媒體風險與界線**。現有 P2 投影排除原生附件全文。新照片與影片樣本可由瀏覽器直接向 Kakao 載入。實作前須核准分享授權及版號綁定的加密簽署參照，並處理到期與收回。禁止把含存取參數的網址寫入公開資產、日誌或 Git。貼圖參照包含檔名及原生標籤，指定項目已驗到素材，仍須確認發布權利。
 
 ## 運行、監控和回退

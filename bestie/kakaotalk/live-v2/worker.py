@@ -16,6 +16,7 @@ import unicodedata
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "native-v2"))
 from core.authority import trusted_capture
+from core.model import object_id
 from core.repository import Repository
 from core.source import NativeSnapshot, SourceError
 from core.sync import run
@@ -46,7 +47,33 @@ def capture_timestamp(state):
         timespec="milliseconds")
 
 
-def capture(root, config):
+def observe_reactions(native, generation, output):
+    attempt = output.with_suffix(".attempt")
+    now = time.time()
+    try:
+        if 0 <= now - attempt.stat().st_mtime < 30:
+            return
+    except FileNotFoundError:
+        pass
+    attempt.touch(mode=0o600)
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "media-v2"))
+    from reactions import scan
+    with native.open() as reader:
+        rows = [[object_id(reader.room, "message", target), str(revision), counts]
+                for target, (revision, _, counts) in scan(reader).items()]
+        reader.verify()
+    payload = json.dumps({"generation": generation, "rows": rows}, separators=(",", ":"))
+    if len(payload) > 2 * 1024 * 1024:
+        raise ValueError("Reaction observation exceeds local limit")
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix=".reaction-") as staging:
+        temporary = Path(staging) / "observation"
+        with temporary.open("x") as handle:
+            os.fchmod(handle.fileno(), 0o600)
+            handle.write(payload)
+        temporary.replace(output)
+
+
+def capture(root, config, reaction_output=None):
     start = time.monotonic()
     source = config["capture"]
     with Repository(config["repo"], witness=config.get("witness")) as repo:
@@ -61,6 +88,12 @@ def capture(root, config):
                          interval=source.get("reconcileSeconds", 3600))
             with repo.transaction():
                 captured_at = capture_timestamp(repo.state())
+                generation = repo.generation
+            if reaction_output is not None:
+                try:
+                    observe_reactions(native, generation, reaction_output)
+                except (OSError, RuntimeError, ValueError, TypeError, AttributeError, ImportError) as error:
+                    print("Reaction observation skipped: " + type(error).__name__, file=sys.stderr)
     return {"captureMs": round((captured-start)*1000), "repositoryMs": round((time.monotonic()-captured)*1000),
             "messagesRead": result["messages_read"], "changes": result["changes"],
             "lastSuccessfulCaptureAt": captured_at}
@@ -160,7 +193,8 @@ def main(mode, directory, previous_generation=None, previous_end=None):
             for path in staging.glob("capture-*"):
                 if path.is_dir() and not path.is_symlink():
                     shutil.rmtree(path)
-            show(capture(staging, config))
+            reaction_output = root / "reaction-observation.json" if config.get("observeReactions") is True else None
+            show(capture(staging, config, reaction_output))
         return
     if mode in ("watermark", "check-write"):
         try:

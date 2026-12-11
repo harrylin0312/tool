@@ -67,7 +67,7 @@ async function main(){
     }
     log('sse',{clients:clientSet.size,ms:Math.round(performance.now()-mark)});
   };
-  const reactionsEnabled=config.reactions===true&&Boolean(config.reactionCapture||config.capture);
+  const reactionsEnabled=config.reactions===true&&Boolean(config.reactionObservation||config.reactionCapture||config.capture);
   const reactionSource=fileURLToPath(new URL('./reaction-source.py',import.meta.url));
   let reactionLane=null,reactionGeneration=null,reactionBusy=false,nextReaction=0;
   function reconcileReactions(now){
@@ -81,12 +81,23 @@ async function main(){
           reactionLane=await reactionLive(root,{dataset:publisher.dataset,generation,secret,key,spki:release.spki});
           reactionGeneration=generation;
         }
-        const {stdout}=await exec('nice',['-n','10','python3',reactionSource,root],
-          {timeout:5000,maxBuffer:2*1024*1024});
+        let observation;
+        if(config.reactionObservation){
+          const stat=statSync(config.reactionObservation);
+          const age=Date.now()-stat.mtimeMs;
+          if(!stat.isFile()||stat.mode%512!==384||stat.uid!==process.getuid()||
+             age<0||age>90000||stat.size>2*1024*1024)return;
+          observation=JSON.parse(readFileSync(config.reactionObservation,'utf8'));
+        }else{
+          const {stdout}=await exec('nice',['-n','10','python3',reactionSource,root],
+            {timeout:5000,maxBuffer:2*1024*1024});
+          observation=JSON.parse(stdout);
+        }
+        if(observation.generation!==generation)return;
         if(stopping||release.current.manifest.generation!==generation)return;
         const visible=new Set(adapt(projection(release.current.view)).messages
           .filter(row=>!row.historical&&!row.recalled&&!row.mediaRestricted&&row.presence==='observed').map(row=>row.id));
-        if(await reactionLane.update(JSON.parse(stdout),visible)){
+        if(await reactionLane.update(observation,visible)){
           for(const response of clientSet)
             if(!response.write('event: reactions\ndata: update\n\n'))response.destroy();
         }
