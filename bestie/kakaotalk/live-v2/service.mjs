@@ -90,7 +90,12 @@ async function main(){
           for(const response of clientSet)
             if(!response.write('event: reactions\ndata: update\n\n'))response.destroy();
         }
-      }catch{log('reaction',{state:'retry'});}
+      }catch(error){
+        const stderr=typeof error.stderr==='string'?error.stderr:'';
+        const failureClass=stderr.match(/(?:^|\n)(PermissionError|WitnessBusy|SourceError|ValueError):/)?.[1]??
+          (error.killed?'timeout':typeof error.code==='string'&&/^[A-Z0-9_]+$/.test(error.code)?error.code:'unclassified');
+        log('reaction',{state:'retry',failureClass});
+      }
       finally{reactionBusy=false;}
     })();
   }

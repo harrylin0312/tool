@@ -11,7 +11,7 @@ import {readReleaseIndex} from '../reader-v2/release-index.mjs';
 import {openAttachment} from '../reader-v2/history-attachment.mjs';
 import {fetchBytes,httpsSource} from '../reader-v2/cache.mjs';
 
-export async function backup(root,config,secret,pin,command,target){
+export async function backup(root,config,secret,pin,command,target,{trigger='auto'}={}){
   const head=readFileSync(join(root,'live-head.json'));
   const destinationFiles=destination(config.dest);
   const events=digest=>readFileSync(join(config.dest,'events',digest+'.bin'));
@@ -79,7 +79,7 @@ export async function backup(root,config,secret,pin,command,target){
   const newMessages=arrivals.events.filter(([seq])=>previous?.manifest.generation!==manifest.generation||
     BigInt(seq)>BigInt(previous.manifest.end)).length;
   const decision=decide({changed,newMessages,now:Date.now(),
-    previousAt:previous?new Date(previous.confirmedAt).toISOString():null,trigger:'auto'},settings(config.policy));
+    previousAt:previous?new Date(previous.confirmedAt).toISOString():null,trigger},settings(config.policy));
   if(!decision.due)return decision;
   mkdirSync(target,{mode:0o700});
   for(const folder of ['events','blocks','signatures'])mkdirSync(join(target,folder),{mode:0o700});
