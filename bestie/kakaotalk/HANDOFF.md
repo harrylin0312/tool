@@ -90,3 +90,8 @@
 - 原 App 與 ad hoc 候選 Bundle ID 相同，兩者均無嵌入 entitlements。候選無 Team ID，指定要求使用固定 cdhash。原 App 有 Apple Development Team 與 Apple 憑證指定要求。受限環境無法取得有效簽署身分且舊 App 驗簽回不可信。在可存取登入鑰匙圈的執行環境查到原 App 內嵌葉憑證的精確對應身分，葉憑證有效至 2027-03-17。另一身分已過期。
 - 系統統一日誌未取得可歸因的 TCC 拒絕事件。但原候選的 Swift 唯讀探測在開啟原生 DB 時即遭拒，該探測尚未啟動 Python。保持 App 內容，改用與正式版相同憑證重簽獨立副本，驗簽與指定要求比對通過，原操作隨即可讀。更新建置入口可指定正式簽署身分。保留現有授權與舊 App。
 - 正式 Capture 與 Live 已切換，回退副本 `p61-activation-lqp3cf_z`。背景 Python 已產生新觀測，Live 沿用正式既有序列簽署 Reaction **2**，Cloudflare 已驗簽讀回，健康欄位已確認 signed/confirmed 均為 2。切換後正文進至 7008、待譯 0。GitHub 查核時仍為正文 7001／Reaction 1，按原備援週期跟進。
+
+### P6.2 維護與素材
+
+- 正式 Capture 固定沿用同 Team ID、Bundle ID 與指定要求的簽署身分。現行 Apple Development 憑證於 2027-03-17 到期。到期前以續期憑證做獨立候選驗簽及背景來源探測，再切換，保留舊 App 回退。
+- 媒體核准入口、素材優先順位及備援落後見 [P6.2 素材交付](cloud-distribution/P6-IMPLEMENTATION.md#p62-素材交付)。
