@@ -61,8 +61,9 @@ function syncAssets(){
   for(const node of stream.querySelectorAll('[data-native-assets]')){
     const message=find(node.dataset.nativeAssets);
     const valid=message&&!message.recalled&&!message.mediaRestricted&&message.presence==='observed';
-    const sticker=valid&&message.type==='sticker'?stickerCodes[message.id]:null;
-    const counts=valid?reactionRows.get(message.id)??[]:[];
+    const isReactionRow=node.classList.contains('reactionRow');
+    const sticker=valid&&!isReactionRow&&message.type==='sticker'?stickerCodes[message.id]:null;
+    const counts=valid&&isReactionRow?reactionRows.get(message.id)??[]:[];
     const identity=JSON.stringify([sticker,counts,Boolean(assetLibrary)]);
     if(node.dataset.renderedAssets===identity)continue;
     mountedAssets.get(node)?.();
@@ -78,9 +79,12 @@ function syncAssets(){
     for(const [code,count] of counts){
       const chip=document.createElement('span');
       chip.className='reactionChip';
+      chip.setAttribute('role','img');
+      chip.setAttribute('aria-label','表情反應，'+count+' 個');
       const artwork=document.createElement('span');
-      artwork.textContent='反應';
-      chip.append(artwork,document.createTextNode(' '+count));
+      artwork.className='reactionArtwork';
+      artwork.setAttribute('aria-hidden','true');
+      chip.append(artwork,document.createTextNode(String(count)));
       node.append(chip);
       if(assetLibrary)cleanups.push(mountAsset(artwork,code,assetLibrary,{allow:()=>node.isConnected}));
     }
@@ -113,7 +117,7 @@ const localizedTranslation=text=>text.replace(
 const displayedTranslation=text=>chineseNicknames?localizedTranslation(text):text;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
 function toast(t){clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,2200)}
-function renderMessage(m,cont=false){if(m.type==='system')return `<div class="system" id="m-${m.id}">${esc(m.o)}</div>`;const threadReply=!m.recalled&&!m.hasNativeReply&&m.thread?find(m.thread):null;const q=threadReply||(m.reply?find(m.reply):null);const quote=q?`<div class="quoteWrap"><button class="quote" data-jump="${q.id}" aria-label="跳轉至被回覆訊息"><div class="quoteTitle">${threadReply?'給 '+esc(name(q))+' 的留言':'↳ '+esc(m.replySource||'回覆')+' '+esc(name(q))}</div><div class="quoteOriginal">${esc(q.mediaRestricted?'原訊息暫不可用':m.replyPreview||q.o||labels[q.type]||'其他訊息')}</div>${q.t&&!q.recalled&&!q.mediaRestricted?`<div class="quoteTranslation">${q.translationSource?`<span class="muted">${esc(q.translationSource)} · </span>`:''}${esc(displayedTranslation(q.t))}</div>`:''}</button></div>`:'';const missingQuote=!q&&(m.replyNative||m.replyPreview)?`<div class="quoteWrap"><div class="quote"><div class="quoteTitle">↳ 原訊息暫不可用</div><div class="quoteOriginal">${esc(m.replyPreview||'')}</div></div></div>`:'';const content=m.recalled?`<div class="original muted">${esc(m.o)}</div>`:m.type==='text'?`<div class="original">${esc(m.o)}</div>${m.t?.trim()?`<div class="translation">${m.translationSource?`<span class="muted">${esc(m.translationSource)} · </span>`:''}${esc(displayedTranslation(m.t))}</div>`:''}`:`<div class="media">${icon(labels[m.type]?m.type:'file')} ${esc(labels[m.type]||labels.unknown)}</div>${m.type==='image'||m.type==='video'?`<div class="nativeMedia" data-native-media="${m.id}"></div>`:''}`;const count=threadCounts.get(m.id)||0;return `<article class="msg${cont?' cont':''}" id="m-${m.id}">${cont?'<div class="avatarSpacer"></div>':avatar(m)}<div class="body">${cont?'':`<div class="author">${esc(name(m))}${m.historical?' <span class="muted">· 歷史紀錄</span>':''}</div>`}<div class="line"><div class="bubble" data-message="${m.id}" tabindex="0" aria-label="${esc(name(m))} 的訊息，長按或按 Enter 開啟操作">${quote}${missingQuote}${content}<div class="nativeAssets" data-native-assets="${m.id}"></div></div><span class="time">${saved.has(m.id)?icon('saved'):''}${m.time}</span></div>${count&&!view?`<button class="thread" data-thread="${m.id}" aria-label="開啟討論串，${count} 則回覆">${icon('reply')} ${count}</button>`:''}</div></article>`}
+function renderMessage(m,cont=false){if(m.type==='system')return `<div class="system" id="m-${m.id}">${esc(m.o)}</div>`;const threadReply=!m.recalled&&!m.hasNativeReply&&m.thread?find(m.thread):null;const q=threadReply||(m.reply?find(m.reply):null);const quote=q?`<div class="quoteWrap"><button class="quote" data-jump="${q.id}" aria-label="跳轉至被回覆訊息"><div class="quoteTitle">${threadReply?'給 '+esc(name(q))+' 的留言':'↳ '+esc(m.replySource||'回覆')+' '+esc(name(q))}</div><div class="quoteOriginal">${esc(q.mediaRestricted?'原訊息暫不可用':m.replyPreview||q.o||labels[q.type]||'其他訊息')}</div>${q.t&&!q.recalled&&!q.mediaRestricted?`<div class="quoteTranslation">${q.translationSource?`<span class="muted">${esc(q.translationSource)} · </span>`:''}${esc(displayedTranslation(q.t))}</div>`:''}</button></div>`:'';const missingQuote=!q&&(m.replyNative||m.replyPreview)?`<div class="quoteWrap"><div class="quote"><div class="quoteTitle">↳ 原訊息暫不可用</div><div class="quoteOriginal">${esc(m.replyPreview||'')}</div></div></div>`:'';const content=m.recalled?`<div class="original muted">${esc(m.o)}</div>`:m.type==='text'?`<div class="original">${esc(m.o)}</div>${m.t?.trim()?`<div class="translation">${m.translationSource?`<span class="muted">${esc(m.translationSource)} · </span>`:''}${esc(displayedTranslation(m.t))}</div>`:''}`:`<div class="media">${icon(labels[m.type]?m.type:'file')} ${esc(labels[m.type]||labels.unknown)}</div>${m.type==='image'||m.type==='video'?`<div class="nativeMedia" data-native-media="${m.id}"></div>`:''}`;const count=threadCounts.get(m.id)||0;return `<article class="msg${cont?' cont':''}" id="m-${m.id}">${cont?'<div class="avatarSpacer"></div>':avatar(m)}<div class="body">${cont?'':`<div class="author">${esc(name(m))}${m.historical?' <span class="muted">· 歷史紀錄</span>':''}</div>`}<div class="line"><div class="bubble" data-message="${m.id}" tabindex="0" aria-label="${esc(name(m))} 的訊息，長按或按 Enter 開啟操作">${quote}${missingQuote}${content}<div class="nativeAssets" data-native-assets="${m.id}"></div></div><span class="time">${saved.has(m.id)?icon('saved'):''}${m.time}</span></div>${count&&!view?`<button class="thread" data-thread="${m.id}" aria-label="開啟討論串，${count} 則回覆">${icon('reply')} ${count}</button>`:''}<div class="reactionRow" data-native-assets="${m.id}"></div></div></article>`}
 const CHUNK=240, WINDOW_ROWS=3*CHUNK;
 let firstRow=0,lastRow=0,rows=[],mainAnchor=null,currentDigest=null,currentGeneration=null;
 let unread=new Set(),unreadUnknown=false,divider=null,coldPosition=true,openingDigest=null;
