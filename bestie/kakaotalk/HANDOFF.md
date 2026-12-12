@@ -44,6 +44,7 @@
 - **引用統計與空欄**。2942 版原生明確引用的可跳轉目標為 235 筆（原生帶目標共 240 筆）。隔離完整重抓 4,985 則另找到 926 筆可解析討論串根、無明確引用欄位的關聯。兩個實際截圖例能精確對上原生目標；926 是關聯數，沒有逐筆人工標記或配對。前端在缺明確原生引用時使用實際討論串根，並隱藏空翻譯欄。`60b9de9` 已經過 UAT 和正式同一案例。
 - **根網址解鎖**。`f4d6eb5e` 缺 Fragment 時狀態提示不準確，且同頁補上 Fragment 沒有重新初始化。已在固定舊部署重現。`c8e7ea7` 加入清楚提示、本機貼入入口及 hashchange 重載。乾淨手機尺寸 WebKit 以完整正式連結驗簽並建立 WebSocket，也確認錯誤 pin 被拒絕。
 - **P6 原生媒體調查**。[系統事件、訊息類型、貼圖與反應](cloud-distribution/P6-MEDIA-ANALYSIS.md)及[去識別清單](cloud-distribution/P6-MEDIA-INVENTORY.csv)記錄目前唯讀證據、容量與授權邊界。[照片與影片直載調查](cloud-distribution/P6-MEDIA-ANALYSIS.md#照片與影片直接從-kakao-cdn-載入)已核對兩引擎、影片 Range、約 72 小時的網址期限及加密參照限制。
+- **P6 原生素材視覺驗收**。[解碼與手機尺寸驗收](cloud-distribution/P6-NATIVE-ART-VALIDATION.md)和[逐檔清冊](cloud-distribution/P6-NATIVE-ART-VALIDATION.csv)記錄原生端點取得、可解碼影格、本機呈現及正式啟用狀態。
 - **P6 候選交付**。[實作與隔離驗收](cloud-distribution/P6-IMPLEMENTATION.md)記錄通知、媒體跨版保留、素材接線及 Reaction 同源 Live 簽署對帳。公開 Worker、認證 uploader、WebSocket 與加密備援候選已接入。Chromium 補跑與既有隔離 Worker 乾跑已通過。隔離 Worker 已啟用 P6 版本 `a9f68a32-a4b7-4917-bfd1-8a6ce9cced1c`。合成 P6 已在獨立 Worker 與既有合成 Pages 發布，Chromium 公網已驗 Reaction 增量、追趕與備援冷開。當時 Safari、素材權利及正式切換均待驗收。正式切換狀態見下一項。真實 UAT 未寫入合成資料，素材授權和正式切換仍待完成。
 - **P6 正式切換**。正式 Pages `d392eb6d`、Worker `f196d89f-c100-4e28-88ba-f8c2d0929d7e` 及 Mac Live／uploader／備援已換版。全歷史對帳、補譯進度、備援讀回及背景 Reaction 權限限制見 [2026-12-11 紀錄](cloud-distribution/P6-IMPLEMENTATION.md#2026-12-11-正式後端切換與歷史修復)。
 - **P6.1 Reaction 背景來源**。Capture worker 在已通過 P2 對帳的同一份穩定 DB/WAL 快照上，每 30 秒至多做一次 Reaction 觀測。資料只包含不透明訊息 ID、來源 revision 與反應計數，以私有檔案原子交接給 Live。Live 每 30 秒讀取同世代、新鮮且屬於當前使用者的觀測，沿用既有第 1 版檢查點、簽署、缺列保留及明確空集合規則。捕獲錯誤獨立於正文交易。

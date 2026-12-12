@@ -51,7 +51,7 @@ export async function openAssetLibrary({manifest,signature,publisher,origin,scop
     check(Array.isArray(row)&&row.length===4,'Invalid asset row');
     const [code,mime,hash,size]=row;
     check(codePattern.test(code)&&!items.has(code)&&
-      (code.startsWith('4449906.emot_')?mime==='image/webp':mime==='image/png')&&
+      (mime==='image/webp'||(mime==='image/png'&&!code.startsWith('4449906.emot_')))&&
       digest(hash)&&Number.isInteger(size)&&size>=29&&size<=MAX_ASSET,'Invalid asset row');
     items.set(code,{mime,hash,size});
   }

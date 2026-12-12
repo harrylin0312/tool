@@ -6,7 +6,9 @@ const bytes=new Uint8Array([1,2,3]);
 const sealed=await sealAsset(bytes,{secret,scope,mime});
 const hash=await sha(sealed);
 const publisher=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
-const {manifest,hash:expectedManifest,signature}=await sealAssetManifest([[code,mime,hash,sealed.length]],
+const animatedReaction='1400731_001';
+const {manifest,hash:expectedManifest,signature}=await sealAssetManifest([[code,mime,hash,sealed.length],
+  [animatedReaction,mime,hash,sealed.length]],
   {scope,privateKey:publisher.privateKey});
 let requests=0;
 const storage=new Map();
@@ -22,7 +24,7 @@ const input={manifest,expectedManifest,publisher:publisher.publicKey,signature,s
 const library=await openAssetLibrary(input);
 assert.equal(requests,0);
 assert.equal(await library.get('missing'),null);
-const [a,b]=await Promise.all([library.get(code),library.get(code)]);
+const [a,b]=await Promise.all([library.get(code),library.get(animatedReaction)]);
 assert.equal(a,b);
 assert.deepEqual(new Uint8Array(await a.arrayBuffer()),bytes);
 assert.equal(requests,1);
