@@ -53,6 +53,38 @@ function clearMedia(){
 window.addEventListener('offline',clearMedia);
 new MutationObserver(()=>syncMedia()).observe(stream,{childList:true});
 let reactionRows=new Map(),assetLibrary=null,stickerCodes=Object.create(null);
+const kakaoReactionPngCodes=new Set([
+  '1200100_001', '1200100_003', '1200101_004', '1200281_001', '1200281_004', '1200281_005', '1200281_008',
+  '1200281_009', '1200281_015', '1200281_016', '1200281_035', '1200281_036', '1200282_001', '1200282_002',
+  '1200282_020', '1200282_025', '1200282_026', '1200282_029', '1200282_036', '1200282_037', '1200283_008',
+  '1200283_014', '1200283_016', '1200283_025', '1200283_027', '1200283_028', '1200283_029', '1200283_030',
+  '1200283_031', '1200283_034', '1200283_036', '1200385_019', '1200389_015', '1200390_031', '1200509_001',
+  '1200509_002', '1200509_003', '1200509_004', '1200509_005', '1200509_006', '1200509_007', '1200509_008',
+  '1200509_009', '1200509_011', '1200509_012', '1200509_013', '1200509_014', '1200509_016', '1200509_017',
+  '1200509_019', '1200509_020', '1200509_021', '1200509_023', '1200509_024', '1200509_025', '1200509_026',
+  '1200509_027', '1200509_028', '1200509_029', '1200509_030', '1200509_031', '1200509_032', '1200509_033',
+  '1200509_034', '1200509_036', '1200509_037', '1200509_038', '1200509_039', '1200509_055', '1200509_056',
+  '1200509_059', '1200509_062', '1200509_065', '1200509_070', '1200509_073', '1200509_076', '1200509_078',
+  '1200509_080', '1200509_081', '1200509_082', '1200509_099', '1200509_106', '1200509_107', '1200509_108',
+  '1200509_109', '1200509_110', '1200509_111', '1200509_112', '1200509_113', '1200509_114', '1200790_014',
+]);
+function mountKakaoReaction(artwork,code){
+  const image=document.createElement('img');
+  image.alt='';
+  image.referrerPolicy='no-referrer';
+  const observer=new IntersectionObserver(entries=>{
+    if(!entries.some(entry=>entry.isIntersecting))return;
+    observer.disconnect();
+    image.src='https://item.kakaocdn.net/dw/'+code.replace('_','.emoji_')+'.png';
+  });
+  image.onload=()=>artwork.replaceChildren(image);
+  observer.observe(artwork);
+  return ()=>{
+    observer.disconnect();
+    image.onload=null;
+    image.removeAttribute('src');
+  };
+}
 const mountedAssets=new Map();
 function syncAssets(){
   for(const [node,mounted] of mountedAssets){
@@ -87,6 +119,7 @@ function syncAssets(){
       chip.append(artwork,document.createTextNode(String(count)));
       node.append(chip);
       if(assetLibrary)cleanups.push(mountAsset(artwork,code,assetLibrary,{allow:()=>node.isConnected}));
+      else if(kakaoReactionPngCodes.has(code))cleanups.push(mountKakaoReaction(artwork,code));
     }
     mountedAssets.set(node,()=>{for(const clean of cleanups)clean();});
   }
