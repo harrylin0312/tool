@@ -6,10 +6,10 @@
 
 | 元件 | 實際狀態 |
 | --- | --- |
-| [正式 Reader](https://yujikakaotalk.pages.dev/) | Pages `dc898674`，程式基準 `e79c2a9ad69dd63ece0378e0a07a0fdc08e09a11`。沿用原連結、資料集與 pin。390 px Chrome 已驗解鎖、驗簽及原生圖示直載。前端可回退至 `980dcc7b`。 |
+| [正式 Reader](https://yujikakaotalk.pages.dev/) | Pages `b401bf86`，圖示提交 `cf153b36a5dbc30263751f3a8efe413adc827824`。凍結的外觀與設定頁基準為 Pages `d3b1fee1`、Git `837f48f718278dcbee4c0f533fa53c774adb8748`，亦可作為圖示更新的回退版。沿用原解鎖連結、資料集與 pin。 |
 | 正式 Worker／DO | P6 版本 `f196d89f-c100-4e28-88ba-f8c2d0929d7e`，沿用 SQLite DO 與正式 800 MiB 容量上限。舊 Worker 版本保留以供回退。 |
 | 正式 Capture App | P6.1 已換版，使用與舊正式 App 一致的 Apple Development 簽署憑證及指定要求。原 App 保留回退。 |
-| 正式 Live、uploader、備援 | 採 P6.0 實作，正式上線與歷史修復截至 `f225073448cb5b6b52409472396f03c17f5cad8e`。P6.1 Live 已接收背景觀測並成功簽署和上傳第 2 版。 |
+| 正式 Live、uploader、備援 | P6 正式切換與歷史修復基準為 `f225073448cb5b6b52409472396f03c17f5cad8e`。P6.1 Live 已接入 Capture 的背景 Reaction 觀測，正常簽署及上傳。最新讀回水位見 P6.2 維護紀錄。 |
 | [獨立 UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/) | 使用正式擷取來源的唯讀投影，保留獨立資料集、pin、可信序列及備援。P6 合成驗收另在獨立合成環境完成。 |
 | GitHub 備援及 Funnel | 正式 GitHub Pages 已能驗簽讀回 P6 正文、歷史附件及 Reaction。Funnel 保留舊正式入口回退能力。 |
 
@@ -33,7 +33,8 @@
 | 初次載入與同頁解鎖 | **已部署並驗收**。顯示「正在載入歷史訊息…」，從不定進度切到實際已驗證區塊比例。已載入的頁面維持可讀，同頁補 Fragment 會重新初始化。錯誤 pin 仍拒絕。 |
 | 圖片擷取 | **分類及 CDN 直載介面已上線**。圖片、相簿及影片直接使用已核准且有效的參照。未獲准分享的既有媒體維持類型標籤，真實媒體 Safari 實機仍待補驗。 |
 | Reaction | **91 款原生 PNG 已上線**。氣泡下方的膠囊按需直載 Kakao CDN，請求無 Referer，缺圖或失敗時顯示通用圖示與計數。33 款 WebP 維持降級。 |
-| 貼圖擷取 | **標籤與透明貼圖樣式已上線**。指定 `4449906` 的 24 款 WebP 可在本機預覽後段影格，正式站仍顯示標籤，完整標準原檔與全集範圍待確認。 |
+| 自適應外觀 | **已上線並凍結設計**。預設、自訂圖片及純色在瀏覽器本機取樣，工具列與訊息介面共用色盤。滑桿拖曳時淡出設定背景，放開後恢復原捲動位置。個人外觀設定保存在本機。 |
+| 貼圖擷取 | **標籤與透明貼圖樣式已上線**。57 件 WebP 的研究已保留，P6.2 優先處理照片及影片。 |
 | Mac App 選單、登入自啟動 | **待使用者操作**。背景擷取及既有授權已驗；獨立選單 profile 已準備，暫停／續跑／退出及正常登入自啟動仍待實機。 |
 
 - 正式 P5 先行換版完成雙讀 Pages `a0f9e772`、候選 App／Live／事件 uploader。正式 P5 Worker 生效版 `8d94d841-3cbb-493b-8f7f-36e71c09e5a2` 及 UAT Worker `7989dd31-674b-48e8-a249-1d81caeccf5e` 已分別讀回 800 MiB、512 MiB 容量及 70% 警戒。App 背景擷取通過，原 FDA 有效。v1 基線 4392 在新 Worker 與 GitHub 備援確認。正式 Pages 已於 253694b9 切換新 Worker；Chromium 驗簽 4398，GitHub v2 已驗簽 4394。
@@ -49,7 +50,7 @@
 - **P6 候選交付**。[實作與隔離驗收](cloud-distribution/P6-IMPLEMENTATION.md)記錄通知、媒體跨版保留、素材接線及 Reaction 同源 Live 簽署對帳。公開 Worker、認證 uploader、WebSocket 與加密備援候選已接入。Chromium 補跑與既有隔離 Worker 乾跑已通過。隔離 Worker 已啟用 P6 版本 `a9f68a32-a4b7-4917-bfd1-8a6ce9cced1c`。合成 P6 已在獨立 Worker 與既有合成 Pages 發布，Chromium 公網已驗 Reaction 增量、追趕與備援冷開。當時 Safari、素材權利及正式切換均待驗收。正式切換狀態見下一項。真實 UAT 未寫入合成資料，素材授權和正式切換仍待完成。
 - **P6 正式切換**。正式 Pages `d392eb6d`、Worker `f196d89f-c100-4e28-88ba-f8c2d0929d7e` 及 Mac Live／uploader／備援已換版。全歷史對帳、補譯進度、備援讀回及背景 Reaction 權限限制見 [2026-12-11 紀錄](cloud-distribution/P6-IMPLEMENTATION.md#2026-12-11-正式後端切換與歷史修復)。
 - **P6.1 Reaction 背景來源**。Capture worker 在已通過 P2 對帳的同一份穩定 DB/WAL 快照上，每 30 秒至多做一次 Reaction 觀測。資料只包含不透明訊息 ID、來源 revision 與反應計數，以私有檔案原子交接給 Live。Live 每 30 秒讀取同世代、新鮮且屬於當前使用者的觀測，沿用既有第 1 版檢查點、簽署、缺列保留及明確空集合規則。捕獲錯誤獨立於正文交易。
-- **P6.1 驗收與換版狀態**。既有 Node checkpoint 回歸與 3 項 Python 反應回歸通過，隔離真實來源唯讀快照取得 1,459 筆觀測，其中 193 筆為明確空集合。確認輸出檔權限 0600 且限頻不重寫。正式背景換版探測回 `source-access-denied`，已還原舊 App 與設定並確認 `capture-ok`、翻譯閒置與可信正文 6822，Live 仍使用原正式設定。待使用者對已保留的同一簽章候選授予完全磁碟取用，再把 Capture 設定開啟 `observeReactions`，將正式 Live 的 `reactionObservation` 指向該固定 Capture 私有目錄的 `reaction-observation.json`，核對自然變化。回退時恢復 App、LaunchAgent 和設定，保留獨立 Reaction 檢查點與所有可信水位。
+- **P6.1 驗收與換版**。既有 Node checkpoint 回歸與 3 項 Python 反應回歸通過。隔離真實來源唯讀快照取得 1,459 筆觀測，其中 193 筆為明確空集合。早期候選遇到 `source-access-denied`，後續以正式簽署身分完成換版，詳見下方 2026-12-12 紀錄。回退時恢復 App、LaunchAgent 和設定，保留獨立 Reaction 檢查點與所有可信水位。
 - **媒體風險與界線**。現有 P2 投影排除原生附件全文。新照片與影片樣本可由瀏覽器直接向 Kakao 載入。實作前須核准分享授權及版號綁定的加密簽署參照，並處理到期與收回。禁止把含存取參數的網址寫入公開資產、日誌或 Git。貼圖參照包含檔名及原生標籤，指定項目已驗到素材，仍須確認發布權利。
 
 ## 運行、監控和回退
@@ -63,7 +64,7 @@
 ## 待辦、技術債與安全
 
 - P6.1 已啟用。持續按既有排程觀察後續自然 Reaction 增量及備援水位。
-- 已可呈現類型及獲准媒體，未獲准照片影片維持標籤。指定貼圖與 Reaction 圖檔仍須確認清冊及發布權利。
+- 照片及影片的正式啟用待使用者選定已獲准分享的既有訊息。未納入核准清冊的項目維持類型標籤。91 款 PNG Reaction 已正式直載，剩餘 WebP 保留研究紀錄。
 - Mac 選單與正常登入、實體 Mac 離線、iPhone Safari 的長按、相簿、下拉以及長時間閱讀由使用者後續驗收。真實即時編輯及未觀察到的來源語意持續保留未知狀態。
 - V3 區塊回收端點已實作，定期排程與帳號全域額度保護仍待維護。24 小時觀測及額外壓測已依決策取消，日常採被動監控。Cloudflare MCP 暫緩。
 - Git 之外保留私人原圖、運行設定、資料庫、配對見證、日誌、授權和素材驗證細節。上傳用密鑰與 Cloudflare 部署權限分離。任何重建都依現有安全取用方式取得，避免將秘密或未加密資料放入提交。先前的合成、隔離及真實驗收證據請見 [V3 驗收](cloud-distribution/ACCEPTANCE.md)、[前端 UAT](reader-v2/UAT-CANDIDATE.md) 與 [App 實機驗收](capture-app/INTEGRATION-ACCEPTANCE.md)。
@@ -95,5 +96,15 @@
 
 ### P6.2 維護與素材
 
+設定依序為色調模式、文字大小、使用中文暱稱、聊天室背景、外觀設定、預設收合的進階外觀設定、恢復預設外觀、連線與資料。進階區保留外觀 JSON 匯出與匯入。舊網址搬移入口已移除，收藏及個人設定資料保留。設定頁已用 390 px Chrome 驗收，並實測面板底色按預設 99% 合成。
+
+凍結的外觀預設如下，恢復預設時使用同一組生成參數。
+
+```json
+{"schemaVersion":1,"rules":"background-palette-v1","adaptive":true,"tone":"auto","protectContrast":false,"blend":90,"saturation":70,"toolbar":90,"bubble":90,"reaction":70,"thread":80,"notice":50,"floating":50,"panel":99,"shade":0,"blur":0,"wallpaperBlur":0}
+```
+
 - 正式 Capture 固定沿用同 Team ID、Bundle ID 與指定要求的簽署身分。現行 Apple Development 憑證於 2027-03-17 到期。到期前以續期憑證做獨立候選驗簽及背景來源探測，再切換，保留舊 App 回退。
-- 媒體核准入口、素材優先順位及備援落後見 [P6.2 素材交付](cloud-distribution/P6-IMPLEMENTATION.md#p62-素材交付)。
+- 2026-12-13 23:06（台灣時間）唯讀核對：Mac 可用 12 GiB，Capture 持續成功，Live 在線、Repository 可寫、翻譯待辦 0。Live 健康的發布欄仍顯示 `retry`，本機及 Cloudflare Worker 驗簽同為正文 7352、Reaction 322。GitHub HTTPS 驗簽讀回正文 7344、Reaction 318，備援近期仍有確認成功紀錄，這次查核分別落後 8 版和 4 版。
+- 正式 Live 的 `mediaReferences` 尚未啟用，私有 `media-approved.json` 尚未建立。既有發布流程依核准的穩定訊息 ID，按資料集與同版見證讀取附件，排除已收回、遮蔽及非原生訊息，將 CDN 參照寫入加密簽署附件。Reader 在確認目前可信版本、正文版本及可見性後，才按需載入縮圖、依原序顯示相簿、開啟原圖或點擊播放影片。到期、收回與載入失敗沿用既有處理。
+- 使用者可一次提供一則單圖、一則相簿及一則影片的台灣日期、時間與簡短描述，或直接提供 Reader 訊息位置。另確認權利人同意提供給持有正式解鎖連結的訪客。營運端找出穩定 ID，確認原生參照仍有效後，按 [P6.2 素材交付](cloud-distribution/P6-IMPLEMENTATION.md#p62-素材交付) 以權限 0600 的清冊啟用既有功能，再用同一正式網址核對發布及畫面。媒體原檔維持 Kakao CDN 直載。
