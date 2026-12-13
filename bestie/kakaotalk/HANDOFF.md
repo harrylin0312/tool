@@ -1,12 +1,12 @@
 # KakaoTalk Reader 工程交接
 
-2026-12-11（台灣時間）更新。工程審查分支為 `codex/kakao-cloud-distribution-v3`。正式主工作樹 `dev/kakaotalk-native-v2-live` 與 V3 工作樹分開。先前的部署表、回退版本與事故當時水位保留在 [P6.1 審查前交接](https://github.com/harrylin0312/tool/blob/a8579b1027f488ad657a21d8c41ac0d7e088124c/bestie/kakaotalk/HANDOFF.md)。
+2026-12-13（台灣時間）更新。工程審查分支為 `codex/kakao-cloud-distribution-v3`。正式主工作樹 `dev/kakaotalk-native-v2-live` 與 V3 工作樹分開。先前的部署表、回退版本與事故當時水位保留在 [P6.1 審查前交接](https://github.com/harrylin0312/tool/blob/a8579b1027f488ad657a21d8c41ac0d7e088124c/bestie/kakaotalk/HANDOFF.md)。
 
 ## 目前正式部署
 
 | 元件 | 實際狀態 |
 | --- | --- |
-| [正式 Reader](https://yujikakaotalk.pages.dev/) | P6 Pages `d392eb6d`，沿用原連結、資料集與 pin。已用乾淨手機尺寸 WebKit 驗證 Reaction 數字提示。 |
+| [正式 Reader](https://yujikakaotalk.pages.dev/) | Pages `dc898674`，程式基準 `e79c2a9ad69dd63ece0378e0a07a0fdc08e09a11`。沿用原連結、資料集與 pin。390 px Chrome 已驗解鎖、驗簽及原生圖示直載。前端可回退至 `980dcc7b`。 |
 | 正式 Worker／DO | P6 版本 `f196d89f-c100-4e28-88ba-f8c2d0929d7e`，沿用 SQLite DO 與正式 800 MiB 容量上限。舊 Worker 版本保留以供回退。 |
 | 正式 Capture App | P6.1 已換版，使用與舊正式 App 一致的 Apple Development 簽署憑證及指定要求。原 App 保留回退。 |
 | 正式 Live、uploader、備援 | 採 P6.0 實作，正式上線與歷史修復截至 `f225073448cb5b6b52409472396f03c17f5cad8e`。P6.1 Live 已接收背景觀測並成功簽署和上傳第 2 版。 |
@@ -32,7 +32,8 @@
 | 舊版單一閱讀書籤遷移 | **已取消**。使用者不需要舊閱讀標記；既有匯出工具與證據保留於歷史。 |
 | 初次載入與同頁解鎖 | **已部署並驗收**。顯示「正在載入歷史訊息…」，從不定進度切到實際已驗證區塊比例。已載入的頁面維持可讀，同頁補 Fragment 會重新初始化。錯誤 pin 仍拒絕。 |
 | 圖片擷取 | **分類及 CDN 直載介面已上線**。圖片、相簿及影片直接使用已核准且有效的參照。未獲准分享的既有媒體維持類型標籤，真實媒體 Safari 實機仍待補驗。 |
-| 貼圖擷取 | **標籤已上線，素材權利待核對**。已驗指定 `4449906` 的一個動態 WebP 項目，整套素材清單及再散布授權待核對。 |
+| Reaction | **91 款原生 PNG 已上線**。氣泡下方的膠囊按需直載 Kakao CDN，請求無 Referer，缺圖或失敗時顯示通用圖示與計數。33 款 WebP 維持降級。 |
+| 貼圖擷取 | **標籤與透明貼圖樣式已上線**。指定 `4449906` 的 24 款 WebP 可在本機預覽後段影格，正式站仍顯示標籤，完整標準原檔與全集範圍待確認。 |
 | Mac App 選單、登入自啟動 | **待使用者操作**。背景擷取及既有授權已驗；獨立選單 profile 已準備，暫停／續跑／退出及正常登入自啟動仍待實機。 |
 
 - 正式 P5 先行換版完成雙讀 Pages `a0f9e772`、候選 App／Live／事件 uploader。正式 P5 Worker 生效版 `8d94d841-3cbb-493b-8f7f-36e71c09e5a2` 及 UAT Worker `7989dd31-674b-48e8-a249-1d81caeccf5e` 已分別讀回 800 MiB、512 MiB 容量及 70% 警戒。App 背景擷取通過，原 FDA 有效。v1 基線 4392 在新 Worker 與 GitHub 備援確認。正式 Pages 已於 253694b9 切換新 Worker；Chromium 驗簽 4398，GitHub v2 已驗簽 4394。

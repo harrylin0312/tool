@@ -28,3 +28,11 @@ Pages 部署 `dc898674` 啟用 91 款已核對的 Reaction PNG。反應進入可
 正式網址讀回的 UI、CSP、Service Worker 和既有 Live 設定符合部署包。全新 Chrome 工作階段以 390 px 開啟正式 Reader，成功解鎖並驗證發布版本。實際呈現的原生反應圖案由 Kakao CDN 回 HTTP 200，其請求沒有 Referer。
 
 台灣智慧局函釋按具體行為區分單純嵌入合法來源與下載後重新上傳。直載採前者的技術型態，個案仍須考量來源及適用條款。91 款加密素材庫候選保留於既有本機批次。57 個 WebP 繼續獨立追蹤原始格式，正式顯示沿用既有降級。 [智慧局 1140415 函釋](https://www.tipo.gov.tw/tw/copyright/692-33524.html) · [智慧局 1060324 函釋](https://www.tipo.gov.tw/tw/copyright/692-15414.html)
+
+## 2026-12-13 WebP 封裝核對
+
+依 RIFF WebP 規格，自第一個可辨識的 `ANMF` 依區塊長度及偶數對齊逐段走訪。33 款 Reaction 與 24 款貼圖全部可沿此結構讀到檔尾。Reaction 可確認的後段每檔 9–17 幀，幀時間 40–300 ms。貼圖每檔 14–23 幀，幀時間 80–140 ms。這些數字描述可讀的後段，原始影格總數與循環值仍須完整檔案驗證。 [RFC 9649](https://www.rfc-editor.org/rfc/rfc9649.html)
+
+對 `4449906.emot_007.webp` 和 `1400731.emoji_001.webp` 請求前 64 bytes，CDN 均回 HTTP 206、`Content-Type: image/webp`，回應缺少標準 RIFF／WEBP 開頭。以 `Content-Disposition` 所列的兩個 `_x3.webp` 檔名直接讀取，均回 HTTP 200，大小與 SHA-256 各自和既有檔案相符。兩種公開檔名提供同一份內容，沒有獨立的標準原檔證據。針對兩個代碼核對 Mac 快取索引為零筆，原生資源目錄未找到相符檔案。第 007 項現存標準容器是 19 幀的本機預覽。
+
+Kakao 官方 Animator 說明的是從 PNG 原始幀產生 WebP，官方 Viewer 則讀取使用者提供的既有 PNG 或 WebP。兩個工具都沒有文件指出能取得或解碼這批 CDN 檔案的前段。完整影格、透明度和循環值仍以官方標準檔或正常匯出結果為準。 [Kakao WebP Animator](https://emoticonstudio.kakao.com/guide/docs/webp-animator) · [Kakao Viewer](https://emoticonstudio.kakao.com/guide/docs/chat-preview)
