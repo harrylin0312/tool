@@ -1,5 +1,6 @@
 import {openReactions,MAX_REACTION_PACKET} from './reaction-proof.mjs';
 import {openAssetLibrary,mountAsset} from './media-assets.mjs';
+import {defaults as appearanceDefaults,readAppearance,solidSample,createWallpaperSampler,palette,mountAppearanceSettings} from './appearance.mjs';
 import {mountMedia} from './media-view.mjs';
 import {mediaItemsFor} from './media-reference.mjs';
 import {historyAttachmentLoader} from './history-loader.mjs';
@@ -144,6 +145,42 @@ window.addEventListener('hashchange',()=>location.reload());
 let unlock=null;try{unlock=readUnlockLink()}catch{};const datasetKey=unlock?.dataset??'locked';
 const namespace='kakao-reader-v2-'+datasetKey;function load(k,f){try{return JSON.parse(localStorage.getItem(namespace+k))??f}catch{return f}}function save(k,v){try{localStorage.setItem(namespace+k,JSON.stringify(v));return true}catch{return false}}let saved=new Set(Array.isArray(load('-saved',[]))?load('-saved',[]):[]),prefs=Object.assign({color:'#161616',custom:false,preset:null,brightness:100,blur:0},load('-prefs',{}));let view=null,active='',tab='manual',query='',person=null,ctx=null,press=null,timer=null,toastTimer=null,selectedDay='2026-11-28',month='2026-11';let bgUrl=null;
 let chineseNicknames=load('-chinese-nicknames',true)!==false;
+const systemAppearance=matchMedia('(prefers-color-scheme: dark)');
+const sampleWallpaper=createWallpaperSampler();
+let wallpaperSample=solidSample(prefs.color),wallpaperKey;
+let syncAppearanceControls=null,effectiveAppearance;
+let appearance=loadAppearance();
+function previousWallpaperSettings(previous){
+  const bounded=(value,min,max,fallback)=>Number.isFinite(value)?Math.min(max,Math.max(min,Math.round(value))):fallback;
+  return {shade:100-bounded(previous.brightness,20,100,100),wallpaperBlur:bounded(previous.blur,0,20,0)};
+}
+function loadAppearance(){
+  try{return readAppearance(load('-appearance',null));}catch{
+    return {...appearanceDefaults,...previousWallpaperSettings(prefs)};
+  }
+}
+function applyAppearance(){
+  const {tone,tokens,effective}=palette(wallpaperSample,appearance,systemAppearance.matches);
+  const app=$('#app');
+  app.dataset.appearance=tone;
+  app.style.colorScheme=tone;
+  for(const [name,value] of Object.entries(tokens))app.style.setProperty('--reader-'+name,value);
+  $('#wall').style.filter=appearance.wallpaperBlur?`blur(${appearance.wallpaperBlur}px)`:'none';
+  effectiveAppearance=effective;
+  syncAppearanceControls?.(appearance,effective);
+}
+function changeAppearance(next){
+  appearance=next;
+  applyAppearance();
+  const savedAppearance=save('-appearance',appearance);
+  const brightness=100-appearance.shade,blur=appearance.wallpaperBlur;
+  if(prefs.brightness!==brightness||prefs.blur!==blur){
+    prefs.brightness=brightness;prefs.blur=blur;
+    save('-prefs',prefs);
+  }
+  if(!savedAppearance)toast('本機儲存不可用，外觀僅本次有效');
+}
+systemAppearance.addEventListener('change',applyAppearance);
 const localizedTranslation=text=>text.replace(
   /(?:[a-z][a-z0-9+.-]*:\/\/|www\.)[^\s<>"']+|[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>"']*)?|(?<![\p{Script=Latin}\p{M}\p{N}_])(?<![\p{Script=Latin}\p{M}\p{N}_]-)(yu(?:di)+)(?![\p{Script=Latin}\p{M}\p{N}_])(?!-[\p{Script=Latin}\p{M}\p{N}_])/giu,
   (matched,nickname)=>nickname?'雨'+'滴'.repeat(nickname.length/2-1):matched);
@@ -406,8 +443,8 @@ function toggle(id){
   toast(ok?(saved.has(id)?'已加入書籤':'已取消收藏'):'本機儲存不可用，僅本次有效');
 }
 function result(m,canSave=false){return `<div class="result">${avatar(m)}<button class="content" data-jump="${m.id}"><div class="meta"><b>${esc(name(m))}</b><span>${m.d.slice(5)} ${m.time}</span></div>${esc(m.o||labels[m.type]||'其他訊息')}${m.t?`<div class="sub">${m.translationSource?`<span class="muted">${esc(m.translationSource)} · </span>`:''}${esc(displayedTranslation(m.t))}</div>`:''}</button>${canSave?`<button class="save ${saved.has(m.id)?'on':''}" data-save="${m.id}" aria-label="${saved.has(m.id)?'取消收藏':'收藏'}">${icon(saved.has(m.id)?'saved':'bookmark')}</button>`:''}<button class="arrow" data-jump="${m.id}" aria-label="跳轉至訊息">${icon('right')}</button></div>`}
-function closePanel(){active='';panel.hidden=true;document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed','false'))}
-function openPanel(p){resultLimit=120;closeMenu();active=p;panel.hidden=false;document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.panel===p)));$('#panelBack').hidden=true;$('#panelTitle').textContent={search:'搜尋',bookmark:'書籤',calendar:'日期跳轉',settings:'設定'}[p];if(p==='search'){person=null;pb.innerHTML=`<input class="field" id="query" type="search" aria-label="搜尋用戶或訊息" placeholder="搜尋用戶或訊息" value="${esc(query)}"><div id="results"></div>`;searchResults();$('#query').addEventListener('input',e=>{query=e.target.value;resultLimit=120;searchResults()})}else if(p==='bookmark')bookmarks();else if(p==='calendar')calendar();else settings()}
+function closePanel(){active='';panel.hidden=true;panel.classList.remove('appearancePreview');syncAppearanceControls=null;document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed','false'))}
+function openPanel(p){resultLimit=120;closeMenu();active=p;panel.hidden=false;panel.classList.remove('appearancePreview');syncAppearanceControls=null;document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.panel===p)));$('#panelBack').hidden=true;$('#panelTitle').textContent={search:'搜尋',bookmark:'書籤',calendar:'日期跳轉',settings:'設定'}[p];if(p==='search'){person=null;pb.innerHTML=`<input class="field" id="query" type="search" aria-label="搜尋用戶或訊息" placeholder="搜尋用戶或訊息" value="${esc(query)}"><div id="results"></div>`;searchResults();$('#query').addEventListener('input',e=>{query=e.target.value;resultLimit=120;searchResults()})}else if(p==='bookmark')bookmarks();else if(p==='calendar')calendar();else settings()}
 let resultLimit=120;
 function moreRows(count){return count>resultLimit?'<button class="action" data-more-results>顯示更多</button>':''}
 function searchResults(){const q=query.trim().normalize('NFKC').toLocaleLowerCase();const match=s=>String(s).normalize('NFKC').toLocaleLowerCase().includes(q);const people=q?Object.entries(authors).filter(([id,a])=>match(a.n)):[];const rows=messages.filter(m=>m.type!=='system'&&(person?m.a===person:q&&(match(m.o)||match(m.t)||match(localizedTranslation(m.t))))).sort(sort).reverse();$('#panelBack').hidden=!person;$('#panelTitle').textContent=person?authors[person].n:'搜尋';$('#query').hidden=!!person;$('#results').innerHTML=(!person&&people.length?`<div class="section">用戶 · ${people.length}</div>`+people.map(([id,a])=>`<div class="result">${avatar({a:id})}<button class="content" data-person="${id}">${esc(a.n)}<div class="sub">查看所有發言</div></button><button class="arrow" data-person="${id}" aria-label="查看發言">${icon('right')}</button></div>`).join(''):'')+`<div class="section">${person?'所有發言':'訊息'} · ${rows.length}</div>`+(rows.length?rows.slice(0,resultLimit).map(m=>result(m)).join('')+moreRows(rows.length):`<div class="empty">${q?'沒有符合的訊息':'輸入人名或原文／翻譯關鍵字'}</div>`)}
@@ -497,7 +534,8 @@ async function restoreReaderState(file){
   if(reading)await migrationReading.merge(currentGeneration,()=>reading);
   const nextPrefs={color:p.color,preset:p.preset,brightness:p.brightness,blur:p.blur,custom:p.custom&&Boolean(background)};
   if(!save('-saved',[...new Set([...saved,...data.saved])])||!save('-prefs',nextPrefs)||
-    !save('-chinese-nicknames',data.chineseNicknames))throw Error('無法儲存匯入設定');
+    !save('-chinese-nicknames',data.chineseNicknames)||
+    !save('-appearance',{...appearance,...previousWallpaperSettings(nextPrefs)}))throw Error('無法儲存匯入設定');
   if(v){
     sessionStorage.setItem(viewportKey,JSON.stringify({...v,tail:false}));
     window.removeEventListener('pagehide',rememberViewport);
@@ -505,8 +543,30 @@ async function restoreReaderState(file){
   }
   location.reload();
 }
-function settings(){pb.innerHTML=`<label class="setting">使用中文暱稱 <input id="chineseNicknames" type="checkbox" ${chineseNicknames?"checked":""}></label><div class="section">聊天背景</div><div class="swatches">${['#161616','#354d5d','#4b3e4b','#3e4239'].map(c=>`<button data-bg="${c}" class="${!prefs.custom&&!prefs.preset&&prefs.color===c?'on':''}" style="background:${c}" aria-label="背景 ${c}"></button>`).join('')}</div><div class="section">背景圖片</div><div class="preset-grid"><button type="button" id="custombg" class="custom-tile ${prefs.custom?'on':''}" aria-pressed="${Boolean(prefs.custom)}" aria-label="選擇自訂背景圖片"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg><span>自訂圖片</span>${prefs.custom?'<span class="tick">✓</span>':''}</button>${presets.map((p,i)=>`<button data-preset="${p.id}" class="${!prefs.custom&&prefs.preset===p.id?'on':''}" aria-pressed="${!prefs.custom&&prefs.preset===p.id}" aria-label="背景圖片 ${i+1}"><img src="${p.thumb}" alt="背景 ${i+1}" loading="lazy" decoding="async">${!prefs.custom&&prefs.preset===p.id?'<span class="tick">✓</span>':''}</button>`).join('')}</div><input type="file" id="wallfile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><div class="setting"><span>亮度 <span id="brightval">${prefs.brightness}%</span></span><input aria-label="背景亮度" type="range" id="brightness" min="20" max="100" value="${prefs.brightness}"></div><div class="setting"><span>模糊 <span id="blurval">${prefs.blur}px</span></span><input aria-label="背景模糊" type="range" id="blur" min="0" max="20" value="${prefs.blur}"></div><button class="action" id="resetbg">恢復預設背景</button><div class="note">自訂圖片只在本機處理。預設圖片選擇後才載入完整版。</div><div class="section">連線與資料</div><div class="setting"><span>資料來源</span><span class="muted">P3 加密快照</span></div><div class="setting"><span>P3 快照</span><span class="muted">${esc(readerStatus)}</span></div><div class="note">密文快取保存在本機，解密金鑰只保留於網址片段及頁面記憶體。瀏覽器可能將完整網址保留在歷史紀錄。</div><button class="action" id="refreshData">更新資料</button><div class="note">重新開啟網頁需要解鎖連結。</div>${migrationControls()}`;for(const k of ['brightness','blur'])$('#'+k).oninput=e=>{prefs[k]=+e.target.value;applyBg();$('#'+(k==='blur'?'blurval':'brightval')).textContent=prefs[k]+(k==='blur'?'px':'%');save('-prefs',prefs)}}
-function applyBg(){$('#wall').style.backgroundColor=prefs.color;$('#wall').style.backgroundImage=prefs.custom&&bgUrl?`url("${bgUrl}")`:(!prefs.custom&&presets.find(p=>p.id===prefs.preset)?`url("${presets.find(p=>p.id===prefs.preset).full}")`:'none');$('#wall').style.filter=`blur(${prefs.blur}px)`;$('#wallShade').style.background=`rgba(0,0,0,${1-prefs.brightness/100})`}
+function settings(){pb.innerHTML=`<label class="setting">使用中文暱稱 <input id="chineseNicknames" type="checkbox" ${chineseNicknames?"checked":""}></label><section class="appearanceSettings" id="appearanceSettings"></section><div class="section">聊天背景</div><div class="swatches">${['#161616','#354d5d','#4b3e4b','#3e4239'].map(c=>`<button data-bg="${c}" class="${!prefs.custom&&!prefs.preset&&prefs.color===c?'on':''}" style="background:${c}" aria-label="背景 ${c}"></button>`).join('')}</div><div class="section">背景圖片</div><div class="preset-grid"><button type="button" id="custombg" class="custom-tile ${prefs.custom?'on':''}" aria-pressed="${Boolean(prefs.custom)}" aria-label="選擇自訂背景圖片"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg><span>自訂圖片</span>${prefs.custom?'<span class="tick">✓</span>':''}</button>${presets.map((p,i)=>`<button data-preset="${p.id}" class="${!prefs.custom&&prefs.preset===p.id?'on':''}" aria-pressed="${!prefs.custom&&prefs.preset===p.id}" aria-label="背景圖片 ${i+1}"><img src="${p.thumb}" alt="背景 ${i+1}" loading="lazy" decoding="async">${!prefs.custom&&prefs.preset===p.id?'<span class="tick">✓</span>':''}</button>`).join('')}</div><input type="file" id="wallfile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><button class="action" id="resetbg">恢復預設背景</button><div class="note">自訂圖片只在本機處理。預設圖片選擇後才載入完整版。</div><div class="section">連線與資料</div><div class="setting"><span>資料來源</span><span class="muted">P3 加密快照</span></div><div class="setting"><span>P3 快照</span><span class="muted">${esc(readerStatus)}</span></div><div class="note">密文快取保存在本機，解密金鑰只保留於網址片段及頁面記憶體。瀏覽器可能將完整網址保留在歷史紀錄。</div><button class="action" id="refreshData">更新資料</button><div class="note">重新開啟網頁需要解鎖連結。</div>${migrationControls()}`;
+  syncAppearanceControls=mountAppearanceSettings($('#appearanceSettings'),{
+    options:appearance,preview:panel.classList.contains('appearancePreview'),
+    onPreview:enabled=>panel.classList.toggle('appearancePreview',enabled),
+    onChange:changeAppearance,onCopy:copy,
+  });
+  syncAppearanceControls(appearance,effectiveAppearance);
+}
+function applyBg(){
+  const preset=presets.find(item=>item.id===prefs.preset);
+  const url=prefs.custom?bgUrl:preset?.full;
+  const wall=$('#wall');
+  wall.style.backgroundColor=prefs.color;
+  wall.style.backgroundImage=url?`url("${url}")`:'none';
+  const key=JSON.stringify([url??null,prefs.color]);
+  if(key===wallpaperKey)return;
+  wallpaperKey=key;
+  if(!url){wallpaperSample=solidSample(prefs.color);applyAppearance();return;}
+  void sampleWallpaper(url,prefs.color).then(sample=>{
+    if(wallpaperKey!==key)return;
+    wallpaperSample=sample;
+    applyAppearance();
+  });
+}
 function db(){
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open(namespace,1);
@@ -601,7 +661,7 @@ for(const b of document.querySelectorAll('[data-panel]')){b.innerHTML=icon(b.dat
   rememberViewport();
 };
 $('#retryLoad').onclick=()=>reader?.refresh({offline:!navigator.onLine});
-$('#app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if('moreResults' in d){resultLimit+=120;if(active==='search')searchResults();else bookmarks();return}if(d.jump){jump(d.jump);return}if(d.thread){thread(d.thread);return}if(d.save){toggle(d.save);return}if(d.person){person=d.person;searchResults();return}if(d.tab){tab=d.tab;bookmarks();return}if(d.menu){const id=ctx,m=find(id),a=d.menu;closeMenu();if(!m)return;if(a==='save')toggle(id);else copy(a==='original'?m.o:a==='translated'?displayedTranslation(m.t):m.o+'\n'+displayedTranslation(m.t));return}if(d.day){selectedDay=d.day;calendar();return}if(d.month){const [y,m]=month.split('-').map(Number),dt=new Date(y,m-1+Number(d.month),1);month=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');calendar();return}if(b.id==='datego'){const day=$('#day').value,t=$('#time').value||'00:00',m=messages.filter(m=>m.main&&m.d===day&&m.time>=t).sort(sort)[0];m?jump(m.id):toast('該日期與時間沒有後續訊息');return}if(b.id==='chooseLegacyBookmarks'){$('#legacyBookmarkFile').click();return}if(b.id==='custombg'){$('#wallfile').click();return}if(d.preset&&presets.some(p=>p.id===d.preset)){prefs.preset=d.preset;prefs.custom=false;save('-prefs',prefs);applyBg();settings();return}if(d.bg){prefs.color=d.bg;prefs.custom=false;prefs.preset=null;save('-prefs',prefs);applyBg();settings();return}if(b.id==='resetbg'){prefs={color:'#161616',custom:false,preset:null,brightness:100,blur:0};save('-prefs',prefs);setBlob(null);imageStore('delete').catch(()=>{});settings();return}if(b.id==='refreshData'){closePanel();reader?.refresh();return}});
+$('#app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if('moreResults' in d){resultLimit+=120;if(active==='search')searchResults();else bookmarks();return}if(d.jump){jump(d.jump);return}if(d.thread){thread(d.thread);return}if(d.save){toggle(d.save);return}if(d.person){person=d.person;searchResults();return}if(d.tab){tab=d.tab;bookmarks();return}if(d.menu){const id=ctx,m=find(id),a=d.menu;closeMenu();if(!m)return;if(a==='save')toggle(id);else copy(a==='original'?m.o:a==='translated'?displayedTranslation(m.t):m.o+'\n'+displayedTranslation(m.t));return}if(d.day){selectedDay=d.day;calendar();return}if(d.month){const [y,m]=month.split('-').map(Number),dt=new Date(y,m-1+Number(d.month),1);month=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');calendar();return}if(b.id==='datego'){const day=$('#day').value,t=$('#time').value||'00:00',m=messages.filter(m=>m.main&&m.d===day&&m.time>=t).sort(sort)[0];m?jump(m.id):toast('該日期與時間沒有後續訊息');return}if(b.id==='chooseLegacyBookmarks'){$('#legacyBookmarkFile').click();return}if(b.id==='custombg'){$('#wallfile').click();return}if(d.preset&&presets.some(p=>p.id===d.preset)){prefs.preset=d.preset;prefs.custom=false;save('-prefs',prefs);applyBg();settings();return}if(d.bg){prefs.color=d.bg;prefs.custom=false;prefs.preset=null;save('-prefs',prefs);applyBg();settings();return}if(b.id==='resetbg'){prefs={...prefs,color:'#161616',custom:false,preset:null};changeAppearance({...appearance,shade:appearanceDefaults.shade,wallpaperBlur:appearanceDefaults.wallpaperBlur});save('-prefs',prefs);setBlob(null);imageStore('delete').catch(()=>{});settings();return}if(b.id==='refreshData'){closePanel();reader?.refresh();return}});
 $('#app').addEventListener('click',e=>{
   if(e.target.id==='exportReaderState')void exportReaderState().catch(error=>toast(error.message));
   if(e.target.id==='openNewReader'&&currentGeneration){
@@ -628,7 +688,7 @@ $('#app').addEventListener('change',async e=>{if(e.target.id==='readerStateFile'
   restoreAnchor(mark);
   return;
 }if(e.target.id==='wallfile'&&e.target.files[0]){try{const blob=await processImage(e.target.files[0]);prefs.custom=true;prefs.preset=null;setBlob(blob);try{await imageStore('put',blob);if(!save('-prefs',prefs))throw Error();toast('背景已儲存在此裝置')}catch{toast('本機儲存不可用，背景僅本次有效')}if(active==='settings')settings()}catch(err){toast(err.message||'圖片讀取失敗')}}});document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(ctx)closeMenu();else if(active)closePanel();else if(view)returnMain()}});
-applyBg();if(prefs.custom)imageStore('get').then(blob=>{if(blob)setBlob(blob);else{prefs.custom=false;applyBg()}}).catch(()=>{prefs.custom=false;applyBg()});resetView();goBottom();
+applyAppearance();applyBg();if(prefs.custom)imageStore('get').then(blob=>{if(blob)setBlob(blob);else{prefs.custom=false;applyBg()}}).catch(()=>{prefs.custom=false;applyBg()});resetView();goBottom();
 $('#status').addEventListener('keydown',e=>{
   if($('#status').dataset.recover==='yes'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();$('#status').click();}
 });

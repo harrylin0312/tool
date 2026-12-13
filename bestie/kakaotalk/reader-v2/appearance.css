@@ -1,0 +1,107 @@
+#app[data-appearance]{
+  background:var(--reader-base);
+  color:var(--reader-text);
+}
+.wallpaper{position:absolute;inset:0;overflow:hidden;z-index:-1;pointer-events:none}
+.wallpaper :is(.wall,.wallShade){z-index:auto}
+#app[data-appearance] .wallShade{background:var(--reader-shade)}
+#app[data-appearance] :is(header,.threadbar){
+  background:var(--reader-toolbar);
+  border-color:var(--reader-divider);
+}
+#app[data-appearance] :is(header,.panel){
+  -webkit-backdrop-filter:blur(var(--reader-blur));
+  backdrop-filter:blur(var(--reader-blur));
+}
+#app[data-appearance] .bubble,#app[data-appearance] .bubble::before{
+  background:var(--reader-bubble);
+}
+#app[data-appearance] .bubble{isolation:isolate}
+#app[data-appearance] .bubble::before{
+  z-index:-1;
+  clip-path:polygon(0 0,50% 10%,50% 50%);
+}
+#app[data-appearance] .standaloneSticker{background:transparent}
+#app[data-appearance] .reactionChip{
+  color:var(--reader-text);
+  background:var(--reader-reaction);
+  border-color:var(--reader-border);
+}
+#app[data-appearance] .thread{
+  background:var(--reader-thread);
+  color:var(--reader-text);
+}
+#app[data-appearance] :is(.day,.currentDate,.system,#unreadStatus),
+#app[data-appearance] .unread-start::before{
+  background:var(--reader-notice);
+  color:var(--reader-text);
+  text-shadow:none;
+}
+#app[data-appearance] .unread-start::before{
+  width:max-content;
+  margin-inline:auto;
+  padding:0 .6em;
+  border-radius:.7em;
+}
+#app[data-appearance] :is(.author,.time){
+  width:fit-content;
+  padding:0 .3em;
+  border-radius:.4em;
+  background:var(--reader-metadata);
+  color:var(--reader-metadataText);
+  text-shadow:none;
+}
+#app[data-appearance] :is(.author,.time) :is(.muted,svg){color:inherit}
+#app[data-appearance] :is(.latest,.toast,.menu){
+  background:var(--reader-floating);
+  color:var(--reader-text);
+  border-color:var(--reader-border);
+}
+#app[data-appearance] .panel{
+  background:var(--reader-panel);
+  color:var(--reader-text);
+}
+#app[data-appearance] :is(.action,.field,#unlockLink,.preset-grid .custom-tile,.dayGrid button.has,.tool[aria-pressed=true]){
+  background:var(--reader-control);
+  color:var(--reader-text);
+  border-color:var(--reader-border);
+  color-scheme:inherit;
+}
+#app[data-appearance] :is(.action.primary,.dayGrid button.selected,mark){
+  background:var(--reader-text);
+  color:var(--reader-base);
+}
+#app[data-appearance] :is(.original,.quoteTitle,.save.on,.tabbar button.on){color:var(--reader-text)}
+#app[data-appearance] :is(.translation,.quoteOriginal,.quoteTranslation,.media,.status,.section,.meta,.sub,.arrow,.save,.note,.empty,.muted,.threadLabel,.tabbar button,#loadPercent,.preset-grid .custom-tile span){
+  color:var(--reader-secondary);
+}
+#app[data-appearance] :is(.translation,.quoteWrap,.panelhead,.result,.setting,.menu button,.tabbar,.threadRoot){
+  border-color:var(--reader-divider);
+}
+#app[data-appearance] :is(.quote,.filelabel,.swatches button,.preset-grid button){border-color:var(--reader-border)}
+#app[data-appearance] .tabbar button.on{border-bottom-color:var(--reader-accent)}
+#app[data-appearance] :is(input[type=range],input[type=checkbox],#loadProgress){accent-color:var(--reader-accent)}
+#app[data-appearance] :is(.swatches button.on,.preset-grid button.on,.flash .bubble){outline-color:var(--reader-accent)}
+#app[data-appearance] :is(button,input,textarea,select,[tabindex]):focus-visible{outline-color:var(--reader-accent)}
+#app[data-appearance] .dot{background:var(--reader-secondary)}
+#app[data-appearance] .nativeMedia dialog{background:var(--reader-control);color:var(--reader-text)}
+#app[data-appearance] .dayGrid button:disabled{color:var(--reader-secondary);opacity:.55}
+.appearanceSettings h2{
+  font-size:1rem;
+  margin:0 0 .55rem;
+}
+.appearanceSettings .setting{gap:12px}
+.appearanceSettings .settingText{flex:1;min-width:0}
+.appearanceSettings output{display:block;font-size:.8em;font-variant-numeric:tabular-nums;color:var(--reader-secondary)}
+.appearanceSettings input[type=range]{flex:0 1 46%;min-width:70px}
+.appearanceSettings :is(select,textarea){font:inherit}
+.appearanceSettings select{width:auto;padding:5px 8px}
+.appearanceActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+.appearanceSettings textarea{display:block;margin-top:8px;resize:vertical}
+.appearanceSettings .note[role=status]{min-height:1.5em}
+.panel.appearancePreview{
+  top:auto;
+  height:58%;
+  border-top:1px solid var(--reader-border);
+  border-radius:14px 14px 0 0;
+}

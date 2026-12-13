@@ -2,10 +2,10 @@
 const VERSION='p6-reactions-candidate';
 const SCOPE=new URL(self.registration.scope);
 const CACHE='kakao-reader-shell:'+SCOPE.pathname+':'+VERSION;
-const paths=['./','ui.mjs','media-reference.mjs','media-attachment.mjs','media-view.mjs','media-assets.mjs','reaction-proof.mjs','deployment.mjs','controller.mjs','adapter.mjs','history-attachment.mjs','history-loader.mjs','arrivals.mjs','reading.mjs','bookmarks.mjs','cache.mjs','authenticity.mjs','release-index.mjs','publication-proof.mjs','arrival-chain.mjs','live-transport.mjs','live-settings.mjs','../snapshot-v2/protocol.mjs','backgrounds/manifest.json',...Array.from({length:12},(_,i)=>'backgrounds/bg-'+String(i+1).padStart(2,'0')+'-thumb.webp')];
+const paths=['./','ui.mjs','appearance.mjs','appearance.css','media-reference.mjs','media-attachment.mjs','media-view.mjs','media-assets.mjs','reaction-proof.mjs','deployment.mjs','controller.mjs','adapter.mjs','history-attachment.mjs','history-loader.mjs','arrivals.mjs','reading.mjs','bookmarks.mjs','cache.mjs','authenticity.mjs','release-index.mjs','publication-proof.mjs','arrival-chain.mjs','live-transport.mjs','live-settings.mjs','../snapshot-v2/protocol.mjs','backgrounds/manifest.json',...Array.from({length:12},(_,i)=>'backgrounds/bg-'+String(i+1).padStart(2,'0')+'-thumb.webp')];
 const urls=paths.map(p=>new URL(p,SCOPE).href);
 const full=new Set(Array.from({length:12},(_,i)=>new URL('backgrounds/bg-'+String(i+1).padStart(2,'0')+'.webp',SCOPE).href));
-self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(urls.map(u=>new Request(u,{cache:'reload',credentials:'same-origin',redirect:'error',referrerPolicy:'no-referrer'})));})()));
+self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(urls.map(u=>new Request(u,{cache:'reload',credentials:'same-origin',redirect:'error',referrerPolicy:'no-referrer'})));await self.skipWaiting();})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('kakao-reader-shell:'+SCOPE.pathname+':')&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));
 self.addEventListener('fetch',e=>{
  const req=e.request,u=new URL(req.url);
