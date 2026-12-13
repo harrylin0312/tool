@@ -96,6 +96,11 @@
 .appearanceSettings input[type=range]{flex:0 1 46%;min-width:70px;touch-action:none}
 .appearanceSettings :is(select,textarea){font:inherit}
 .appearanceSettings select{width:auto;padding:5px 8px}
+.appearanceControlsPanel .appearanceSelect{width:auto;padding:5px 8px}
+.appearanceAdvanced>summary{display:list-item;cursor:pointer}
+#app :is(.original,.quoteTitle,.result .content){font-size:calc(14px * var(--reader-type-scale,1))}
+#app :is(.translation,.sub){font-size:calc(13px * var(--reader-type-scale,1))}
+#app :is(.quoteOriginal,.quoteTranslation){font-size:calc(11px * var(--reader-type-scale,1))}
 .appearanceActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
 .appearanceSettings textarea{display:block;margin-top:8px;resize:vertical}
 .appearanceSettings .note[role=status]{min-height:1.5em}
@@ -123,12 +128,12 @@
   backdrop-filter:blur(var(--reader-blur));
   transition:opacity 140ms ease;
 }
-.appearanceControlsPanel :is(.panelhead,.panelbody > :not(.appearanceSettings),.appearanceSettings > *){
+.appearanceControlsPanel :is(.panelhead,.panelbody > :not(.appearanceSettings),.appearanceSettings > :not(.appearanceAdvanced),.appearanceAdvanced > *){
   transition:opacity 140ms ease,visibility 0s;
 }
 #app[data-appearance] .panel.appearanceHolding{border-color:transparent}
 .appearanceHolding::before{opacity:0}
-.appearanceHolding :is(.panelhead,.panelbody > :not(.appearanceSettings),.appearanceSettings > :not(.appearanceDragControl)){
+.appearanceHolding :is(.panelhead,.panelbody > :not(.appearanceSettings),.appearanceSettings > :not(.appearanceAdvanced,.appearanceDragControl),.appearanceAdvanced > :not(.appearanceDragControl)){
   opacity:0;
   visibility:hidden;
   pointer-events:none;
@@ -142,7 +147,7 @@
 }
 @media(prefers-reduced-motion:reduce){
   .appearanceControlsPanel,.appearanceControlsPanel::before,
-  .appearanceControlsPanel :is(.panelhead,.panelbody > :not(.appearanceSettings),.appearanceSettings > *){
+  .appearanceControlsPanel :is(.panelhead,.panelbody > :not(.appearanceSettings),.appearanceSettings > :not(.appearanceAdvanced),.appearanceAdvanced > *){
     transition:none!important;
   }
 }

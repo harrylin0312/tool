@@ -1,20 +1,20 @@
 export const ranges=Object.freeze({
-  blend:['背景色彩融合',0,100,55],
-  saturation:['色彩飽和度',0,100,58],
-  toolbar:['頂部工具列不透明度',0,100,85],
-  bubble:['訊息氣泡不透明度',0,100,88],
-  reaction:['Reaction 膠囊不透明度',0,100,66],
-  thread:['回覆串按鈕不透明度',0,100,76],
-  notice:['日期與系統通知不透明度',0,100,78],
-  floating:['其他浮動按鈕不透明度',0,100,85],
-  panel:['面板不透明度',0,100,95],
+  blend:['背景色彩融合',0,100,90],
+  saturation:['色彩飽和度',0,100,70],
+  toolbar:['頂部工具列不透明度',0,100,90],
+  bubble:['訊息氣泡不透明度',0,100,90],
+  reaction:['Reaction 膠囊不透明度',0,100,70],
+  thread:['回覆串按鈕不透明度',0,100,80],
+  notice:['日期與系統通知不透明度',0,100,50],
+  floating:['其他浮動按鈕不透明度',0,100,50],
+  panel:['面板不透明度',0,100,99],
   shade:['背景遮罩深度',0,80,0],
-  blur:['磨砂模糊',0,16,6,'px'],
+  blur:['磨砂模糊',0,16,0,'px'],
   wallpaperBlur:['背景圖片模糊',0,20,0,'px'],
 });
 
 export const defaults=Object.freeze({
-  schemaVersion:1,rules:'background-palette-v1',adaptive:true,tone:'auto',protectContrast:true,
+  schemaVersion:1,rules:'background-palette-v1',adaptive:true,tone:'auto',protectContrast:false,
   ...Object.fromEntries(Object.entries(ranges).map(([key,[,,,initial]])=>[key,initial])),
 });
 
@@ -139,20 +139,27 @@ export function createWallpaperSampler(){
   };
 }
 
-export function mountAppearanceSettings(container,{options,preview,onPreview,onChange,onCopy}){
+const generalRanges=['bubble','reaction','shade','wallpaperBlur'];
+function rangeControls(keys){
+  return keys.map(key=>{
+    const [label,min,max]=ranges[key];
+    return `<label class="setting">
+      <span class="settingText">${label}<output data-value="${key}" aria-hidden="true"></output></span>
+      <input type="range" aria-label="${label}" name="${key}" min="${min}" max="${max}" step="1">
+    </label>`;
+  }).join('');
+}
+
+export function mountAppearanceSettings(container,{options,toneField,advanced,preview,onPreview,onChange,onCopy}){
   const panel=container.closest('.panel');
   container.innerHTML=`
     <h2>外觀與自適應配色</h2>
     <button type="button" class="action" data-preview aria-pressed="${preview}">${preview?'關閉即時預覽':'即時預覽聊天室'}</button>
     <label class="setting">自適應配色 <input type="checkbox" name="adaptive"></label>
-    <label class="setting">色調模式
-      <select class="field" name="tone"><option value="auto">自動</option><option value="light">淺色</option><option value="dark">深色</option></select>
-    </label>
-    ${Object.entries(ranges).map(([key,[label,min,max]])=>`
-      <label class="setting">
-        <span class="settingText">${label}<output data-value="${key}" aria-hidden="true"></output></span>
-        <input type="range" aria-label="${label}" name="${key}" min="${min}" max="${max}" step="1">
-      </label>`).join('')}
+    ${rangeControls(generalRanges)}
+    <details class="appearanceAdvanced"${advanced?' open':''}>
+    <summary class="setting">進階外觀設定</summary>
+    ${rangeControls(Object.keys(ranges).filter(key=>!generalRanges.includes(key)))}
     <label class="setting">自動文字對比度保護 <input type="checkbox" name="protectContrast"></label>
     <div class="appearanceActions">
       <button type="button" class="action" data-export>輸出設定</button>
@@ -162,6 +169,7 @@ export function mountAppearanceSettings(container,{options,preview,onPreview,onC
       <textarea class="field" aria-label="外觀設定 JSON" placeholder="貼上外觀設定 JSON" rows="4" maxlength="4096" spellcheck="false"></textarea>
       <button type="button" class="action" data-apply>套用外觀設定</button>
     </div>
+    </details>
     <button type="button" class="action" data-reset>恢復預設外觀設定</button>
     <div class="note" role="status"></div>`;
   const field=key=>container.querySelector('[name="'+key+'"]');
@@ -199,7 +207,7 @@ export function mountAppearanceSettings(container,{options,preview,onPreview,onC
   function update(next,effective){
     current=next;
     for(const key of ['adaptive','protectContrast'])field(key).checked=next[key];
-    field('tone').value=next.tone;
+    toneField.value=next.tone;
     for(const [key,[,,,,unit='%']] of Object.entries(ranges)){
       const input=field(key);
       if(input.valueAsNumber!==next[key])input.value=next[key];
@@ -216,6 +224,7 @@ export function mountAppearanceSettings(container,{options,preview,onPreview,onC
     status.textContent='';
     onChange(readAppearance({...current,[key]:value}));
   });
+  toneField.onchange=()=>onChange(readAppearance({...current,tone:toneField.value}));
   const previewButton=container.querySelector('[data-preview]');
   previewButton.onclick=()=>{
     preview=!preview;

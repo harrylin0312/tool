@@ -2,6 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {analyzePixels,defaults,palette,readAppearance,ranges,solidSample} from '../appearance.mjs';
 
+test('production defaults match the approved settings',()=>{
+  assert.deepEqual(readAppearance(defaults),{
+    schemaVersion:1,rules:'background-palette-v1',adaptive:true,tone:'auto',protectContrast:false,
+    blend:90,saturation:70,toolbar:90,bubble:90,reaction:70,thread:80,notice:50,floating:50,
+    panel:99,shade:0,blur:0,wallpaperBlur:0,
+  });
+});
+
 test('validates complete versioned settings, rejects private fields and invalid values',()=>{
   const configured={...defaults,tone:'light',blend:78,notice:30,protectContrast:false};
   assert.deepEqual(readAppearance(JSON.parse(JSON.stringify(configured))),configured);
@@ -34,7 +42,7 @@ test('opacity changes surface color only and contrast raises low alpha',()=>{
   const sample=solidSample('#b07080');
   for(const tone of ['light','dark']){
     const base=palette(sample,{...defaults,tone,bubble:0,reaction:0,protectContrast:false},false);
-    const protectedPalette=palette(sample,{...defaults,tone,bubble:0,reaction:0},false);
+    const protectedPalette=palette(sample,{...defaults,tone,bubble:0,reaction:0,protectContrast:true},false);
     assert.match(base.tokens.bubble,/,0\)$/);
     assert.equal(protectedPalette.tokens.text,base.tokens.text);
     assert.equal(protectedPalette.tokens.secondary,base.tokens.secondary);
