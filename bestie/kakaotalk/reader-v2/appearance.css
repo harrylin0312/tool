@@ -86,10 +86,28 @@
 #app[data-appearance] .dot{background:var(--reader-secondary)}
 #app[data-appearance] .nativeMedia dialog{background:var(--reader-control);color:var(--reader-text)}
 #app[data-appearance] .dayGrid button:disabled{color:var(--reader-secondary);opacity:.55}
-.appearanceSettings h2{
-  font-size:1rem;
-  margin:0 0 .55rem;
+.appearanceControlsPanel .panelbody{
+  padding:0 max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
 }
+.settingsGroup{padding:16px 0}
+.settingsGroup:first-child{padding-top:4px}
+.settingsGroup+.settingsGroup{border-top:1px solid var(--reader-divider)}
+.settingsHeading{margin:0 0 10px;font-size:15px;font-weight:650;line-height:1.4;color:var(--reader-text)}
+.settingsCaption{margin:12px 0 7px;color:var(--reader-secondary);font-size:12px}
+.settingsGroup .setting{padding:12px 0;min-height:44px}
+.settingsBasics>.setting:last-child{border-bottom:0}
+.settingsGroup .action{
+  min-height:44px;
+  margin:10px 0 0;
+  padding:9px 12px;
+  border:1px solid var(--reader-divider);
+  border-radius:9px;
+  font-weight:550;
+}
+.settingsGroup .preset-grid{gap:8px;margin:0 0 4px}
+.settingsGroup .preset-grid button{aspect-ratio:1.15}
+.settingsGroup .swatches{gap:9px}
+.settingsGroup .swatches button{width:42px;height:42px}
 .appearanceSettings .setting{gap:12px}
 .appearanceSettings .settingText{flex:1;min-width:0}
 .appearanceSettings output{display:block;font-size:.8em;font-variant-numeric:tabular-nums;color:var(--reader-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -97,24 +115,20 @@
 .appearanceSettings :is(select,textarea){font:inherit}
 .appearanceSettings select{width:auto;padding:5px 8px}
 .appearanceControlsPanel .appearanceSelect{width:auto;padding:5px 8px}
-.appearanceAdvanced>summary{display:list-item;cursor:pointer}
+.appearanceAdvanced{margin-top:16px;border-top:1px solid var(--reader-divider)}
+.appearanceAdvanced>summary{margin:0;padding:13px 0;display:list-item;cursor:pointer}
+.appearanceAdvanced[open]{padding-bottom:8px}
 #app :is(.original,.quoteTitle,.result .content){font-size:calc(14px * var(--reader-type-scale,1))}
 #app :is(.translation,.sub){font-size:calc(13px * var(--reader-type-scale,1))}
 #app :is(.quoteOriginal,.quoteTranslation){font-size:calc(11px * var(--reader-type-scale,1))}
 .appearanceActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
 .appearanceSettings textarea{display:block;margin-top:8px;resize:vertical}
 .appearanceSettings .note[role=status]{min-height:1.5em}
-.panel.appearancePreview{
-  top:auto;
-  height:58%;
-  border-top:1px solid var(--reader-border);
-  border-radius:14px 14px 0 0;
-}
 #app[data-appearance] .panel.appearanceControlsPanel{
   background:transparent;
+  isolation:isolate;
   -webkit-backdrop-filter:none;
   backdrop-filter:none;
-  transition:border-color 140ms ease;
 }
 .appearanceControlsPanel::before{
   content:'';
@@ -131,7 +145,6 @@
 .appearanceControlsPanel :is(.panelhead,.panelbody > :not(.appearanceSettings),.appearanceSettings > :not(.appearanceAdvanced),.appearanceAdvanced > *){
   transition:opacity 140ms ease,visibility 0s;
 }
-#app[data-appearance] .panel.appearanceHolding{border-color:transparent}
 .appearanceHolding::before{opacity:0}
 .appearanceHolding :is(.panelhead,.panelbody > :not(.appearanceSettings),.appearanceSettings > :not(.appearanceAdvanced,.appearanceDragControl),.appearanceAdvanced > :not(.appearanceDragControl)){
   opacity:0;

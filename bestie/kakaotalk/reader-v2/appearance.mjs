@@ -150,15 +150,14 @@ function rangeControls(keys){
   }).join('');
 }
 
-export function mountAppearanceSettings(container,{options,toneField,advanced,preview,onPreview,onChange,onCopy}){
+export function mountAppearanceSettings(container,{options,toneField,advanced,onChange,onCopy}){
   const panel=container.closest('.panel');
   container.innerHTML=`
-    <h2>外觀與自適應配色</h2>
-    <button type="button" class="action" data-preview aria-pressed="${preview}">${preview?'關閉即時預覽':'即時預覽聊天室'}</button>
+    <h2 class="settingsHeading">外觀設定</h2>
     <label class="setting">自適應配色 <input type="checkbox" name="adaptive"></label>
     ${rangeControls(generalRanges)}
     <details class="appearanceAdvanced"${advanced?' open':''}>
-    <summary class="setting">進階外觀設定</summary>
+    <summary class="settingsHeading">進階外觀設定</summary>
     ${rangeControls(Object.keys(ranges).filter(key=>!generalRanges.includes(key)))}
     <label class="setting">自動文字對比度保護 <input type="checkbox" name="protectContrast"></label>
     <div class="appearanceActions">
@@ -170,7 +169,7 @@ export function mountAppearanceSettings(container,{options,toneField,advanced,pr
       <button type="button" class="action" data-apply>套用外觀設定</button>
     </div>
     </details>
-    <button type="button" class="action" data-reset>恢復預設外觀設定</button>
+    <button type="button" class="action" data-reset>恢復預設外觀</button>
     <div class="note" role="status"></div>`;
   const field=key=>container.querySelector('[name="'+key+'"]');
   const status=container.querySelector('[role=status]');
@@ -225,13 +224,6 @@ export function mountAppearanceSettings(container,{options,toneField,advanced,pr
     onChange(readAppearance({...current,[key]:value}));
   });
   toneField.onchange=()=>onChange(readAppearance({...current,tone:toneField.value}));
-  const previewButton=container.querySelector('[data-preview]');
-  previewButton.onclick=()=>{
-    preview=!preview;
-    previewButton.textContent=preview?'關閉即時預覽':'即時預覽聊天室';
-    previewButton.setAttribute('aria-pressed',String(preview));
-    onPreview(preview);
-  };
   const importBox=container.querySelector('[data-import-box]');
   const textarea=importBox.querySelector('textarea');
   container.querySelector('[data-export]').onclick=()=>onCopy(JSON.stringify(current,null,2));

@@ -9,7 +9,7 @@ import {trustFingerprint} from './authenticity.mjs';
 import {liveTransport,watchLive} from './live-transport.mjs';
 import {readReleaseIndex} from './release-index.mjs';
 import {createReader,readUnlockLink,scheduleRefresh} from './controller.mjs';
-import {validateProgress,readingStore} from './reading.mjs';
+import {readingStore} from './reading.mjs';
 import {MAX_BOOKMARK_IMPORT_BYTES,migrateBookmarks,resolveBookmarkImport} from './bookmarks.mjs';
 import {httpsSource,fetchBytes} from './cache.mjs';
 import {DATA_BASE,SPECIAL_AUTHOR_IDS,LEGACY_BOOKMARK_SOURCES,REVIEWED_AVATARS} from './deployment.mjs';
@@ -452,7 +452,7 @@ function result(m,canSave=false){return `<div class="result">${avatar(m)}<button
 function clearAppearanceControls(){
   appearanceControls?.finishDrag();
   appearanceControls=null;
-  panel.classList.remove('appearancePreview','appearanceControlsPanel');
+  panel.classList.remove('appearanceControlsPanel');
 }
 function closePanel(){active='';panel.hidden=true;clearAppearanceControls();document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed','false'))}
 function openPanel(p){resultLimit=120;closeMenu();active=p;panel.hidden=false;clearAppearanceControls();document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.panel===p)));$('#panelBack').hidden=true;$('#panelTitle').textContent={search:'搜尋',bookmark:'書籤',calendar:'日期跳轉',settings:'設定'}[p];if(p==='search'){person=null;pb.innerHTML=`<input class="field" id="query" type="search" aria-label="搜尋用戶或訊息" placeholder="搜尋用戶或訊息" value="${esc(query)}"><div id="results"></div>`;searchResults();$('#query').addEventListener('input',e=>{query=e.target.value;resultLimit=120;searchResults()})}else if(p==='bookmark')bookmarks();else if(p==='calendar')calendar();else settings()}
@@ -489,54 +489,11 @@ async function importLegacyBookmarks(file){
 }
 function calendar(){const [y,m]=month.split('-').map(Number);const first=new Date(y,m-1,1).getDay(),days=new Date(y,m,0).getDate();const has=new Set(messages.filter(x=>x.main&&x.d).map(x=>x.d));pb.innerHTML=`<div class="monthNav"><button data-month="-1" aria-label="上個月">${icon('left')}</button><b>${y} 年 ${m} 月</b><button data-month="1" aria-label="下個月">${icon('right')}</button></div><div class="dayGrid">${['日','一','二','三','四','五','六'].map(s=>`<span class="muted">${s}</span>`).join('')}${'<span></span>'.repeat(first)}${Array.from({length:days},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0');return `<button data-day="${d}" ${has.has(d)?'':'disabled'} class="${has.has(d)?'has':''} ${d===selectedDay?'selected':''}">${i+1}</button>`}).join('')}</div><div class="note">有底色的日期包含聊天記錄。</div><label class="section" for="day">日期</label><input class="field" type="date" id="day" value="${selectedDay}"><div class="section">時間（選填）</div><input class="field" type="time" id="time"><button class="action primary" id="datego">跳轉</button><div class="note">定位到指定日期，當下或之後的第一則訊息。</div>`;$('#day').onchange=e=>{if(e.target.value){selectedDay=e.target.value;month=selectedDay.slice(0,7);calendar()}}}
 const oldReaderHost='reader-live-7d2c.pages.dev',newReaderHost='yujikakaotalk.pages.dev';
-const migrationLimit=30*1024*1024;
-let migrationReading;
-function migrationControls(){
-  if(location.hostname===oldReaderHost)return '<div class="section">新網址</div><button class="action" id="openNewReader">前往新版網址</button>';
-  if(location.hostname===newReaderHost)return '<div class="section">從原網址搬移</div><label class="action">匯入收藏與設定 <input type="file" id="readerStateFile" accept=".json,application/json"></label>';
-  return '';
-}
-async function restoreReaderState(file){
-  if(!currentGeneration||file.size>migrationLimit)throw Error('請先解鎖並選擇有效的設定檔');
-  const data=JSON.parse(await file.text());
-  const id=value=>typeof value==='string'&&/^(message|history)_[a-f0-9]{64}$/.test(value);
-  const mark=value=>value&&id(value.id)&&Number.isFinite(value.offset)&&Math.abs(value.offset)<=1e6;
-  const p=data?.prefs,v=data?.viewport;
-  if(data?.version!==1||data.dataset!==datasetKey||!Array.isArray(data.saved)||!data.saved.every(id)||
-    !p||!/^#[a-f0-9]{6}$/i.test(p.color)||!Number.isFinite(p.brightness)||p.brightness<0||p.brightness>200||
-    !Number.isFinite(p.blur)||p.blur<0||p.blur>30||!(p.preset===null||presets.some(item=>item.id===p.preset))||
-    typeof p.custom!=='boolean'||typeof data.chineseNicknames!=='boolean'||
-    (v&&(!mark(v.mark)||(v.main&&!mark(v.main))||(v.thread!==null&&!/^message_[a-f0-9]{64}$/.test(v.thread)))))
-    throw Error('設定檔格式或聊天室不符');
-  const reading=data.generation===currentGeneration&&data.reading?validateProgress(data.reading):null;
-  const background=data.background;
-  if(background!==null){
-    const match=typeof background==='string'&&background.match(/^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
-    if(!match)throw Error('無法辨識背景圖片');
-    const blob=new Blob([Uint8Array.from(atob(match[2]),char=>char.charCodeAt(0))],{type:match[1]});
-    const url=URL.createObjectURL(blob);
-    try{
-      const image=new Image();
-      image.src=url;
-      await image.decode();
-      if(!image.naturalWidth||!image.naturalHeight||Math.max(image.naturalWidth,image.naturalHeight)>1920)
-        throw Error('背景圖片尺寸不符');
-      await imageStore('put',blob);
-    }finally{URL.revokeObjectURL(url);}
-  }
-  if(reading)await migrationReading.merge(currentGeneration,()=>reading);
-  const nextPrefs={color:p.color,preset:p.preset,brightness:p.brightness,blur:p.blur,custom:p.custom&&Boolean(background)};
-  if(!save('-saved',[...new Set([...saved,...data.saved])])||!save('-prefs',nextPrefs)||
-    !save('-chinese-nicknames',data.chineseNicknames)||
-    !save('-appearance',{...appearance,...previousWallpaperSettings(nextPrefs)}))throw Error('無法儲存匯入設定');
-  if(v){
-    sessionStorage.setItem(viewportKey,JSON.stringify({...v,tail:false}));
-    window.removeEventListener('pagehide',rememberViewport);
-    clearTimeout(viewportSave);
-  }
-  location.reload();
-}
-function settings(){appearanceControls?.finishDrag();panel.classList.add('appearanceControlsPanel');const advanced=pb.querySelector('.appearanceAdvanced')?.open;pb.innerHTML=`<label class="setting">色調模式 <select class="field appearanceSelect" id="appearanceTone" name="tone"><option value="auto">自動</option><option value="light">淺色</option><option value="dark">深色</option></select></label><label class="setting">文字大小 <select class="field appearanceSelect" id="readerTextSize"><option value="small">小</option><option value="normal">標準</option><option value="large">大</option></select></label><label class="setting">使用中文暱稱 <input id="chineseNicknames" type="checkbox" ${chineseNicknames?"checked":""}></label><section class="appearanceSettings" id="appearanceSettings"></section><div class="section">聊天背景</div><div class="swatches">${['#161616','#354d5d','#4b3e4b','#3e4239'].map(c=>`<button data-bg="${c}" class="${!prefs.custom&&!prefs.preset&&prefs.color===c?'on':''}" style="background:${c}" aria-label="背景 ${c}"></button>`).join('')}</div><div class="section">背景圖片</div><div class="preset-grid"><button type="button" id="custombg" class="custom-tile ${prefs.custom?'on':''}" aria-pressed="${Boolean(prefs.custom)}" aria-label="選擇自訂背景圖片"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg><span>自訂圖片</span>${prefs.custom?'<span class="tick">✓</span>':''}</button>${presets.map((p,i)=>`<button data-preset="${p.id}" class="${!prefs.custom&&prefs.preset===p.id?'on':''}" aria-pressed="${!prefs.custom&&prefs.preset===p.id}" aria-label="背景圖片 ${i+1}"><img src="${p.thumb}" alt="背景 ${i+1}" loading="lazy" decoding="async">${!prefs.custom&&prefs.preset===p.id?'<span class="tick">✓</span>':''}</button>`).join('')}</div><input type="file" id="wallfile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><button class="action" id="resetbg">恢復預設背景</button><div class="note">自訂圖片只在本機處理。預設圖片選擇後才載入完整版。</div><div class="section">連線與資料</div><div class="setting"><span>資料來源</span><span class="muted">P3 加密快照</span></div><div class="setting"><span>P3 快照</span><span class="muted">${esc(readerStatus)}</span></div><div class="note">密文快取保存在本機，解密金鑰只保留於網址片段及頁面記憶體。瀏覽器可能將完整網址保留在歷史紀錄。</div><button class="action" id="refreshData">更新資料</button><div class="note">重新開啟網頁需要解鎖連結。</div>${migrationControls()}`;
+function settings(){appearanceControls?.finishDrag();panel.classList.add('appearanceControlsPanel');const previous=pb.querySelector('.appearanceSettings');const advanced=previous?.querySelector('.appearanceAdvanced')?.open;const scrollTop=previous?pb.scrollTop:0;pb.innerHTML=`
+  <div class="settingsGroup settingsBasics"><label class="setting">色調模式 <select class="field appearanceSelect" id="appearanceTone" name="tone"><option value="auto">自動</option><option value="light">淺色</option><option value="dark">深色</option></select></label><label class="setting">文字大小 <select class="field appearanceSelect" id="readerTextSize"><option value="small">小</option><option value="normal">標準</option><option value="large">大</option></select></label><label class="setting">使用中文暱稱 <input id="chineseNicknames" type="checkbox" ${chineseNicknames?"checked":""}></label></div>
+  <section class="settingsGroup" aria-labelledby="wallpaperHeading"><h2 id="wallpaperHeading" class="settingsHeading">聊天室背景</h2><div class="settingsCaption">純色</div><div class="swatches">${['#161616','#354d5d','#4b3e4b','#3e4239'].map(c=>`<button data-bg="${c}" class="${!prefs.custom&&!prefs.preset&&prefs.color===c?'on':''}" style="background:${c}" aria-label="背景 ${c}"></button>`).join('')}</div><div class="settingsCaption">背景圖片</div><div class="preset-grid"><button type="button" id="custombg" class="custom-tile ${prefs.custom?'on':''}" aria-pressed="${Boolean(prefs.custom)}" aria-label="選擇自訂背景圖片"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg><span>自訂圖片</span>${prefs.custom?'<span class="tick">✓</span>':''}</button>${presets.map((p,i)=>`<button data-preset="${p.id}" class="${!prefs.custom&&prefs.preset===p.id?'on':''}" aria-pressed="${!prefs.custom&&prefs.preset===p.id}" aria-label="背景圖片 ${i+1}"><img src="${p.thumb}" alt="背景 ${i+1}" loading="lazy" decoding="async">${!prefs.custom&&prefs.preset===p.id?'<span class="tick">✓</span>':''}</button>`).join('')}</div><input type="file" id="wallfile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><button class="action" id="resetbg">恢復預設背景</button></section>
+  <section class="appearanceSettings settingsGroup" id="appearanceSettings"></section>
+  <section class="settingsGroup" aria-labelledby="connectionHeading"><h2 id="connectionHeading" class="settingsHeading">連線與資料</h2><div class="setting"><span>資料來源</span><span class="muted">P3 加密快照</span></div><div class="setting"><span>P3 快照</span><span class="muted">${esc(readerStatus)}</span></div><div class="note">密文快取保存在本機，解密金鑰只保留於網址片段及頁面記憶體。瀏覽器可能將完整網址保留在歷史紀錄。</div><button class="action" id="refreshData">更新資料</button><div class="note">重新開啟網頁需要解鎖連結。</div>${location.hostname===oldReaderHost?'<button class="action" id="openNewReader">前往新版網址</button>':''}</section>`;
   const textSizeField=$('#readerTextSize');
   textSizeField.value=textSize;
   textSizeField.onchange=()=>{
@@ -547,11 +504,11 @@ function settings(){appearanceControls?.finishDrag();panel.classList.add('appear
     if(!save('-text-size',textSize))toast('本機儲存不可用，文字大小僅本次有效');
   };
   appearanceControls=mountAppearanceSettings($('#appearanceSettings'),{
-    options:appearance,toneField:$('#appearanceTone'),advanced,preview:panel.classList.contains('appearancePreview'),
-    onPreview:enabled=>panel.classList.toggle('appearancePreview',enabled),
+    options:appearance,toneField:$('#appearanceTone'),advanced,
     onChange:changeAppearance,onCopy:copy,
   });
   appearanceControls.update(appearance,effectiveAppearance);
+  pb.scrollTop=scrollTop;
 }
 function applyBg(){
   const preset=presets.find(item=>item.id===prefs.preset);
@@ -672,11 +629,7 @@ $('#app').addEventListener('click',e=>{
     location.assign(target);
   }
 });
-$('#app').addEventListener('change',async e=>{if(e.target.id==='readerStateFile'&&e.target.files[0]){
-  const file=e.target.files[0];e.target.value='';
-  try{await restoreReaderState(file)}catch{toast('無法匯入收藏與設定')}
-  return;
-}if(e.target.id==='legacyBookmarkFile'&&e.target.files[0]){
+$('#app').addEventListener('change',async e=>{if(e.target.id==='legacyBookmarkFile'&&e.target.files[0]){
   const file=e.target.files[0];
   e.target.value='';
   try{await importLegacyBookmarks(file)}catch(error){toast(error instanceof SyntaxError?'無法讀取舊收藏遷移檔':error.message)}
@@ -857,8 +810,7 @@ if(unlock&&validPin){
   }:null;
   const loadHistoryAttachment=pin&&liveSettings.historyAttachments===true?
     historyAttachmentLoader({spki:pin.spki,secret,...transport}):null;
-  migrationReading=readingStore(dataset);
-  reader=createReader({...unlock,...transport,authenticate,loadHistoryAttachment,reading:migrationReading,
+  reader=createReader({...unlock,...transport,authenticate,loadHistoryAttachment,reading:readingStore(dataset),
     specialAuthorId:SPECIAL_AUTHOR_IDS[dataset]??null,onState:applyReaderState});
   if(pin&&liveSettings.reactions===true){
     let sequence=0,generation=null,pending=false,again=false;
