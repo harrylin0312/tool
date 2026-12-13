@@ -18,9 +18,22 @@ export function mountMedia(container,kind,items,{allow=()=>false,now=Date.now,
   close.type='button';
   close.textContent='關閉';
   close.onclick=()=>dialog.close();
-  dialog.append(close);
+  const album=kind==='image'&&items.length>1;
+  const originalStatus=document.createElement('span');
+  originalStatus.setAttribute('role','status');
+  const controls=document.createElement('div');
+  controls.className='mediaDialogControls';
+  const previous=document.createElement('button'),next=document.createElement('button');
+  previous.type=next.type='button';
+  previous.textContent='上一張';
+  next.textContent='下一張';
+  const position=document.createElement('span');
+  controls.append(close);
+  if(album)controls.append(previous,position,next);
+  dialog.append(controls,originalStatus);
   dialog.addEventListener('close',()=>{
     for(const element of dialog.querySelectorAll('img,video'))remove(element);
+    scheduleExpiry();
   });
   container.append(dialog);
   let blocked=false;
@@ -61,6 +74,40 @@ export function mountMedia(container,kind,items,{allow=()=>false,now=Date.now,
     active.add(element);
     scheduleExpiry();
     return true;
+  }
+  let selected=0,touchStart=null;
+  function showOriginal(index){
+    if(blocked||!allow()||index<0||index>=items.length)return;
+    for(const image of dialog.querySelectorAll('img'))remove(image);
+    selected=index;
+    originalStatus.textContent=items[index].originalExpired?expired:'';
+    position.textContent=`${index+1} / ${items.length}`;
+    previous.disabled=index===0;
+    next.disabled=index===items.length-1;
+    const image=document.createElement('img');
+    image.alt='原圖 '+(index+1);
+    image.referrerPolicy='no-referrer';
+    if(items[index].original&&setSource(image,items[index].original,originalStatus))dialog.append(image);
+    else if(!originalStatus.textContent)originalStatus.textContent=unavailable;
+    if(!dialog.open)dialog.showModal();
+    scheduleExpiry();
+  }
+  if(album){
+    container.classList.add('mediaAlbum');
+    previous.onclick=()=>showOriginal(selected-1);
+    next.onclick=()=>showOriginal(selected+1);
+    dialog.addEventListener('touchstart',event=>{
+      const touch=event.touches[0];
+      touchStart=event.touches.length===1&&event.target.tagName==='IMG'?[touch.clientX,touch.clientY]:null;
+    },{passive:true});
+    dialog.addEventListener('touchcancel',()=>{touchStart=null;});
+    dialog.addEventListener('touchend',event=>{
+      if(!touchStart)return;
+      const touch=event.changedTouches[0];
+      const dx=touch.clientX-touchStart[0],dy=touch.clientY-touchStart[1];
+      touchStart=null;
+      if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.25)showOriginal(selected+(dx<0?1:-1));
+    },{passive:true});
   }
   const observer=Observer?new Observer(entries=>{
     for(const entry of entries){
@@ -105,18 +152,7 @@ export function mountMedia(container,kind,items,{allow=()=>false,now=Date.now,
         if(item.thumbnail&&setSource(thumbnail,item.thumbnail,status))row.prepend(thumbnail);
       };
       if(item.thumbnail)observer?.observe(row);
-      button.onclick=()=>{
-        if(!allow()||blocked)return;
-        const original=document.createElement('img');
-        original.alt='原圖 '+(index+1);
-        original.referrerPolicy='no-referrer';
-        const originalStatus=document.createElement('span');
-        originalStatus.setAttribute('role','status');
-        if(!setSource(original,item.original,status))return;
-        dialog.querySelector('[role=status]')?.remove();
-        dialog.append(originalStatus,original);
-        if(!dialog.open)dialog.showModal();
-      };
+      button.onclick=()=>showOriginal(index);
     }
   }
   return ()=>{
@@ -125,6 +161,7 @@ export function mountMedia(container,kind,items,{allow=()=>false,now=Date.now,
     clearTimeout(expiryTimer);
     for(const element of active)remove(element);
     if(dialog.open)dialog.close();
+    container.classList.remove('mediaAlbum');
     container.replaceChildren();
   };
 }

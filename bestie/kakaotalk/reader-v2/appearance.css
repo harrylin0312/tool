@@ -85,6 +85,13 @@
 #app[data-appearance] :is(button,input,textarea,select,[tabindex]):focus-visible{outline-color:var(--reader-accent)}
 #app[data-appearance] .dot{background:var(--reader-secondary)}
 #app[data-appearance] .nativeMedia dialog{background:var(--reader-control);color:var(--reader-text)}
+.nativeMedia.mediaAlbum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+.mediaAlbum > div{min-width:0}
+.mediaAlbum > div > img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px}
+.mediaDialogControls{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+.mediaDialogControls button{min-height:40px;padding:0 .45rem}
+.mediaDialogControls button:disabled{opacity:.45}
+.mediaAlbum dialog img{touch-action:pan-y pinch-zoom}
 #app[data-appearance] .dayGrid button:disabled{color:var(--reader-secondary);opacity:.55}
 .appearanceControlsPanel .panelbody{
   padding:0 max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
