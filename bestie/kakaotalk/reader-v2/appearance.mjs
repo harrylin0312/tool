@@ -140,6 +140,7 @@ export function createWallpaperSampler(){
 }
 
 export function mountAppearanceSettings(container,{options,preview,onPreview,onChange,onCopy}){
+  const panel=container.closest('.panel');
   container.innerHTML=`
     <h2>外觀與自適應配色</h2>
     <button type="button" class="action" data-preview aria-pressed="${preview}">${preview?'關閉即時預覽':'即時預覽聊天室'}</button>
@@ -166,12 +167,42 @@ export function mountAppearanceSettings(container,{options,preview,onPreview,onC
   const field=key=>container.querySelector('[name="'+key+'"]');
   const status=container.querySelector('[role=status]');
   let current=options;
+  let drag=null;
+  function finishDrag(){
+    if(!drag)return;
+    drag.events.abort();
+    drag.row.classList.remove('appearanceDragControl');
+    panel.classList.remove('appearanceHolding');
+    drag=null;
+  }
+  container.addEventListener('pointerdown',event=>{
+    const range=event.target.closest('input[type=range]');
+    if(!range||event.button!==0||!event.isPrimary||drag)return;
+    const row=range.closest('.setting');
+    const events=new AbortController();
+    const options={capture:true,signal:events.signal};
+    const finishPointer=end=>{if(end.pointerId===event.pointerId)finishDrag();};
+    drag={events,row};
+    row.classList.add('appearanceDragControl');
+    panel.classList.add('appearanceHolding');
+    for(const type of ['pointerup','pointercancel','lostpointercapture']){
+      window.addEventListener(type,finishPointer,options);
+    }
+    window.addEventListener('pointermove',move=>{
+      if(move.pointerId===event.pointerId&&move.pointerType==='mouse'&&!(move.buttons&1))finishDrag();
+    },options);
+    window.addEventListener('blur',finishDrag,{signal:events.signal});
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden)finishDrag();
+    },options);
+  });
   function update(next,effective){
     current=next;
     for(const key of ['adaptive','protectContrast'])field(key).checked=next[key];
     field('tone').value=next.tone;
     for(const [key,[,,,,unit='%']] of Object.entries(ranges)){
-      field(key).value=next[key];
+      const input=field(key);
+      if(input.valueAsNumber!==next[key])input.value=next[key];
       const configured=next[key]+unit;
       const protectedValue=effective?.[key];
       container.querySelector('[data-value="'+key+'"]').textContent=protectedValue>next[key]
@@ -213,5 +244,5 @@ export function mountAppearanceSettings(container,{options,preview,onPreview,onC
     status.textContent='已恢復預設外觀設定';
   };
   update(options);
-  return update;
+  return {update,finishDrag};
 }

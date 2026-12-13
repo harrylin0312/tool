@@ -148,7 +148,7 @@ let chineseNicknames=load('-chinese-nicknames',true)!==false;
 const systemAppearance=matchMedia('(prefers-color-scheme: dark)');
 const sampleWallpaper=createWallpaperSampler();
 let wallpaperSample=solidSample(prefs.color),wallpaperKey;
-let syncAppearanceControls=null,effectiveAppearance;
+let appearanceControls=null,effectiveAppearance;
 let appearance=loadAppearance();
 function previousWallpaperSettings(previous){
   const bounded=(value,min,max,fallback)=>Number.isFinite(value)?Math.min(max,Math.max(min,Math.round(value))):fallback;
@@ -167,7 +167,7 @@ function applyAppearance(){
   for(const [name,value] of Object.entries(tokens))app.style.setProperty('--reader-'+name,value);
   $('#wall').style.filter=appearance.wallpaperBlur?`blur(${appearance.wallpaperBlur}px)`:'none';
   effectiveAppearance=effective;
-  syncAppearanceControls?.(appearance,effective);
+  appearanceControls?.update(appearance,effective);
 }
 function changeAppearance(next){
   appearance=next;
@@ -443,8 +443,13 @@ function toggle(id){
   toast(ok?(saved.has(id)?'已加入書籤':'已取消收藏'):'本機儲存不可用，僅本次有效');
 }
 function result(m,canSave=false){return `<div class="result">${avatar(m)}<button class="content" data-jump="${m.id}"><div class="meta"><b>${esc(name(m))}</b><span>${m.d.slice(5)} ${m.time}</span></div>${esc(m.o||labels[m.type]||'其他訊息')}${m.t?`<div class="sub">${m.translationSource?`<span class="muted">${esc(m.translationSource)} · </span>`:''}${esc(displayedTranslation(m.t))}</div>`:''}</button>${canSave?`<button class="save ${saved.has(m.id)?'on':''}" data-save="${m.id}" aria-label="${saved.has(m.id)?'取消收藏':'收藏'}">${icon(saved.has(m.id)?'saved':'bookmark')}</button>`:''}<button class="arrow" data-jump="${m.id}" aria-label="跳轉至訊息">${icon('right')}</button></div>`}
-function closePanel(){active='';panel.hidden=true;panel.classList.remove('appearancePreview');syncAppearanceControls=null;document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed','false'))}
-function openPanel(p){resultLimit=120;closeMenu();active=p;panel.hidden=false;panel.classList.remove('appearancePreview');syncAppearanceControls=null;document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.panel===p)));$('#panelBack').hidden=true;$('#panelTitle').textContent={search:'搜尋',bookmark:'書籤',calendar:'日期跳轉',settings:'設定'}[p];if(p==='search'){person=null;pb.innerHTML=`<input class="field" id="query" type="search" aria-label="搜尋用戶或訊息" placeholder="搜尋用戶或訊息" value="${esc(query)}"><div id="results"></div>`;searchResults();$('#query').addEventListener('input',e=>{query=e.target.value;resultLimit=120;searchResults()})}else if(p==='bookmark')bookmarks();else if(p==='calendar')calendar();else settings()}
+function clearAppearanceControls(){
+  appearanceControls?.finishDrag();
+  appearanceControls=null;
+  panel.classList.remove('appearancePreview','appearanceControlsPanel');
+}
+function closePanel(){active='';panel.hidden=true;clearAppearanceControls();document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed','false'))}
+function openPanel(p){resultLimit=120;closeMenu();active=p;panel.hidden=false;clearAppearanceControls();document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.panel===p)));$('#panelBack').hidden=true;$('#panelTitle').textContent={search:'搜尋',bookmark:'書籤',calendar:'日期跳轉',settings:'設定'}[p];if(p==='search'){person=null;pb.innerHTML=`<input class="field" id="query" type="search" aria-label="搜尋用戶或訊息" placeholder="搜尋用戶或訊息" value="${esc(query)}"><div id="results"></div>`;searchResults();$('#query').addEventListener('input',e=>{query=e.target.value;resultLimit=120;searchResults()})}else if(p==='bookmark')bookmarks();else if(p==='calendar')calendar();else settings()}
 let resultLimit=120;
 function moreRows(count){return count>resultLimit?'<button class="action" data-more-results>顯示更多</button>':''}
 function searchResults(){const q=query.trim().normalize('NFKC').toLocaleLowerCase();const match=s=>String(s).normalize('NFKC').toLocaleLowerCase().includes(q);const people=q?Object.entries(authors).filter(([id,a])=>match(a.n)):[];const rows=messages.filter(m=>m.type!=='system'&&(person?m.a===person:q&&(match(m.o)||match(m.t)||match(localizedTranslation(m.t))))).sort(sort).reverse();$('#panelBack').hidden=!person;$('#panelTitle').textContent=person?authors[person].n:'搜尋';$('#query').hidden=!!person;$('#results').innerHTML=(!person&&people.length?`<div class="section">用戶 · ${people.length}</div>`+people.map(([id,a])=>`<div class="result">${avatar({a:id})}<button class="content" data-person="${id}">${esc(a.n)}<div class="sub">查看所有發言</div></button><button class="arrow" data-person="${id}" aria-label="查看發言">${icon('right')}</button></div>`).join(''):'')+`<div class="section">${person?'所有發言':'訊息'} · ${rows.length}</div>`+(rows.length?rows.slice(0,resultLimit).map(m=>result(m)).join('')+moreRows(rows.length):`<div class="empty">${q?'沒有符合的訊息':'輸入人名或原文／翻譯關鍵字'}</div>`)}
@@ -543,13 +548,13 @@ async function restoreReaderState(file){
   }
   location.reload();
 }
-function settings(){pb.innerHTML=`<label class="setting">使用中文暱稱 <input id="chineseNicknames" type="checkbox" ${chineseNicknames?"checked":""}></label><section class="appearanceSettings" id="appearanceSettings"></section><div class="section">聊天背景</div><div class="swatches">${['#161616','#354d5d','#4b3e4b','#3e4239'].map(c=>`<button data-bg="${c}" class="${!prefs.custom&&!prefs.preset&&prefs.color===c?'on':''}" style="background:${c}" aria-label="背景 ${c}"></button>`).join('')}</div><div class="section">背景圖片</div><div class="preset-grid"><button type="button" id="custombg" class="custom-tile ${prefs.custom?'on':''}" aria-pressed="${Boolean(prefs.custom)}" aria-label="選擇自訂背景圖片"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg><span>自訂圖片</span>${prefs.custom?'<span class="tick">✓</span>':''}</button>${presets.map((p,i)=>`<button data-preset="${p.id}" class="${!prefs.custom&&prefs.preset===p.id?'on':''}" aria-pressed="${!prefs.custom&&prefs.preset===p.id}" aria-label="背景圖片 ${i+1}"><img src="${p.thumb}" alt="背景 ${i+1}" loading="lazy" decoding="async">${!prefs.custom&&prefs.preset===p.id?'<span class="tick">✓</span>':''}</button>`).join('')}</div><input type="file" id="wallfile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><button class="action" id="resetbg">恢復預設背景</button><div class="note">自訂圖片只在本機處理。預設圖片選擇後才載入完整版。</div><div class="section">連線與資料</div><div class="setting"><span>資料來源</span><span class="muted">P3 加密快照</span></div><div class="setting"><span>P3 快照</span><span class="muted">${esc(readerStatus)}</span></div><div class="note">密文快取保存在本機，解密金鑰只保留於網址片段及頁面記憶體。瀏覽器可能將完整網址保留在歷史紀錄。</div><button class="action" id="refreshData">更新資料</button><div class="note">重新開啟網頁需要解鎖連結。</div>${migrationControls()}`;
-  syncAppearanceControls=mountAppearanceSettings($('#appearanceSettings'),{
+function settings(){appearanceControls?.finishDrag();panel.classList.add('appearanceControlsPanel');pb.innerHTML=`<label class="setting">使用中文暱稱 <input id="chineseNicknames" type="checkbox" ${chineseNicknames?"checked":""}></label><section class="appearanceSettings" id="appearanceSettings"></section><div class="section">聊天背景</div><div class="swatches">${['#161616','#354d5d','#4b3e4b','#3e4239'].map(c=>`<button data-bg="${c}" class="${!prefs.custom&&!prefs.preset&&prefs.color===c?'on':''}" style="background:${c}" aria-label="背景 ${c}"></button>`).join('')}</div><div class="section">背景圖片</div><div class="preset-grid"><button type="button" id="custombg" class="custom-tile ${prefs.custom?'on':''}" aria-pressed="${Boolean(prefs.custom)}" aria-label="選擇自訂背景圖片"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg><span>自訂圖片</span>${prefs.custom?'<span class="tick">✓</span>':''}</button>${presets.map((p,i)=>`<button data-preset="${p.id}" class="${!prefs.custom&&prefs.preset===p.id?'on':''}" aria-pressed="${!prefs.custom&&prefs.preset===p.id}" aria-label="背景圖片 ${i+1}"><img src="${p.thumb}" alt="背景 ${i+1}" loading="lazy" decoding="async">${!prefs.custom&&prefs.preset===p.id?'<span class="tick">✓</span>':''}</button>`).join('')}</div><input type="file" id="wallfile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><button class="action" id="resetbg">恢復預設背景</button><div class="note">自訂圖片只在本機處理。預設圖片選擇後才載入完整版。</div><div class="section">連線與資料</div><div class="setting"><span>資料來源</span><span class="muted">P3 加密快照</span></div><div class="setting"><span>P3 快照</span><span class="muted">${esc(readerStatus)}</span></div><div class="note">密文快取保存在本機，解密金鑰只保留於網址片段及頁面記憶體。瀏覽器可能將完整網址保留在歷史紀錄。</div><button class="action" id="refreshData">更新資料</button><div class="note">重新開啟網頁需要解鎖連結。</div>${migrationControls()}`;
+  appearanceControls=mountAppearanceSettings($('#appearanceSettings'),{
     options:appearance,preview:panel.classList.contains('appearancePreview'),
     onPreview:enabled=>panel.classList.toggle('appearancePreview',enabled),
     onChange:changeAppearance,onCopy:copy,
   });
-  syncAppearanceControls(appearance,effectiveAppearance);
+  appearanceControls.update(appearance,effectiveAppearance);
 }
 function applyBg(){
   const preset=presets.find(item=>item.id===prefs.preset);
