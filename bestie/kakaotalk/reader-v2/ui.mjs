@@ -243,7 +243,7 @@ function rememberViewport(){
   if(currentDigest===null)return;
   const mark=anchor();
   try{
-    sessionStorage.setItem(viewportKey,JSON.stringify({mark,thread:view,main:mainAnchor?.mark??null,tail:!view&&atBottom()}));
+    sessionStorage.setItem(viewportKey,JSON.stringify({mark,thread:view,main:mainAnchor?.mark??null,tail:!view&&atTrueBottom()}));
   }catch{}
 }
 function queueViewportSave(){
@@ -254,8 +254,8 @@ function previousViewport(){
     const data=JSON.parse(sessionStorage.getItem(viewportKey));
     const valid=mark=>mark&&/^(message|history)_[a-f0-9]{64}$/.test(mark.id)&&
       Number.isFinite(mark.offset)&&Math.abs(mark.offset)<=1e6;
-    if(data?.tail===false&&valid(data.mark)){
-      return {mark:data.mark,thread:typeof data.thread==='string'?data.thread:null,main:valid(data.main)?data.main:null};
+    if(typeof data?.tail==='boolean'&&valid(data.mark)){
+      return {mark:data.mark,tail:data.tail,thread:typeof data.thread==='string'?data.thread:null,main:valid(data.main)?data.main:null};
     }
   }catch{}
   return null;
@@ -814,7 +814,11 @@ function applyReaderState({phase,visible,recovery,percent,media,digest}){
   unreadUnknown=visible.unreadUnknown;
   if(first||switched)stopReading();
   if(first||(switched&&preserved<0&&anchorIndex<0)){
-    if(resume&&rows.some(row=>row.id===resume.mark.id)){
+    if(resume?.tail&&!view){
+      coldPosition=false;
+      resetView();
+      goBottom();
+    }else if(resume&&rows.some(row=>row.id===resume.mark.id)){
       coldPosition=false;
       resetView(resume.mark.id);
       restoreAnchor(resume.mark);

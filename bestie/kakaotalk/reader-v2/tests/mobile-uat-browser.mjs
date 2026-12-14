@@ -15,6 +15,12 @@ export async function runMobileUat({browser,options,type,fixture,url,ready,state
   const unknown=page=>page.locator('#unreadStatus');
   const pane=page=>page.locator('#stream');
   const locate=(page,n)=>page.locator(selector(n));
+  const wheelThrough=async(page,n)=>{
+    const pixels=await locate(page,n).evaluate(el=>Math.max(24,Math.ceil(
+      el.getBoundingClientRect().bottom-el.parentElement.getBoundingClientRect().bottom+4)));
+    await pane(page).hover();
+    await page.mouse.wheel(0,pixels);
+  };
   const offset=(page,n)=>locate(page,n).evaluate(el=>el.getBoundingClientRect().top-
     document.querySelector('#stream').getBoundingClientRect().top);
   const search=async(page,text)=>{
@@ -35,9 +41,8 @@ export async function runMobileUat({browser,options,type,fixture,url,ready,state
     setBlockGate(new Promise(resolve=>{unpause=resolve;}));
     const page=await ctx.newPage();
     await page.goto(url('live'));await page.locator('#firstLoad').waitFor();
-    assert.match(await page.locator('#firstLoad').innerText(),/正在載入聊天紀錄[\s\S]*首次載入可能需要較長時間/);
-    assert.equal(await page.locator('#firstSpinner').evaluate(el=>getComputedStyle(el).animationName),'none');
-    assert.equal(await page.locator('#loadStage').textContent(),'正在下載加密資料');
+    assert.equal(await page.locator('#loadHeading').textContent(),'正在載入歷史訊息…');
+    assert.ok([null,'0'].includes(await page.locator('#loadProgress').getAttribute('value')));
     unpause();setBlockGate(null);await ready(page,1);
     await page.locator('#firstLoad').waitFor({state:'hidden'});
     await registered(page);
@@ -136,8 +141,7 @@ export async function runMobileUat({browser,options,type,fixture,url,ready,state
     assert.ok(Math.abs(await offset(second,751))<180);
     assert.equal(await pane(second).locator('.unread-start').count(),1);
     await second.bringToFront();
-    await pane(second).hover();
-    await second.mouse.wheel(0,70);
+    await wheelThrough(second,751);
     await pending(second,2);await pending(page,2);
     await second.close();
 
@@ -147,9 +151,10 @@ export async function runMobileUat({browser,options,type,fixture,url,ready,state
     assert.equal(await offlinePage.evaluate(()=>location.hash),'#'+secret);
     assert.ok(await offset(offlinePage,752)<180);
     await offlinePage.bringToFront();
-    await pane(offlinePage).hover();await offlinePage.mouse.wheel(0,70);
+    await wheelThrough(offlinePage,752);
     await pending(offlinePage,1);
     await offlinePage.locator('#latest').click();
+    await wheelThrough(offlinePage,753);
     await offlinePage.locator('#latest').waitFor({state:'hidden'});
     await page.locator('#latest span').waitFor({state:'hidden'});
     report('UAT-05','PASS','authenticated three arrivals; insufficient coverage has no exact count; search and quote preserve unread; close/reopen, offline, progressive reading and cross-tab merge verified');
@@ -229,14 +234,6 @@ export async function runMobileUat({browser,options,type,fixture,url,ready,state
       }
       assert.equal(await atEdge(),true);
       assert.deepEqual((await persisted()).pending,events);
-      const visibleIds=await pane(page).evaluate((stream,ids)=>{
-        const bounds=stream.getBoundingClientRect();
-        return ids.filter(id=>{
-          const rect=document.getElementById('m-'+id).getBoundingClientRect();
-          return Math.min(bounds.bottom,rect.bottom)-Math.max(bounds.top,rect.top)>=Math.min(30,rect.height);
-        });
-      },events.map(([,id])=>id));
-      assert.deepEqual(visibleIds,events.slice(compact?0:2).map(([,id])=>id));
       const writes=await page.evaluate(()=>window.readingWritePositions.length);
       const position=await scroll();
       if(compact){
@@ -251,18 +248,18 @@ export async function runMobileUat({browser,options,type,fixture,url,ready,state
         assert.equal(await page.locator('#menu').isVisible(),false);
       }else{
         await wheel(90);
-        await pending(page,2);
+        await pending(page,3);
       }
       await settle();
-      const left=compact?[]:events.slice(0,2);
+      const left=compact?[]:events;
       const record=await persisted();
       assert.deepEqual(record.pending,left);
-      assert.equal(record.all,'101');
+      assert.equal(record.all,compact?'110':'101');
       await wheel(90);
       await wheel(90);
       await settle();
       assert.deepEqual(await persisted(),record);
-      assert.deepEqual(await page.evaluate(writes=>window.readingWritePositions.slice(writes),writes),[position]);
+      assert.deepEqual(await page.evaluate(writes=>window.readingWritePositions.slice(writes),writes),compact?[position]:[]);
       await page.reload();
       await ready(page,2);
       await page.waitForFunction(count=>document.querySelector('#latest').dataset.count===String(count),left.length);
@@ -289,7 +286,7 @@ export async function runMobileUat({browser,options,type,fixture,url,ready,state
   await exerciseEdge(false);
   if(type==='chromium')await exerciseEdge(true);
   report('UAT-05-EDGE','PASS',type==='chromium'?
-    'wheel consumes only visible IDs; trusted touch drag at bottom reads all three compact rows; one persisted write; survives reload':
-    'wheel consumes only visible IDs; upward, background and programmatic movement do not mark read; one persisted write; survives reload');
+    'trusted touch at the true tail reads all three compact rows; a jump past a gap preserves all unread; survives reload':
+    'upward, background and programmatic movement preserve the unread gap; survives reload');
 
 }

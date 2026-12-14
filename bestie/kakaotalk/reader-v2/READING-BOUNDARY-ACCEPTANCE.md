@@ -12,7 +12,7 @@
 | READ-04 · 高 · 跳轉和原畫面移動互相覆蓋 | 按鈕在指標按下和執行定位前，以同步捲動及同步樣式更新中止舊動畫，再定位到正確的虛擬區段。無觸控封鎖計時器、事件阻擋或延時恢復。虛擬列表提前到距區段尾端約兩個可視高度載入，同時維持原有 720 列上限與閱讀錨點。 |
 | READ-05 · 低 · 指定貼圖呈現標籤 | 以正式房間的受見證來源快照核對 2026-12-14 12:11:04（台灣）、作者 루시。原生 type 20，參照片段為 `4448071.emot_003.webp`，既有 P2 為 observed，Reader 類型對應為貼圖。Kakao 官方 CDN 以 Range 回 206、`image/webp`，實際開頭為 `b5 e4 04 1d`，欠缺標準 RIFF/WebP 檔頭，符合既有封裝族。這則屬於 4448071 貼圖集。現有簽署素材清冊的貼圖代碼範圍為 4449906，指定檔也沒有可證實完整的標準原件。保留標籤，沒有相同圖檔可直接修正映射。 [WebP 調查](../cloud-distribution/P6-WEBP-SOURCE-INVESTIGATION.md) |
 
-閱讀錨點繼續使用分頁的 sessionStorage。已讀進度繼續由 IndexedDB 交易合併並以 BroadcastChannel 通知同站分頁。歷史回填與翻譯更新沿用可信的到達事件排除規則。畫面座標只決定何時提交既有已讀操作，沒有定義新的持久水位。另評估把所有尾端跳轉都直接提交全讀；這會誤讀搜尋等跳過的區間，因此保留連續邊界，僅在真底端且閱讀資格成立時清除當前可信版。
+閱讀錨點繼續使用分頁的 sessionStorage。補驗發現既有尾端紀錄被讀回時捨棄，因而可能在重新整理時自動跳回未讀；此次同時保留尾端位置和未讀進度。搜尋跳至未讀之後，重新整理可留在尾端且保有未讀。已讀進度繼續由 IndexedDB 交易合併並以 BroadcastChannel 通知同站分頁。歷史回填與翻譯更新沿用可信的到達事件排除規則。畫面座標只決定何時提交既有已讀操作，沒有定義新的持久水位。另評估把所有尾端跳轉都直接提交全讀；這會誤讀搜尋等跳過的區間，因此保留連續邊界，僅在真底端且閱讀資格成立時清除當前可信版。
 
 ## 自動化驗收
 
@@ -26,10 +26,13 @@ node reader-v2/tests/remediation-browser.mjs reading webkit
 需使用環境的 Playwright 與瀏覽器；可用 `PLAYWRIGHT_MODULE`、`PLAYWRIGHT_BROWSERS_PATH` 及 `CHROME` 指定既有安裝。測試站以本機 HTTPS 提供加密的合成資料，沒有使用正式聊天內容。
 
 - 27 個 Node 測試通過，涵蓋既有到達事件、歷史回填、跨版合併、信任、防倒退與媒體參照。
+- 原手機 UAT 在兩個引擎通過，包括歷史回填及翻譯不動錨點、離線重開、逐段閱讀及跨分頁更新。原先 30 px 的測試預期改為跨過實際訊息下緣。
 - Chromium 與 WebKit 的 390 px 實際瀏覽器流程皆通過。驗證 3 筆可容納與 800 筆超過虛擬窗的未讀、1,700 px 圖片尚未讀完、快速跨窗、搜尋／引用／日曆、真尾端清零及重新整理與跨分頁持久化。以暫停密文回應讓新版本在跳轉期間到達，核對首則未讀錨點與新增計數。早期測試只在發出跳轉前後比較計數，WebKit 偶爾撞上已讀寫入；新版以傳輸門閂固定時序。
 - 2.2 秒後仍能向下推進邊界，以一個可信輸入帶入後續分幀位移，測的是長時間移動，不是實體 iPhone 的作業系統慣性。兩個引擎均以真實瀏覽器平滑捲動驗證跳轉中止與下一次輸入。Chromium 另用 CDP 送出觸控滑動。WebKit 的手機模式無滑輪或可控滑動介面，390 px 手機尺寸以桌面 WebKit 引擎發出可信滑輪輸入。
 - iPhone、iPad 在這台 Mac 的配對狀態均為不可用，且沒有已安裝的 iOS 模擬器 runtime。iOS Safari 原生慣性與實體觸控列為實機補驗。WebKit 桌面引擎結果不能代替它。 [WebKit iOS 捲動修正背景](https://www.mail-archive.com/webkit-changes%40lists.webkit.org/msg246691.html)
 
 ## 上線與回退
 
-正式封包已比對既有 Pages `900125e3` 靜態基準。正式差異限定為 `ui.mjs`、`controller.mjs` 與 Service Worker 快取版本。先在既有 UAT Pages 以同份閱讀程式驗簽、驗證跳轉及殼快取更新；完成 iOS Safari 補驗後再切正式 Pages。正式回退點為 `900125e3-d83c-4625-a455-ee5a9adcfee1`。UAT 回退點為 `16f899eb-3e5d-47d5-8651-558a8c7e6d61`。兩邊均沿用自己的部署設定、資料集、金鑰信任與既有網址。 [Cloudflare Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)
+正式封包已比對既有 Pages `900125e3` 靜態基準。正式差異限定為 `ui.mjs`、`controller.mjs` 與 Service Worker 快取版本。已部署至既有 [UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/)，Pages `4eaba77d`，Reader 程式 `453b29a119321ef3c3f9a4d0b8a2cdffb677aa3b`，殼版本 `reader-reading-696074c879f24b33`。正式站此刻仍運行前一版，待 iOS Safari 補驗後使用已比對的正式封包。正式回退點為 `900125e3-d83c-4625-a455-ee5a9adcfee1`。UAT 回退點為 `16f899eb-3e5d-47d5-8651-558a8c7e6d61`。兩邊均沿用自己的部署設定、資料集、金鑰信任與既有網址。 [Cloudflare Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)
+
+公開 UAT 已在全新 Chromium、WebKit 工作階段解鎖，驗簽正文 2545、收到 WebSocket frame 並顯示 237 個當前虛擬窗訊息。兩個引擎均確認殼版本啟用、跳到最新後立即接受反向捲動。這是公開真實 UAT 的唯讀操作記錄。

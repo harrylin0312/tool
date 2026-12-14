@@ -52,6 +52,9 @@ export async function runReading({browser,options,type,fixture,url,ready,renew,i
       await pane(page).hover();
       await page.mouse.wheel(0,9000);
       await pause(page);await badge(page,count);
+      assert.equal(await tail(page),true);
+      await page.reload();await ready(page,2);await badge(page,count);
+      assert.equal(await tail(page),true);
       await page.locator('#latest').click();
       const preserve=await offset(page,1);
       assert.ok(preserve>=55&&preserve<=105,preserve);
