@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {sealAsset,sealAssetManifest} from '../media-assets.mjs';
-import {sha} from '../../snapshot-v2/protocol.mjs';
+import {generateKeyPairSync} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
 
 const {chromium,webkit}=await import(process.env.PLAYWRIGHT_MODULE??'playwright');
 const fixture='https://reader.example/';
 const base='https://talk.kakaocdn.net/';
+const assetOrigin='https://assets.example';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const mediaCSS=html.slice(html.indexOf('#app .bubble.mediaSurface'),html.indexOf('.nativeAssets:empty'));
 const fixtures=mkdtempSync(join(tmpdir(),'reader-media-fixture-'));
@@ -20,16 +21,46 @@ try{
   const animated=join(fixtures,'test.webp');
   const framesInput=['red','blue','green'].map(color=>{
     const frame=join(fixtures,color+'.png');
-    execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color='+color+':s=96x64',
+    execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color='+color+":s=96x64,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lt(X,12),0,255)'",
       '-frames:v','1',frame],{stdio:'ignore'});
     return frame;
   });
-  execFileSync('img2webp',['-loop','0','-d','260',...framesInput,'-o',animated],{stdio:'ignore'});
-  const scope='synthetic',secret='a'.repeat(64),mime='image/webp',code='4449906.emot_007';
-  const asset=await sealAsset(readFileSync(animated),{scope,secret,mime}),assetHash=await sha(asset);
-  const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
-  const spki=new Uint8Array(await crypto.subtle.exportKey('spki',pair.publicKey));
-  const sealed=await sealAssetManifest([[code,mime,assetHash,asset.length]],{scope,privateKey:pair.privateKey});
+  execFileSync('img2webp',['-loop','4','-d','260',...framesInput,'-o',animated],{stdio:'ignore'});
+  const scope='b'.repeat(32),secret='a'.repeat(64),code='4448071.emot_003',reaction='1400731_001';
+  const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+  const spki=pair.publicKey.export({format:'der',type:'spki'});
+  const plan=join(fixtures,'plan.json'),trust=join(fixtures,'trust.json'),pem=join(fixtures,'key.pem'),readerKey=join(fixtures,'reader.key');
+  writeFileSync(plan,JSON.stringify({assets:[{code,file:animated},{code:reaction,file:animated}],
+    stickers:{['message_'+'1'.repeat(64)]:code}}));
+  const generation='c'.repeat(32);
+  writeFileSync(trust,JSON.stringify({dataset:scope,spki:spki.toString('hex'),
+    digest:'d'.repeat(64),generation,revision:'1',end:'1',transitions:[{generation,revision:'1'}]}));
+  writeFileSync(pem,pair.privateKey.export({format:'pem',type:'pkcs8'}));
+  writeFileSync(readerKey,secret);
+  const packaged=join(fixtures,'pack');
+  const packer=fileURLToPath(new URL('../../public-platform/package-media-assets.mjs',import.meta.url));
+  const packed=JSON.parse(execFileSync(process.execPath,[packer,plan,trust,pem,readerKey,packaged,new URL(fixture).origin,assetOrigin]));
+  assert.equal(packed.objects,1);
+  assert.ok(packed.assets.every(a=>a.frames===3&&a.loop===4&&a.width===96&&a.height===64&&
+    a.frameMetadata.every(f=>f.alpha&&f.duration===260)));
+  const configPath=join(packaged,'reader-config.json');
+  const config=JSON.parse(readFileSync(configPath,'utf8'));
+  const product=fileURLToPath(new URL('../../',import.meta.url));
+  const front=join(fixtures,'front');
+  const packageReader=fileURLToPath(new URL('../../public-platform/package-reader.mjs',import.meta.url));
+  execFileSync(process.execPath,[packageReader,product,trust,front,new URL(fixture).origin,
+    'https://live.example','https://backup.example/data/','--root','--cloud-distribution','--reactions'],
+    {env:{...process.env,KAKAO_MEDIA_ASSET_CONFIG:configPath}});
+  const packagedHtml=readFileSync(join(front,'index.html'),'utf8');
+  assert.match(packagedHtml,/connect-src[^;]* https:\/\/assets\.example;/);
+  const frontConfig=JSON.parse(readFileSync(join(front,'live-settings.mjs'),'utf8').trim().match(/^export default (.+);$/)[1]);
+  assert.deepEqual(frontConfig.mediaAssets,config);
+  assert.equal(frontConfig.reactions,true);
+  const hash=JSON.parse(Buffer.from(config.manifest).toString('utf8'))[0][2];
+  const assetPath='/objects/'+hash;
+  const asset=readFileSync(join(packaged,'site',assetPath));
+  const assetHeaders=readFileSync(join(packaged,'site/_headers'),'utf8');
+  assert.match(assetHeaders,/Access-Control-Allow-Origin: https:\/\/reader\.example/);
   const png=readFileSync(framesInput[0]);
   const engines={chromium,webkit};
   const selected=process.env.BROWSER_ENGINE?[process.env.BROWSER_ENGINE]:Object.keys(engines);
@@ -47,17 +78,20 @@ try{
         if(url.origin===new URL(fixture).origin){
           if(url.pathname==='/')return route.fulfill({
             headers:{'content-type':'text/html','referrer-policy':'no-referrer',
-              'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob: "+base+"; media-src "+base},
+              'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' "+assetOrigin+"; img-src blob: "+base+"; media-src "+base},
             body:'<meta name="viewport" content="width=device-width"><style>'+mediaCSS+'</style><main id="controls"></main>'});
           if(['/media-view.mjs','/media-reference.mjs','/media-assets.mjs'].includes(url.pathname))return route.fulfill({
             contentType:'text/javascript',body:readFileSync(new URL('..'+url.pathname,import.meta.url))});
           if(url.pathname==='/snapshot-v2/protocol.mjs')return route.fulfill({
             contentType:'text/javascript',body:readFileSync(new URL('../../snapshot-v2/protocol.mjs',import.meta.url))});
-          if(url.pathname==='/objects/'+assetHash){
-            requests.push('/static');
-            return route.fulfill({contentType:'application/octet-stream',body:Buffer.from(asset)});
-          }
           return route.abort();
+        }
+        if(url.origin===assetOrigin&&url.pathname===assetPath){
+          requests.push('/static');
+          assert.equal(request.headers().referer,undefined);
+          assert.equal(request.headers().origin,new URL(fixture).origin);
+          return route.fulfill({headers:{'access-control-allow-origin':new URL(fixture).origin,
+            'content-type':'application/octet-stream'},body:asset});
         }
         if(url.origin!==new URL(base).origin)return route.abort();
         assert.equal(request.headers().referer,undefined);
@@ -107,18 +141,34 @@ try{
       await page.evaluate(async data=>{
         const {openAssetLibrary,mountAsset}=await import('/media-assets.mjs');
         const publisher=await crypto.subtle.importKey('spki',new Uint8Array(data.spki),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
-        const library=await openAssetLibrary({origin:location.origin,scope:data.scope,secret:data.secret,publisher,
-          manifest:new Uint8Array(data.manifest),signature:new Uint8Array(data.signature),expectedManifest:data.hash});
-        const section=document.createElement('div');
-        section.id='asset';
-        section.textContent='貼圖';
-        document.querySelector('main').prepend(section);
+        const library=await openAssetLibrary({origin:data.origin,scope:data.scope,secret:data.secret,publisher,
+          manifest:new Uint8Array(data.manifest),signature:new Uint8Array(data.signature),expectedManifest:data.expectedManifest});
+        const wrap=document.createElement('section');
+        const spacer=document.createElement('div');
+        spacer.style.height='2000px';
+        const sticker=document.createElement('div');
+        sticker.id='asset';
+        wrap.id='animated-pair';
+        const reaction=document.createElement('div');
+        reaction.id='reaction';
+        reaction.textContent='反應';
+        wrap.append(sticker,reaction);
+        document.querySelector('main').replaceChildren(spacer,wrap);
         window.verifyAsset=()=>library.get(data.code).then(b=>[b.size,b.type]).catch(e=>[e.name,e.message]);
-        window.disposeAsset=mountAsset(section,data.code,library,{allow:()=>true});
-      },{scope,secret,code,spki:[...spki],hash:sealed.hash,manifest:[...sealed.manifest],
-        signature:[...new Uint8Array(sealed.signature)]});
+        const mountSticker=()=>mountAsset(sticker,data.code,library,{target:wrap,alt:'貼圖',allow:()=>true});
+        window.disposeAsset=mountSticker();
+        window.disposeReaction=mountAsset(reaction,data.reaction,library,{allow:()=>true});
+        window.remount=mountSticker;
+        window.mountUnreadable=async()=>{
+          const denied=await openAssetLibrary({origin:data.origin,scope:data.scope,secret:'f'.repeat(64),publisher,
+            manifest:new Uint8Array(data.manifest),signature:new Uint8Array(data.signature),expectedManifest:data.expectedManifest});
+          window.disposeAsset=mountAsset(sticker,data.code,denied,{target:wrap,alt:'貼圖',allow:()=>true,
+            onUnavailable:()=>{sticker.dataset.unavailable='yes';}});
+        };
+      },{...config,scope,secret,code,reaction,spki:[...spki]});
+      assert.equal(requests.filter(value=>value==='/static').length,0);
       const image=page.locator('#asset img');
-      await page.locator('#asset').scrollIntoViewIfNeeded();
+      await page.locator('#animated-pair').scrollIntoViewIfNeeded();
       await image.waitFor({timeout:7000}).catch(async error=>{console.log(engine.name(),requests,await page.evaluate(()=>window.verifyAsset()));throw error;});
       const frames=new Set();
       for(let i=0;i<5;i++){
@@ -126,10 +176,33 @@ try{
         await new Promise(resolve=>setTimeout(resolve,180));
       }
       assert.ok(frames.size>1);
+      const reactionImage=page.locator('#reaction img');
+      await reactionImage.waitFor();
+      const [stickerURL,reactionURL]=await Promise.all([image.getAttribute('src'),reactionImage.getAttribute('src')]);
+      assert.equal(stickerURL,reactionURL);
+      assert.equal(await image.evaluate(im=>{
+        const canvas=document.createElement('canvas');
+        canvas.width=im.naturalWidth;canvas.height=im.naturalHeight;
+        const ctx=canvas.getContext('2d');ctx.drawImage(im,0,0);
+        return ctx.getImageData(2,2,1,1).data[3];
+      }),0);
       assert.equal(requests.filter(value=>value==='/static').length,1);
       await page.evaluate(()=>window.disposeAsset());
-      assert.equal(await page.locator('#asset').textContent(),'貼圖');
-      console.log(engine.name()+': thumbnails/order/original/expiry/video seek/unload/asset animation passed');
+      assert.equal(await page.locator('#asset').textContent(),'');
+      assert.equal(await reactionImage.evaluate(im=>im.complete&&im.naturalWidth>0),true);
+      await page.evaluate(()=>window.disposeReaction());
+      assert.equal(await page.evaluate(async url=>{
+        try{await fetch(url);return false;}catch{return true;}
+      },stickerURL),true);
+      await page.evaluate(()=>{window.disposeAsset=window.remount();});
+      await image.waitFor();
+      assert.equal(requests.filter(value=>value==='/static').length,1);
+      await page.evaluate(async()=>{window.disposeAsset();await window.mountUnreadable();});
+      await page.waitForFunction(()=>document.querySelector('#asset').dataset.unavailable==='yes');
+      assert.equal(await page.locator('#asset img').count(),0);
+      assert.equal(requests.filter(value=>value==='/static').length,1);
+      await page.evaluate(()=>window.disposeAsset());
+      console.log(engine.name()+': signed cross-origin animated sticker/reaction, alpha, lazy load, shared URL and encrypted cache passed');
     }finally{await browser.close();}
   }
 }finally{rmSync(fixtures,{recursive:true,force:true});}

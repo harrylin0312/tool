@@ -1,12 +1,16 @@
 import {check,decode,encode,sha} from '../snapshot-v2/protocol.mjs';
 
 const PURPOSE='kakao-reader/static-media/v1';
-const MAX_ASSET=4*1024*1024;
+export const MAX_ASSET=4*1024*1024;
 const digest=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const raw=value=>Uint8Array.from(value.match(/../g),part=>parseInt(part,16));
 const manifestAlgorithm={name:'ECDSA',hash:'SHA-256'};
 const signedManifest=(scope,hash)=>encode([PURPOSE,'manifest',scope,hash]);
-const codePattern=/^(?:4449906\.emot_[0-9]{3}|[0-9]{7}_[0-9]{3})$/;
+export const stickerAssetCode=/^[0-9]{7}\.emot_[0-9]{3}$/;
+const reactionAssetCode=/^[0-9]{7}_[0-9]{3}$/;
+export const assetCodeMatches=(code,mime)=>typeof code==='string'&&(
+  (mime==='image/webp'&&stickerAssetCode.test(code))||
+  (['image/png','image/webp'].includes(mime)&&reactionAssetCode.test(code)));
 const aad=(scope,mime)=>encode([PURPOSE,scope,mime]);
 
 async function assetKey(secret,scope,usage){
@@ -50,34 +54,41 @@ export async function openAssetLibrary({manifest,signature,publisher,origin,scop
   for(const row of value){
     check(Array.isArray(row)&&row.length===4,'Invalid asset row');
     const [code,mime,hash,size]=row;
-    check(codePattern.test(code)&&!items.has(code)&&
-      (mime==='image/webp'||(mime==='image/png'&&!code.startsWith('4449906.emot_')))&&
+    check(assetCodeMatches(code,mime)&&!items.has(code)&&
       digest(hash)&&Number.isInteger(size)&&size>=29&&size<=MAX_ASSET,'Invalid asset row');
     items.set(code,{mime,hash,size});
   }
   const key=await assetKey(secret,scope,'decrypt');
+  async function boundedBody(response,size){
+    check(response.ok&&response.body,'Asset unavailable');
+    const reader=response.body.getReader();
+    const bytes=new Uint8Array(size);
+    let offset=0;
+    try{
+      while(true){
+        const {done,value}=await reader.read();
+        if(done)break;
+        check(value.length<=size-offset,'Asset larger than manifest');
+        bytes.set(value,offset);
+        offset+=value.length;
+      }
+    }finally{
+      // A tee may defer cancellation until its other consumer finishes.
+      void reader.cancel().catch(()=>{});
+      reader.releaseLock();
+    }
+    check(offset===size,'Asset length differs from manifest');
+    return bytes;
+  }
   async function load({mime,hash,size}){
     const url=new URL('/objects/'+hash,base.href);
-    // A fixed-length stream bounds memory even if Content-Length is absent.
     const stored=await cache?.match(url).catch(()=>null);
-    let bytes=stored?new Uint8Array(await stored.arrayBuffer()):null;
-    if(bytes?.length!==size||await sha(bytes)!==hash){
+    let bytes=stored?await boundedBody(stored,size).catch(()=>null):null;
+    if(!bytes||await sha(bytes)!==hash){
       const response=await fetcher(url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
         signal:AbortSignal.timeout(10000)});
-      check(response.ok&&response.body,'Asset unavailable');
-      const reader=response.body.getReader();
-      bytes=new Uint8Array(size);
-      let offset=0;
-      try{
-        while(true){
-          const {done,value}=await reader.read();
-          if(done)break;
-          check(value.length<=size-offset,'Asset larger than manifest');
-          bytes.set(value,offset);
-          offset+=value.length;
-        }
-      }finally{await reader.cancel().catch(()=>{});}
-      check(offset===size&&await sha(bytes)===hash,'Asset integrity failure');
+      bytes=await boundedBody(response,size);
+      check(await sha(bytes)===hash,'Asset integrity failure');
       await cache?.put(url,new Response(bytes)).catch(()=>{});
     }
     check(bytes[0]===1,'Unknown asset version');
@@ -85,7 +96,7 @@ export async function openAssetLibrary({manifest,signature,publisher,origin,scop
       key,bytes.subarray(13));
     return new Blob([plain],{type:mime});
   }
-  return {get(code){
+  return {has:code=>items.has(code),get(code){
     const asset=items.get(code);
     if(!asset)return Promise.resolve(null);
     const key=asset.mime+':'+asset.hash;
@@ -96,38 +107,55 @@ export async function openAssetLibrary({manifest,signature,publisher,origin,scop
 
 
 // The caller mounts only supported, already authorized codes. Unknown artwork keeps its label.
-export function mountAsset(placeholder,code,library,{allow=()=>false}={}){
-  let blobUrl=null,disconnected=false;
+const activeUrls=new WeakMap();
+function shareAssetUrl(blob){
+  let entry=activeUrls.get(blob);
+  if(!entry){
+    entry={url:URL.createObjectURL(blob),users:0};
+    activeUrls.set(blob,entry);
+  }
+  entry.users++;
+  return {url:entry.url,release(){
+    if(--entry.users===0){
+      URL.revokeObjectURL(entry.url);
+      activeUrls.delete(blob);
+    }
+  }};
+}
+
+export function mountAsset(placeholder,code,library,{allow=()=>false,alt,target=placeholder,onUnavailable=()=>{}}={}){
+  let lease=null,disconnected=false;
+  const permitted=()=>!disconnected&&placeholder.isConnected&&allow();
+  const unavailable=()=>{if(permitted())onUnavailable();};
+  const release=()=>{lease?.release();lease=null;};
   const observer=new IntersectionObserver(async entries=>{
-    if(!entries.some(entry=>entry.isIntersecting)||!allow())return;
+    if(!entries.some(entry=>entry.isIntersecting)||!permitted())return;
     observer.disconnect();
     try{
       const blob=await library.get(code);
-      if(!blob||disconnected||!placeholder.isConnected||!allow())return;
+      if(!permitted())return;
+      if(!blob){unavailable();return;}
       const image=document.createElement('img');
-      image.alt=placeholder.textContent.trim();
-      blobUrl=URL.createObjectURL(blob);
-      image.hidden=true;
+      image.alt=alt??placeholder.textContent.trim();
+      lease=shareAssetUrl(blob);
       image.onload=()=>{
-        if(disconnected||!allow())return;
-        image.hidden=false;
+        if(!permitted()){image.remove();release();return;}
         placeholder.replaceChildren(image);
       };
       image.onerror=()=>{
-        if(blobUrl)URL.revokeObjectURL(blobUrl);
-        blobUrl=null;
         image.remove();
+        release();
+        unavailable();
       };
-      placeholder.append(image);
-      image.src=blobUrl;
-    }catch{}
+      image.src=lease.url;
+    }catch{release();unavailable();}
   });
-  observer.observe(placeholder);
+  observer.observe(target);
   const label=placeholder.textContent;
   return ()=>{
     observer.disconnect();
     disconnected=true;
-    if(blobUrl)URL.revokeObjectURL(blobUrl);
     placeholder.textContent=label;
+    release();
   };
 }

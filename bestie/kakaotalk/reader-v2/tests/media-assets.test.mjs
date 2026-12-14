@@ -6,9 +6,9 @@ const bytes=new Uint8Array([1,2,3]);
 const sealed=await sealAsset(bytes,{secret,scope,mime});
 const hash=await sha(sealed);
 const publisher=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
-const animatedReaction='1400731_001';
+const animatedReaction='1400731_001',secondPack='4448071.emot_003';
 const {manifest,hash:expectedManifest,signature}=await sealAssetManifest([[code,mime,hash,sealed.length],
-  [animatedReaction,mime,hash,sealed.length]],
+  [animatedReaction,mime,hash,sealed.length],[secondPack,mime,hash,sealed.length]],
   {scope,privateKey:publisher.privateKey});
 let requests=0;
 const storage=new Map();
@@ -24,6 +24,8 @@ const input={manifest,expectedManifest,publisher:publisher.publicKey,signature,s
 const library=await openAssetLibrary(input);
 assert.equal(requests,0);
 assert.equal(await library.get('missing'),null);
+assert.equal(library.has(secondPack),true);
+assert.equal(library.has('missing'),false);
 const [a,b]=await Promise.all([library.get(code),library.get(animatedReaction)]);
 assert.equal(a,b);
 assert.deepEqual(new Uint8Array(await a.arrayBuffer()),bytes);
@@ -31,3 +33,10 @@ assert.equal(requests,1);
 await (await openAssetLibrary(input)).get(code);
 assert.equal(requests,1);
 await assert.rejects(openAssetLibrary({...input,expectedManifest:'b'.repeat(64)}),/manifest digest/);
+
+// A malformed saved response cannot bypass the signed size or hash.
+storage.set(origin+'/objects/'+hash,new Response(new Uint8Array(sealed.length+50)));
+assert.deepEqual(new Uint8Array(await (await library.get(secondPack)).arrayBuffer()),bytes);
+assert.equal(requests,2);
+const unlisted=await sealAssetManifest([['4448071.emot_003','image/png',hash,sealed.length]],{scope,privateKey:publisher.privateKey});
+await assert.rejects(openAssetLibrary({...input,...unlisted,expectedManifest:unlisted.hash}),/Invalid asset row/);

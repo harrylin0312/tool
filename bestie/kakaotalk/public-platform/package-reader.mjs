@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {copyFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
+import {stickerAssetCode} from '../reader-v2/media-assets.mjs';
 
 const [product, trustFile, output, frontOrigin, liveOrigin, backupBase, ...options] = process.argv.slice(2);
 assert(product && trustFile && output && frontOrigin && liveOrigin && backupBase,
@@ -47,7 +48,7 @@ if(mediaAssets){
         Array.isArray(mediaAssets.signature)&&mediaAssets.signature.length===64&&
         /^[a-f0-9]{64}$/.test(mediaAssets.expectedManifest));
     assert(Object.entries(mediaAssets.stickers??{}).every(([id,code])=>
-        /^message_[a-f0-9]{64}$/.test(id)&&/^4449906\.emot_\d{3}$/.test(code)));
+        /^message_[a-f0-9]{64}$/.test(id)&&typeof code==='string'&&stickerAssetCode.test(code)));
     assetOrigin=' '+origin.origin;
 }
 const settings = 'export default ' + JSON.stringify({

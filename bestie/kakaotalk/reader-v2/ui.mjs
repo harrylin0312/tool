@@ -103,11 +103,10 @@ function syncAssets(){
     node.dataset.renderedAssets=identity;
     node.replaceChildren();
     const cleanups=[];
-    if(sticker&&assetLibrary){
-      const label=document.createElement('span');
-      label.textContent='貼圖';
-      node.append(label);
-      cleanups.push(mountAsset(label,sticker,assetLibrary,{allow:()=>node.isConnected}));
+    if(assetLibrary?.has(sticker)){
+      const artwork=document.createElement('span');
+      node.append(artwork);
+      cleanups.push(mountAsset(artwork,sticker,assetLibrary,{alt:'貼圖',target:node.parentElement,allow:()=>node.isConnected}));
     }
     for(const [code,count] of counts){
       const chip=document.createElement('span');
@@ -119,8 +118,13 @@ function syncAssets(){
       artwork.setAttribute('aria-hidden','true');
       chip.append(artwork,document.createTextNode(String(count)));
       node.append(chip);
-      if(assetLibrary)cleanups.push(mountAsset(artwork,code,assetLibrary,{allow:()=>node.isConnected}));
-      else if(kakaoReactionPngCodes.has(code))cleanups.push(mountKakaoReaction(artwork,code));
+      const hasNativePng=kakaoReactionPngCodes.has(code);
+      if(assetLibrary?.has(code)){
+        let fallback=null;
+        cleanups.push(mountAsset(artwork,code,assetLibrary,{allow:()=>node.isConnected,onUnavailable:()=>{
+          if(hasNativePng)fallback=mountKakaoReaction(artwork,code);
+        }}),()=>fallback?.());
+      }else if(hasNativePng)cleanups.push(mountKakaoReaction(artwork,code));
     }
     mountedAssets.set(node,()=>{for(const clean of cleanups)clean();});
   }
