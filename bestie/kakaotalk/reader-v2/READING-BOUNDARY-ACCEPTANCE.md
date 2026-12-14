@@ -33,6 +33,6 @@ node reader-v2/tests/remediation-browser.mjs reading webkit
 
 ## 上線與回退
 
-正式封包已比對既有 Pages `900125e3` 靜態基準。正式差異限定為 `ui.mjs`、`controller.mjs` 與 Service Worker 快取版本。已部署至既有 [UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/)，Pages `4eaba77d`，Reader 程式 `453b29a119321ef3c3f9a4d0b8a2cdffb677aa3b`，殼版本 `reader-reading-696074c879f24b33`。正式站此刻仍運行前一版，待 iOS Safari 補驗後使用已比對的正式封包。正式回退點為 `900125e3-d83c-4625-a455-ee5a9adcfee1`。UAT 回退點為 `16f899eb-3e5d-47d5-8651-558a8c7e6d61`。兩邊均沿用自己的部署設定、資料集、金鑰信任與既有網址。 [Cloudflare Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)
+正式封包已比對既有 Pages `900125e3` 靜態基準。正式差異限定為 `ui.mjs`、`controller.mjs` 與 Service Worker 快取版本。已部署至既有 [UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/)，Pages `d698d676`，Reader 程式 `b40402aecb332ea4571418a9d55dd72c059867b8`，殼版本 `reader-reading-7de31457d280d4ee`。初版 UAT `4eaba77d` 保留作階段紀錄。正式站此刻仍運行前一版，待 iOS Safari 補驗後使用已比對的正式封包。正式回退點為 `900125e3-d83c-4625-a455-ee5a9adcfee1`。UAT 回退點為 `16f899eb-3e5d-47d5-8651-558a8c7e6d61`。兩邊均沿用自己的部署設定、資料集、金鑰信任與既有網址。 [Cloudflare Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)
 
 公開 UAT 已在全新 Chromium、WebKit 工作階段解鎖，驗簽正文 2545、收到 WebSocket frame 並顯示 237 個當前虛擬窗訊息。兩個引擎均確認殼版本啟用、跳到最新後立即接受反向捲動。這是公開真實 UAT 的唯讀操作記錄。

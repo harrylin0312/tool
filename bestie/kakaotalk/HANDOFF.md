@@ -12,7 +12,7 @@
 | 正式 Worker／DO | P6 版本 `f196d89f-c100-4e28-88ba-f8c2d0929d7e`，沿用 SQLite DO 與正式 800 MiB 容量上限。舊 Worker 版本保留以供回退。 |
 | 正式 Capture App | P6.1 已換版，使用與舊正式 App 一致的 Apple Development 簽署憑證及指定要求。原 App 保留回退。 |
 | 正式 Live、uploader、備援 | 全房媒體 Runtime 已換至 `p62-ux-live-689510d`，uploader 為 `p62-ux-distribution-689510d`，正式備援另已換版至 `p62-backup-maintenance-4ad5a7f4b0a5`。15:57 正式 Worker 與 GitHub 驗簽正文同為 7973，Reaction 分別為 726／725。擷取與翻譯沿用既有程序與設定。詳見 [正式全聊天室自動接入](cloud-distribution/P6-MEDIA-POLICY-ACCEPTANCE.md#正式全聊天室自動接入)。 |
-| [獨立 UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/) | Pages `4eaba77d`，保留原獨立資料集、pin、可信序列及備援。兩個引擎公開驗簽 2545。閱讀修復已進 UAT，iOS 實機待補，正式站仍為上一版。詳見[閱讀修復驗收](reader-v2/READING-BOUNDARY-ACCEPTANCE.md)。P6 合成驗收另在獨立合成環境完成。 |
+| [獨立 UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/) | Pages `d698d676`，保留原獨立資料集、pin、可信序列及備援。兩個引擎公開驗簽 2545。閱讀修復已進 UAT，iOS 實機待補，正式站仍為上一版。詳見[閱讀修復驗收](reader-v2/READING-BOUNDARY-ACCEPTANCE.md)。P6 合成驗收另在獨立合成環境完成。 |
 | GitHub 備援及 Funnel | 正式 GitHub Pages 已能驗簽讀回 P6 正文、歷史附件及 Reaction。Funnel 保留舊正式入口回退能力。 |
 
 ## 架構與閱讀入口
