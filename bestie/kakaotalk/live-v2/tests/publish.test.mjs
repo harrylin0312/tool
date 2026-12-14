@@ -337,4 +337,25 @@ test('approved media is published as an independent signed block and mirrored',a
   },{readMedia:false});
   assert.equal(fetched,false);
   await assert.rejects(verified.loadMedia(),/missing optional media/);
+
+  const author=String(exec('python3','-c',
+    "import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute(\"SELECT id FROM objects WHERE kind='author' AND native_id='42'\").fetchone()[0])",repo)).trim();
+  const scoped={dataset:pin.dataset,ids:[],room:'10',link:'20',rules:[
+    {author,kinds:['image','video'],from:1795840000,until:1795840060,revoked:false}]};
+  const approve=value=>writeFileSync(join(state,'media-approved.json'),JSON.stringify(value),{mode:0o600});
+  approve(scoped);
+  exec('python3',fixture,repo,'scope matched','0');
+  assert.equal(await publisher.publish(current.manifest.generation),true);
+  const published=await publisher.current.published.loadMedia();
+  assert.deepEqual([...published.values()].map(record=>record.kind).sort(),['image','video']);
+
+  approve({...scoped,link:'21'});
+  exec('python3',fixture,repo,'wrong room binding','0');
+  assert.equal(await publisher.publish(current.manifest.generation),true);
+  assert.equal(publisher.current.published.media,null);
+
+  approve({...scoped,ids:[nativeId],rules:scoped.rules.map(rule=>({...rule,revoked:true}))});
+  exec('python3',fixture,repo,'revoke scope','0');
+  assert.equal(await publisher.publish(current.manifest.generation),true);
+  assert.equal(publisher.current.published.media,null);
 });

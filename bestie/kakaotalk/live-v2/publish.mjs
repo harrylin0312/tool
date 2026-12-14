@@ -4,12 +4,13 @@ import {closeSync,constants,existsSync,fstatSync,mkdirSync,openSync,readFileSync
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {atomic,destination,run} from '../snapshot-v2/publisher.mjs';
-import {check,consume,freshness,openManifest,projection,sha} from '../snapshot-v2/protocol.mjs';
+import {check,consume,encode,freshness,openManifest,projection,sha} from '../snapshot-v2/protocol.mjs';
 import {sealArrivals,openArrivals} from '../reader-v2/arrivals.mjs';
 import {signaturePayload} from '../reader-v2/authenticity.mjs';
 
 import {approvedMedia} from '../reader-v2/media-reference.mjs';
-import {sealMedia} from '../reader-v2/media-attachment.mjs';
+import {sealMedia,MAX_MEDIA_BODY_BYTES} from '../reader-v2/media-attachment.mjs';
+import {allowsMedia,readMediaPolicy,selectMediaCandidates} from './media-policy.mjs';
 import {adapt} from '../reader-v2/adapter.mjs';
 import {sealAttachment,openAttachment,sealReusableAttachment,selectHistoryForModel,MAX_HISTORY_ATTACHMENT} from '../reader-v2/history-attachment.mjs';
 
@@ -72,19 +73,30 @@ export function releases(root,config,secret,key,{historyAttachments=false,mediaR
         check(stat.isFile()&&!(stat.mode&0o077)&&stat.size<=64*1024,'Invalid media approval file');
         selection=JSON.parse(readFileSync(fd,'utf8'));
       }finally{closeSync(fd);}
-      check(selection.dataset===manifest.dataset&&Array.isArray(selection.ids)&&selection.ids.length<=512,
-        'Invalid media approval scope');
-      const allow=new Set(selection.ids);
+      const policy=readMediaPolicy(selection,manifest.dataset);
       const model=adapt(projection(view));
-      const eligible=model.messages.filter(row=>allow.has(row.id)&&!row.recalled&&!row.mediaRestricted&&
-        row.presence==='observed'&&['image','video'].includes(row.type));
+      const now=Date.now();
+      const eligible=selectMediaCandidates(policy,model.messages,now);
       if(!eligible.length)return null;
       const source=fileURLToPath(new URL('./media-source.py',import.meta.url));
       const raw=JSON.parse(execFileSync('python3',[source,config.repo,config.witness??'',manifest.generation,manifest.end],
-        {input:JSON.stringify(eligible.map(row=>row.id)),encoding:'utf8',maxBuffer:4*1024*1024,
+        {input:JSON.stringify({ids:eligible.map(({row})=>row.id),source:policy.source}),encoding:'utf8',maxBuffer:4*1024*1024,
           timeout:250,stdio:['pipe','pipe','ignore']}));
-      const records=eligible.map(row=>({id:row.id,inputVersion:row.inputVersion,kind:row.type,
-        items:approvedMedia(row.type,raw[row.id])})).filter(row=>row.items).sort((a,b)=>a.id.localeCompare(b.id));
+      const records=[];
+      let size=2;
+      for(const candidate of eligible){
+        const {row,explicit}=candidate,attachment=raw[row.id];
+        if(!allowsMedia(candidate,attachment))continue;
+        const items=approvedMedia(row.type,attachment,now);
+        if(!items||(!explicit&&!items.some(item=>item.original||item.thumbnail||
+          item.originalExpired||item.thumbnailExpired)))continue;
+        const record={id:row.id,inputVersion:row.inputVersion,kind:row.type,items};
+        const length=encode(record).length+(records.length?1:0);
+        if(size+length>MAX_MEDIA_BODY_BYTES)continue;
+        records.push(record);
+        size+=length;
+      }
+      records.sort((a,b)=>a.id.localeCompare(b.id));
       if(!records.length)return null;
       const privateKey=await crypto.subtle.importKey('pkcs8',key.export({type:'pkcs8',format:'der'}),
         {name:'ECDSA',namedCurve:'P-256'},false,['sign']);

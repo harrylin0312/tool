@@ -26,8 +26,14 @@ def main(path, stage, count):
                          "attachment": "NEVER-RELEASE-FIXTURE-ATTACHMENT"}, "fixture", True)
             elif stage == "media":
                 parts = "credential=synthetic&expires=1900000000&signature=synthetic"
+                repo.save_state("10", "20", "fixture", 1, "84", 0, None)
                 repo.put("10", "message", {"id": "84", "type": 2, "body": "",
+                         "author": "42", "sent_at": 1795840000,
                          "attachment": json.dumps({"url": "https://talk.kakaocdn.net/fixture?" + parts})},
+                         "fixture", False)
+                repo.put("10", "message", {"id": "85", "type": 3, "body": "",
+                         "author": "42", "sent_at": 1795840001,
+                         "attachment": json.dumps({"url": "https://talk.kakaocdn.net/video?" + parts})},
                          "fixture", False)
             elif stage != "P5T":
                 repo.put("10", "message", {"id": BIG, "body": f"原文 {stage}", "author": "42",

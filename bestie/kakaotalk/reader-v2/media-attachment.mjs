@@ -3,6 +3,7 @@ import {cdnReference,MAX_MEDIA_ITEMS} from './media-reference.mjs';
 
 const PURPOSE='kakao-reader/media-references/v1';
 const MAX_BYTES=256*1024;
+export const MAX_MEDIA_BODY_BYTES=MAX_BYTES-16;
 export const MAX_MEDIA_ENVELOPE=MAX_BYTES*2+1024;
 const digest=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const identity=value=>typeof value==='string'&&/^[a-f0-9]{32}$/.test(value);
@@ -50,7 +51,7 @@ const ecdsa={name:'ECDSA',hash:'SHA-256'};
 export async function sealMedia({context,secret,privateKey},records){
   valid(records);
   const bytes=encode(records),scope=scopeOf(context);
-  check(bytes.length+16<=MAX_BYTES,'Media body exceeds limit');
+  check(bytes.length<=MAX_MEDIA_BODY_BYTES,'Media body exceeds limit');
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const cipher=await crypto.subtle.encrypt(gcm(scope,iv),await keyFor(secret,scope,'encrypt'),bytes);
   const signature=await crypto.subtle.sign(ecdsa,privateKey,signed(scope,hex(iv),await sha(cipher)));

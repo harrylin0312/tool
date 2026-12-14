@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "native-v2"))
 from core.repository import Repository
 
 
-def select(repo, generation, watermark, approved):
+def select(repo, generation, watermark, approved, source=None):
     if len(approved) > 512 or any(not re.fullmatch(r"message_[a-f0-9]{64}", uid) for uid in approved):
         raise ValueError("Invalid approved media identifiers")
     if not approved:
@@ -16,6 +16,10 @@ def select(repo, generation, watermark, approved):
     with repo.transaction():
         if repo.generation != generation or repo.watermark() != watermark:
             return {}
+        if source is not None:
+            scope = repo.db.execute("SELECT room, link FROM sync_state WHERE singleton=1").fetchone()
+            if scope is None or tuple(scope) != (source["room"], source["link"]):
+                return {}
         placeholders = ",".join("?" for _ in approved)
         rows = repo.db.execute(
             f"""SELECT o.id,s.raw FROM objects o JOIN sources s ON s.id=o.id
@@ -34,6 +38,6 @@ def select(repo, generation, watermark, approved):
 
 if __name__ == "__main__":
     path, witness, generation, end = sys.argv[1:]
-    approved = json.load(sys.stdin)
+    selection = json.load(sys.stdin)
     with Repository(path, witness=witness or None) as repo:
-        json.dump(select(repo, generation, int(end), approved), sys.stdout)
+        json.dump(select(repo, generation, int(end), selection["ids"], selection["source"]), sys.stdout)

@@ -1,0 +1,54 @@
+import {check} from '../snapshot-v2/protocol.mjs';
+
+const messageId=value=>typeof value==='string'&&/^message_[a-f0-9]{64}$/.test(value);
+const authorId=value=>typeof value==='string'&&/^author_[a-f0-9]{64}$/.test(value);
+const nativeId=value=>typeof value==='string'&&/^-?\d{1,20}$/.test(value);
+const instant=value=>Number.isSafeInteger(value)&&value>=0&&value<=253402300799;
+const kinds=['image','album','video'];
+const maxRecords=512;
+
+export function readMediaPolicy(value,dataset){
+  check(value?.dataset===dataset&&Array.isArray(value.ids)&&
+    value.ids.length<=maxRecords&&value.ids.every(messageId),'Invalid media approval scope');
+  const excluded=value.exclude??[];
+  const rules=value.rules??[];
+  check(Array.isArray(excluded)&&excluded.length<=2048&&excluded.every(messageId)&&
+    Array.isArray(rules)&&rules.length<=128,'Invalid media rules');
+  const scoped=value.room!==undefined||value.link!==undefined||rules.length>0;
+  if(scoped)check(nativeId(value.room)&&nativeId(value.link),'Invalid media room binding');
+  check(rules.every(rule=>rule&&authorId(rule.author)&&Array.isArray(rule.kinds)&&
+    rule.kinds.length>0&&rule.kinds.length<=3&&rule.kinds.every(kind=>kinds.includes(kind))&&
+    instant(rule.from)&& (rule.until===null||instant(rule.until)&&rule.until>rule.from)&&
+    typeof rule.revoked==='boolean'),'Invalid media rule');
+  return {allow:new Set(value.ids),exclude:new Set(excluded),rules,
+    source:scoped?{room:value.room,link:value.link}:null};
+}
+
+function matches(rule,row){
+  return row.a===rule.author&&instant(row.epoch)&&row.epoch>=rule.from&&
+    (rule.until===null||row.epoch<rule.until);
+}
+
+export function selectMediaCandidates(policy,messages){
+  const explicit=[],automatic=[];
+  for(const row of messages){
+    if(row.presence!=='observed'||row.recalled||row.mediaRestricted||
+       !['image','video'].includes(row.type)||policy.exclude.has(row.id))continue;
+    const rules=policy.rules.filter(rule=>matches(rule,row)&&rule.kinds.some(kind=>
+      row.type==='video'?kind==='video':kind!=='video'));
+    if(policy.allow.has(row.id))explicit.push({row,rules,explicit:true});
+    else if(rules.some(rule=>!rule.revoked)){
+      automatic.push({row,rules,explicit:false});
+    }
+  }
+  automatic.sort((left,right)=>right.row.epoch-left.row.epoch||left.row.id.localeCompare(right.row.id));
+  return explicit.concat(automatic.slice(0,maxRecords-explicit.length));
+}
+
+export function allowsMedia(candidate,attachment){
+  if(!attachment)return false;
+  const kind=candidate.row.type==='video'?'video':
+    attachment.imageUrls!==undefined||attachment.thumbnailUrls!==undefined?'album':'image';
+  const rules=candidate.rules.filter(rule=>rule.kinds.includes(kind));
+  return !rules.some(rule=>rule.revoked)&&(candidate.explicit||rules.some(rule=>!rule.revoked));
+}
