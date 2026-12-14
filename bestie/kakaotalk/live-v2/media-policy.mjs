@@ -18,7 +18,9 @@ export function readMediaPolicy(value,dataset){
     Array.isArray(rules)&&rules.length<=128,'Invalid media rules');
   const scoped=value.room!==undefined||value.link!==undefined||rules.length>0;
   if(scoped)check(nativeId(value.room)&&nativeId(value.link),'Invalid media room binding');
-  check(rules.every(rule=>rule&&authorId(rule.author)&&Array.isArray(rule.kinds)&&
+  check(rules.every(rule=>rule&&
+    (rule.scope==='room'?!Object.hasOwn(rule,'author'):rule.scope===undefined&&authorId(rule.author))&&
+    Array.isArray(rule.kinds)&&
     rule.kinds.length>0&&rule.kinds.length<=3&&rule.kinds.every(kind=>kinds.includes(kind))&&
     instant(rule.from)&& (rule.until===null||instant(rule.until)&&rule.until>rule.from)&&
     typeof rule.revoked==='boolean'),'Invalid media rule');
@@ -40,7 +42,7 @@ export function loadMediaPolicy(path,dataset){
     check(offset===stat.size,'Media policy changed while reading');
     const policy=readMediaPolicy(JSON.parse(bytes.subarray(0,offset).toString('utf8')),dataset);
     const rules=[...new Set(policy.rules.map(rule=>JSON.stringify([
-      rule.author,[...new Set(rule.kinds)].sort(),rule.from,rule.until,rule.revoked,
+      rule.scope==='room'?null:rule.author,[...new Set(rule.kinds)].sort(),rule.from,rule.until,rule.revoked,
     ])))].sort();
     return mediaPolicyState(dataset,'ready',policy,[
       [...policy.allow].sort(),[...policy.exclude].sort(),policy.source,rules,
@@ -56,7 +58,7 @@ function mediaPolicyState(dataset,state,policy,canonical){
 }
 
 function matches(rule,row){
-  return row.a===rule.author&&instant(row.epoch)&&row.epoch>=rule.from&&
+  return (rule.scope==='room'||row.a===rule.author)&&instant(row.epoch)&&row.epoch>=rule.from&&
     (rule.until===null||row.epoch<rule.until);
 }
 

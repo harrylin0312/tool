@@ -60,3 +60,25 @@ test('accepts the existing exact-message list, rejects malformed scopes, and dro
   assert.equal(item.original,null);
   assert.equal(item.expired,true);
 });
+
+test('room grants include unseen authors and room and author revocations override grants',()=>{
+  const group={scope:'room',kinds:['image','album','video'],from:0,until:null,revoked:false};
+  const other='author_'+'f'.repeat(64);
+  const policy=readMediaPolicy(config({ids:[id(2)],exclude:[id(4)],rules:[
+    group,{...active,author:other,kinds:['image'],revoked:true},
+  ]}),dataset);
+  const selected=new Map(selectMediaCandidates(policy,[
+    row(1,{epoch:1,a:null}),row(2,{a:other}),row(3,{epoch:500,a:other,type:'video'}),
+    row(4,{epoch:500,a:other}),row(5,{epoch:0,recalled:true}),row(6,{mediaRestricted:true}),
+  ]).map(candidate=>[candidate.row.id,candidate]));
+  assert.equal(selected.size,3);
+  assert.ok(allowsMedia(selected.get(id(1)),{url:'photo'}));
+  assert.equal(allowsMedia(selected.get(id(2)),{url:'photo'}),false);
+  assert.ok(allowsMedia(selected.get(id(2)),{imageUrls:['first','second']}));
+  assert.ok(allowsMedia(selected.get(id(3)),{url:'movie'}));
+  const revoked=readMediaPolicy(config({ids:[id(1)],rules:[active,{...group,revoked:true}]}),dataset);
+  assert.equal(allowsMedia(selectMediaCandidates(revoked,[row(1)])[0],{url:'photo'}),false);
+  assert.throws(()=>readMediaPolicy({dataset,ids:[],rules:[group]},dataset),/room binding/);
+  assert.throws(()=>readMediaPolicy(config({rules:[{...group,author}]}),dataset),/media rule/);
+  assert.throws(()=>readMediaPolicy(config({rules:[{...group,scope:'all'}]}),dataset),/media rule/);
+});

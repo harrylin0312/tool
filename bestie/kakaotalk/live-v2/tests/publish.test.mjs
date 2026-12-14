@@ -385,7 +385,7 @@ test('witnesses policy-only grants and revocations, recovers after restart and m
   const {adapt}=await import('../../reader-v2/adapter.mjs');
   const {projection,freshness}=await import('../../snapshot-v2/protocol.mjs');
   const [photo,video]=adapt(projection(start.view)).messages.filter(row=>['image','video'].includes(row.type));
-  const rules=[{author:photo.a,kinds:['image','video'],from:1795840000,until:null,revoked:false}];
+  const rules=[{scope:'room',kinds:['image','video'],from:0,until:null,revoked:false}];
   const policy={dataset,room:'10',link:'20',ids:[],rules};
   const write=value=>writeFileSync(policyFile,JSON.stringify(value),{mode:0o600});
 
@@ -480,4 +480,11 @@ test('witnesses policy-only grants and revocations, recovers after restart and m
   rmSync(policyFile);
   once();
   assert.equal((await latest()).digest,safe.digest);
+  // Even an all-author grant has no authority when either room identifier mismatches.
+  write({...policy,room:'11'});
+  once();
+  const wrongRoom=await latest();
+  assert.equal(wrongRoom.published.media,null);
+  assert.equal(BigInt(wrongRoom.manifest.end),BigInt(safe.manifest.end)+1n);
+
 });
