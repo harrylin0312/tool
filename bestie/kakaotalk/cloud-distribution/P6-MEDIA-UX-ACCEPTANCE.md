@@ -27,3 +27,15 @@
 - 既有 media-view browser 試驗及有簽署鏈的 Live 隔離試驗，在兩引擎驗證撤回卸載、跨版保留媒體、原生收回遮蔽、搜尋、討論串與媒體訊息的書籤選單。16 項 Node 回歸通過，涵蓋既有自適應參數、快取、簽章、過期及媒體權限。
 - 可重現命令為 `node reader-v2/tests/media-visual.mjs BASELINE_READER PUBLIC_FIXTURES OUTPUT`，須指定既有 Playwright 與 FFmpeg。前版可從 `d883226` 取 Reader。測試照片的署名與來源列在對照圖頁。
 - 觸控驗收在桌面 Chromium／WebKit 工作階段模擬 pointer 手勢，另調整 viewport 尺寸測試高度。iPhone／iPad Safari 實機慣性捲動、手勢及安全區仍待主控與使用者覆核。正式站沒有切換。WebP 研究本輪暫停。
+
+## 正式切換
+
+2026-12-14（台灣時間）。使用者核准後部署 Pages `900125e3-d83c-4625-a455-ee5a9adcfee1`，程式固定於 `689510d983e2fd165e67c0f8a9dfc5b220a23cad`。正式網址、pin、解鎖連結、外觀預設、頭像及分享範圍沿用既有設定。前端只更換媒體 UI、相依模組及 Service Worker 快取版本，正式 Worker、Capture App、UAT 與資料模型維持原部署。
+
+切換順序為雙讀 Pages、正式 uploader 及備援驗證端、最後 Live。已啟用 `mediaPreviewMetadata:true`。正文明文、SQLite、見證及可信序號皆沿用原狀。切換前後健康探測同為 7964、Capture 就緒及翻譯閒置。未額外製造資料事件，原生片長隨下一個正常可信發布送達讀者。
+
+正式 Chromium 與 WebKit 均以 390×844 使用既有解鎖連結驗簽到 7964，各收到兩筆 WebSocket 通知，可開啟實際照片並顯示全螢幕，既有實際影片點擊前無媒體請求，點擊後可正常播放及跳轉。該驗收發生在可發布片長的下一個可信版本之前。現有原生影片沒有獨立可信封面時，播放卡沿用零影片預載。
+
+14:50 的公網 HTTPS 讀回，Worker 與 GitHub Pages 的可信封套摘要一致，均為正文 7964／20008、Reaction 689。Capture 正常、待譯為 0、附件仍為 416 則。由於抽測期間沒有新正文發布，這兩端都還沒有新片長欄位。
+
+回退檔保存在 Mac 私有 Runtime 目錄 `p62-media-ux-rollback-689510d`，包含三支 LaunchAgent 與原設定。若只回退頁面，可先復原 Live 的片長輸出設定，待新版可信媒體封套及 GitHub 讀回，再回切原 Pages `439d1db4`。已具備雙讀能力的 uploader 及備援可留在目前 Runtime，避免與已簽署的新欄位不相容。保持見證及發布序列前進。
