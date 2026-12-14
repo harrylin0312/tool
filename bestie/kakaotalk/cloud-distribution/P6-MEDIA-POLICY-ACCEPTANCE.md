@@ -87,3 +87,9 @@ Live 只在 `mediaReferences:true`、`managedMediaPolicy:true` 及 proof v2 下�
 回退檔案保留在 Mac 私有 Runtime 目錄 `p62-managed-rollback-798e750`，內有原設定與 LaunchAgent。既有資料庫、見證與可信水位共用並持續前進。若只是回切相容 Runtime，須保留原三則清冊與目前可信 head。若要撤回媒體，先以管理事件發布明確撤回，等 Worker 與 GitHub 驗簽到較新版本，再回切。頁面回退沿用同一 Pages 專案的 `94a08c3b`。兩次重掛失敗期間，公網仍可讀先前已驗證的密文版本。
 
 目前需要使用者配合的事項為提供未來分享範圍（若要擴大自動接入）及一則具分享權限的真實影片（若要補驗真實 CDN 播放）。本次換版不需要重新授權 Mac、提供部署 Token 或變更訪客連結。Safari 裝置實機及 57 件 WebP 保留後續。
+
+## 長期接入的範圍預檢
+
+2026-12-14，收到媒體權利人同意的回報。以正式見證 Repository 的 P2 映射核對三個既有核准訊息，對應三個不同的穩定作者 ID，並已取得同一來源的房間及 link 綁定。預檢沿用原本的個別核准、排除優先及持有正式解鎖連結的閱覽方式。正式清冊仍沿用原設定，等待補齊命名作者與起訖期間。既有個別樣本可辨識作者，仍不足以將作者或時段自動認定為長期同意範圍。
+
+隔離回歸以 `node --test live-v2/tests/{media-policy,publish}.test.mjs reader-v2/tests/{media-reference,media-attachment}.test.mjs` 執行，10 項通過。涵蓋三類媒體、房間與作者、時間邊界、排除及撤回、發版與防倒退、過期及備援。範圍確認後只需使用 0600 私有清冊原子替換，並以管理事件、Worker 及 GitHub 讀回驗收。真實影片可在獲得樣本後補驗。
