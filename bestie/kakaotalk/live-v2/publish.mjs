@@ -10,7 +10,7 @@ import {signaturePayload} from '../reader-v2/authenticity.mjs';
 
 import {approvedMedia} from '../reader-v2/media-reference.mjs';
 import {sealMedia,MAX_MEDIA_BODY_BYTES} from '../reader-v2/media-attachment.mjs';
-import {allowsMedia,readMediaPolicy,selectMediaCandidates} from './media-policy.mjs';
+import {allowsMedia,orderMediaRecords,readMediaPolicy,selectMediaCandidates} from './media-policy.mjs';
 import {adapt} from '../reader-v2/adapter.mjs';
 import {sealAttachment,openAttachment,sealReusableAttachment,selectHistoryForModel,MAX_HISTORY_ATTACHMENT} from '../reader-v2/history-attachment.mjs';
 
@@ -82,15 +82,19 @@ export function releases(root,config,secret,key,{historyAttachments=false,mediaR
       const raw=JSON.parse(execFileSync('python3',[source,config.repo,config.witness??'',manifest.generation,manifest.end],
         {input:JSON.stringify({ids:eligible.map(({row})=>row.id),source:policy.source}),encoding:'utf8',maxBuffer:4*1024*1024,
           timeout:250,stdio:['pipe','pipe','ignore']}));
-      const records=[];
-      let size=2;
+      const candidates=[];
       for(const candidate of eligible){
         const {row,explicit}=candidate,attachment=raw[row.id];
         if(!allowsMedia(candidate,attachment))continue;
         const items=approvedMedia(row.type,attachment,now);
         if(!items||(!explicit&&!items.some(item=>item.original||item.thumbnail||
           item.originalExpired||item.thumbnailExpired)))continue;
-        const record={id:row.id,inputVersion:row.inputVersion,kind:row.type,items};
+        candidates.push({id:row.id,inputVersion:row.inputVersion,kind:row.type,items});
+      }
+      const records=[];
+      let size=2;
+      for(const record of orderMediaRecords(candidates)){
+        if(records.length===512)break;
         const length=encode(record).length+(records.length?1:0);
         if(size+length>MAX_MEDIA_BODY_BYTES)continue;
         records.push(record);

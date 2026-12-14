@@ -42,7 +42,7 @@ export function selectMediaCandidates(policy,messages){
     }
   }
   automatic.sort((left,right)=>right.row.epoch-left.row.epoch||left.row.id.localeCompare(right.row.id));
-  return explicit.concat(automatic.slice(0,maxRecords-explicit.length));
+  return explicit.concat(automatic.slice(0,maxRecords));
 }
 
 export function allowsMedia(candidate,attachment){
@@ -51,4 +51,10 @@ export function allowsMedia(candidate,attachment){
     attachment.imageUrls!==undefined||attachment.thumbnailUrls!==undefined?'album':'image';
   const rules=candidate.rules.filter(rule=>rule.kinds.includes(kind));
   return !rules.some(rule=>rule.revoked)&&(candidate.explicit||rules.some(rule=>!rule.revoked));
+}
+
+export function orderMediaRecords(records){
+  return records.map(record=>({record,active:record.items.some(item=>item.original||item.thumbnail)}))
+    .sort((left,right)=>Number(right.active)-Number(left.active))
+    .map(({record})=>record);
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {allowsMedia,readMediaPolicy,selectMediaCandidates} from '../media-policy.mjs';
+import {allowsMedia,orderMediaRecords,readMediaPolicy,selectMediaCandidates} from '../media-policy.mjs';
 import {approvedMedia} from '../../reader-v2/media-reference.mjs';
 
 const dataset='a'.repeat(32),author='author_'+'b'.repeat(64);
@@ -8,6 +8,16 @@ const id=number=>'message_'+number.toString(16).padStart(64,'0');
 const row=(number,extra={})=>({id:id(number),a:author,epoch:31,type:'image',presence:'observed',...extra});
 const active={author,kinds:['image','album','video'],from:30,until:40,revoked:false};
 const config=(extra={})=>({dataset,ids:[],room:'15',link:'52',rules:[active],...extra});
+
+test('expired explicit records do not consume the automatic quota or precede active records',()=>{
+  const ids=Array.from({length:512},(_,index)=>id(index));
+  const policy=readMediaPolicy(config({ids}),dataset);
+  const candidates=selectMediaCandidates(policy,[...ids.map((_,index)=>row(index)),row(512)]);
+  assert.equal(candidates.length,513);
+  const expired={id:id(1),items:[{original:null,thumbnail:null,expired:true}]};
+  const activeReference={id:id(512),items:[{original:'active',thumbnail:null}]};
+  assert.deepEqual(orderMediaRecords([expired,activeReference]),[activeReference,expired]);
+});
 
 test('scopes by author, period, visibility and native media type',()=>{
   const policy=readMediaPolicy(config(),dataset);

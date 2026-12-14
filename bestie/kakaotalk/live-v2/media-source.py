@@ -9,7 +9,7 @@ from core.repository import Repository
 
 
 def select(repo, generation, watermark, approved, source=None):
-    if len(approved) > 512 or any(not re.fullmatch(r"message_[a-f0-9]{64}", uid) for uid in approved):
+    if len(approved) > 1024 or any(not re.fullmatch(r"message_[a-f0-9]{64}", uid) for uid in approved):
         raise ValueError("Invalid approved media identifiers")
     if not approved:
         return {}
@@ -20,19 +20,21 @@ def select(repo, generation, watermark, approved, source=None):
             scope = repo.db.execute("SELECT room, link FROM sync_state WHERE singleton=1").fetchone()
             if scope is None or tuple(scope) != (source["room"], source["link"]):
                 return {}
-        placeholders = ",".join("?" for _ in approved)
-        rows = repo.db.execute(
-            f"""SELECT o.id,s.raw FROM objects o JOIN sources s ON s.id=o.id
-                WHERE o.presence='observed' AND o.kind='message' AND o.id IN ({placeholders})""",
-            approved,
-        )
         output = {}
-        for row in rows:
-            attachment = json.loads(row["raw"]).get("attachment")
-            if isinstance(attachment, str) and len(attachment) <= 131072:
-                value = json.loads(attachment)
-                if isinstance(value, dict):
-                    output[row["id"]] = value
+        for offset in range(0, len(approved), 512):
+            page = approved[offset:offset + 512]
+            placeholders = ",".join("?" for _ in page)
+            rows = repo.db.execute(
+                f"""SELECT o.id,s.raw FROM objects o JOIN sources s ON s.id=o.id
+                    WHERE o.presence='observed' AND o.kind='message' AND o.id IN ({placeholders})""",
+                page,
+            )
+            for row in rows:
+                attachment = json.loads(row["raw"]).get("attachment")
+                if isinstance(attachment, str) and len(attachment) <= 131072:
+                    value = json.loads(attachment)
+                    if isinstance(value, dict):
+                        output[row["id"]] = value
         return output
 
 

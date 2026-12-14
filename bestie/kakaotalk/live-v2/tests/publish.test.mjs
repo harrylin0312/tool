@@ -349,7 +349,10 @@ test('approved media is published as an independent signed block and mirrored',a
   const published=await publisher.current.published.loadMedia();
   assert.deepEqual([...published.values()].map(record=>record.kind).sort(),['image','video']);
 
+  const unchanged=publisher.current;
   approve({...scoped,link:'21'});
+  assert.equal(await publisher.publish(current.manifest.generation),false);
+  assert.equal(publisher.current.digest,unchanged.digest);
   exec('python3',fixture,repo,'wrong room binding','0');
   assert.equal(await publisher.publish(current.manifest.generation),true);
   assert.equal(publisher.current.published.media,null);
