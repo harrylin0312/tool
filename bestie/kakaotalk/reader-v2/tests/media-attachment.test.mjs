@@ -18,3 +18,7 @@ const edited=JSON.parse(new TextDecoder().decode(envelope));
 edited[3]=(edited[3][0]==='0'?'1':'0')+edited[3].slice(1);
 await assert.rejects(openMedia(base,new TextEncoder().encode(JSON.stringify(edited))),/Invalid media signature/);
 await assert.rejects(sealMedia(base,[row,row]),/Invalid media record/);
+
+const video={...row,kind:'video',items:approvedMedia('video',{url,thumbnailUrl:url,d:21},1800000000000,{videoPreview:true})};
+assert.deepEqual((await openMedia(base,await sealMedia(base,[video]))).get(id),video);
+await assert.rejects(sealMedia(base,[{...video,items:[{...video.items[0],durationSeconds:-1}]}]),/Invalid media item/);

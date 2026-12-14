@@ -38,9 +38,9 @@ with Repository(sys.argv[2], initialize=True, witness=sys.argv[3]) as repo:
   put('thread',{'id':'9007199254740993','count':1,'last':'9007199254740994'})
   def ref(path): return "https://talk.kakaocdn.net/"+path+"?credential=synthetic&expires=1900000000&signature=synthetic"
   put('message',{'id':'9007199254740996','body':'','type':2,'scope':1,'author':'42','sent_at':1795840003,
-                 'attachment':json.dumps({'thumbnailUrl':ref('test-thumb'),'url':ref('test-original')})})
+                 'attachment':json.dumps({'thumbnailUrl':ref('test-thumb'),'thumbnailWidth':640,'thumbnailHeight':480,'url':ref('test-original')})})
   put('message',{'id':'9007199254740998','body':'','type':3,'scope':1,'author':'42','sent_at':1795840003,
-                 'attachment':json.dumps({'url':ref('test-video')})})
+                 'attachment':json.dumps({'url':ref('test-video'),'d':15})})
  root=object_id('10','message','9007199254740993')
  repo.translate(root,'zh-Hant',1,'fixture translated secret')
  print(json.dumps({'root':root,'child':object_id('10','message','9007199254740994'),'media':object_id('10','message','9007199254740996'),'video':object_id('10','message','9007199254740998')}))
@@ -50,7 +50,7 @@ with Repository(sys.argv[2], initialize=True, witness=sys.argv[3]) as repo:
     const manage=(op,...args)=>execFileSync('node',[join(product,'live-v2/manage.mjs'),op,state,...args],
         {encoding:'utf8',env,stdio:['ignore','pipe','pipe']}).trim();
     manage('init',plan);
-    for(const [name,patch] of [['publisher/config.json',{p5Proof:true}],['settings.json',{mediaReferences:true,managedMediaPolicy:true}]]){
+    for(const [name,patch] of [['publisher/config.json',{p5Proof:true}],['settings.json',{mediaReferences:true,managedMediaPolicy:true,mediaPreviewMetadata:true}]]){
       const file=join(state,name);
       writeFileSync(file,JSON.stringify({...JSON.parse(readFileSync(file)),...patch}));
     }
@@ -111,14 +111,20 @@ with Repository(sys.argv[2], initialize=True, witness=sys.argv[3]) as repo:
     await page.goto(engine===webkit?manage('url').replace(localOrigin,syntheticOrigin):manage('url'),{waitUntil:'domcontentloaded'});
     const article=id=>page.locator(`article[id="m-${id}"]`);
     await article(ids.root).waitFor();
-    await article(ids.media).getByRole('button',{name:'查看原圖 1'}).waitFor({timeout:8000});
+    await article(ids.media).getByRole('button',{name:'開啟圖片 1'}).waitFor({timeout:8000});
     assert.equal(cdn.includes('/test-original'),false);
     assert.equal(cdn.includes('/test-video'),false);
-    await article(ids.video).getByRole('button',{name:'▶ 影片'}).click();
+    assert.equal(await article(ids.video).locator('.mediaDuration').textContent(),'0:15');
+    const mediaTile=article(ids.media).getByRole('button',{name:'開啟圖片 1'});
+    await mediaTile.click({button:'right'});
+    await page.getByRole('menuitem',{name:'加入書籤'}).waitFor();
+    await page.locator('#shade').dispatchEvent('click');
+
+    await article(ids.video).getByRole('button',{name:'播放影片'}).click();
     const video=await article(ids.video).locator('video').elementHandle();
     await page.waitForFunction(el=>el.currentTime>0.25,video,{timeout:8000});
     const beforeTime=await video.evaluate(el=>el.currentTime);
-    await article(ids.media).getByRole('button',{name:'查看原圖 1'}).click();
+    await article(ids.media).getByRole('button',{name:'開啟圖片 1'}).click();
     await page.waitForFunction(()=>document.querySelector('dialog[open] img')?.naturalWidth>0,{},{timeout:7000})
       .catch(error=>{console.log(engine.name(),cdn);throw error;});
     assert.ok(cdn.includes('/test-thumb')&&cdn.includes('/test-original'));
@@ -152,7 +158,7 @@ with Repository(sys.argv[2],witness=sys.argv[3]) as repo:
     }
     await page.evaluate(()=>window.dispatchEvent(new Event('online')));
     await article(ids.video).locator('video').waitFor({state:'detached',timeout:10000});
-    await article(ids.media).getByRole('button',{name:'查看原圖 1'}).waitFor();
+    await article(ids.media).getByRole('button',{name:'開啟圖片 1'}).waitFor();
     assert.equal(await video.evaluate(el=>el.paused&&!el.hasAttribute('src')),true);
     assert.equal(await article(ids.root).locator('.original').textContent(),'這則訊息已收回');
     assert.equal(await article(ids.root).locator('.translation').count(),0);

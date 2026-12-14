@@ -20,7 +20,7 @@ import {writeArrivalChain} from '../reader-v2/arrival-chain.mjs';
 
 const indexer=fileURLToPath(new URL('../reader-v2/index-events.py',import.meta.url));
 
-export function releases(root,config,secret,key,{historyAttachments=false,mediaReferences=false}={}){
+export function releases(root,config,secret,key,{historyAttachments=false,mediaReferences=false,mediaPreviewMetadata=false}={}){
   const dest=destination(config.dest);
   const head=join(root,'live-head.json');
   const indexPath=join(config.dest,'events'),signPath=join(config.dest,'signatures');
@@ -80,7 +80,7 @@ export function releases(root,config,secret,key,{historyAttachments=false,mediaR
       for(const candidate of eligible){
         const {row,explicit}=candidate,attachment=raw[row.id];
         if(!allowsMedia(candidate,attachment))continue;
-        const items=approvedMedia(row.type,attachment,now);
+        const items=approvedMedia(row.type,attachment,now,{videoPreview:mediaPreviewMetadata});
         if(!items||(!explicit&&!items.some(item=>item.original||item.thumbnail||
           item.originalExpired||item.thumbnailExpired)))continue;
         candidates.push({id:row.id,inputVersion:row.inputVersion,kind:row.type,items});

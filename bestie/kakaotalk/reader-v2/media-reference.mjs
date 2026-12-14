@@ -25,7 +25,7 @@ export function partState(value,now=Date.now()){
 
 const dimension=value=>Number.isInteger(value)&&value>0&&value<=32768?value:null;
 
-export function approvedMedia(kind,attachment,now=Date.now()){
+export function approvedMedia(kind,attachment,now=Date.now(),{videoPreview=false}={}){
   if(!attachment||!['image','video'].includes(kind))return null;
   const part=(value)=>partState(value,now)==='ready'?value:null;
   const item=(thumbnail,original,width,height,thumbnailWidth,thumbnailHeight)=>{
@@ -35,7 +35,14 @@ export function approvedMedia(kind,attachment,now=Date.now()){
       thumbnailExpired:partState(thumbnail,now)==='expired',originalExpired:partState(original,now)==='expired',
       expired:expires.length>0&&expires.every(value=>partState(value,now)==='expired')};
   };
-  if(kind==='video')return [item(null,attachment.url,attachment.w,attachment.h)];
+  if(kind==='video'){
+    // urlh is a second video rendition. Only a separately identified thumbnail is eligible.
+    const preview=item(videoPreview?attachment.thumbnailUrl:null,attachment.url,attachment.w,attachment.h,
+      videoPreview?attachment.thumbnailWidth:null,videoPreview?attachment.thumbnailHeight:null);
+    if(videoPreview&&Number.isInteger(attachment.d)&&attachment.d>0&&attachment.d<=86400)
+      preview.durationSeconds=attachment.d;
+    return [preview];
+  }
   const {imageUrls,thumbnailUrls}=attachment;
   if(imageUrls!==undefined||thumbnailUrls!==undefined){
     if(!Array.isArray(imageUrls)||!Array.isArray(thumbnailUrls)||!imageUrls.length||

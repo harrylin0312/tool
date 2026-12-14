@@ -26,9 +26,13 @@ function valid(records){
       record.items.length<=(record.kind==='video'?1:MAX_MEDIA_ITEMS),'Invalid media record');
     previous=record.id;
     for(const item of record.items){
-      check(item&&Object.keys(item).length===fields.length&&fields.every(field=>Object.hasOwn(item,field))&&
+      const hasDuration=item&&Object.hasOwn(item,'durationSeconds');
+      check(item&&Object.keys(item).length===fields.length+Number(Boolean(hasDuration))&&
+        fields.every(field=>Object.hasOwn(item,field))&&
+        (!hasDuration||record.kind==='video'&&Number.isInteger(item.durationSeconds)&&
+          item.durationSeconds>0&&item.durationSeconds<=86400)&&
         (item.original===null||cdnReference(item.original))&&
-        (item.thumbnail===null||record.kind==='image'&&cdnReference(item.thumbnail))&&
+        (item.thumbnail===null||cdnReference(item.thumbnail))&&
         fields.slice(2,6).every(field=>item[field]===null||
           Number.isInteger(item[field])&&item[field]>0&&item[field]<=32768)&&
         typeof item.expired==='boolean'&&(!item.expired||item.original===null&&item.thumbnail===null)&&

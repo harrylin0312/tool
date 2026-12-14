@@ -38,7 +38,8 @@ async function main(){
   const read=name=>readFileSync(join(root,name));
   const secret=read('reader.key').toString().trim(),key=createPrivateKey(read('publisher.pem'));
   check(/^[a-f0-9]{64}$/.test(secret),'Invalid Reader key');
-  const release=releases(root,publisher,secret,key,{historyAttachments:config.historyAttachments===true,mediaReferences:config.mediaReferences===true});
+  const release=releases(root,publisher,secret,key,{historyAttachments:config.historyAttachments===true,mediaReferences:config.mediaReferences===true,
+    mediaPreviewMetadata:config.mediaPreviewMetadata===true});
   await release.recover();
   const managedMediaPolicy=config.managedMediaPolicy===true;
   check(!managedMediaPolicy||config.mediaReferences===true&&config.repo===publisher.repo&&

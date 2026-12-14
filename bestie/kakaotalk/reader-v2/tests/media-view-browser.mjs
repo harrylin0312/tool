@@ -9,6 +9,8 @@ import {sha} from '../../snapshot-v2/protocol.mjs';
 const {chromium,webkit}=await import(process.env.PLAYWRIGHT_MODULE??'playwright');
 const fixture='https://reader.example/';
 const base='https://talk.kakaocdn.net/';
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const mediaCSS=html.slice(html.indexOf('#app .bubble.mediaSurface'),html.indexOf('.nativeAssets:empty'));
 const fixtures=mkdtempSync(join(tmpdir(),'reader-media-fixture-'));
 try{
   const video=join(fixtures,'test.mp4');
@@ -45,8 +47,8 @@ try{
         if(url.origin===new URL(fixture).origin){
           if(url.pathname==='/')return route.fulfill({
             headers:{'content-type':'text/html','referrer-policy':'no-referrer',
-              'content-security-policy':"default-src 'none'; script-src 'self'; connect-src 'self'; img-src blob: "+base+"; media-src "+base},
-            body:'<meta name="viewport" content="width=device-width"><main id="controls"></main>'});
+              'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob: "+base+"; media-src "+base},
+            body:'<meta name="viewport" content="width=device-width"><style>'+mediaCSS+'</style><main id="controls"></main>'});
           if(['/media-view.mjs','/media-reference.mjs','/media-assets.mjs'].includes(url.pathname))return route.fulfill({
             contentType:'text/javascript',body:readFileSync(new URL('..'+url.pathname,import.meta.url))});
           if(url.pathname==='/snapshot-v2/protocol.mjs')return route.fulfill({
@@ -81,7 +83,7 @@ try{
           controls.append(node);
           return mountMedia(node,kind,approvedMedia(kind,raw),{allow:()=>true});
         };
-        window.cleanImage=mount('image',{imageUrls:[url('first'),url('second')],thumbnailUrls:[url('thumb1'),url('thumb2')]});
+        window.cleanImage=mount('image',{imageUrls:[url('first'),url('second')],thumbnailUrls:[url('thumb1'),url('thumb2')],thumbnailWidths:[640,640],thumbnailHeights:[480,480]});
         window.cleanVideo=mount('video',{url:url('clip')});
         mount('image',{url:expired});
       },base);
@@ -89,11 +91,11 @@ try{
       assert.ok(!requests.includes('/first')&&!requests.includes('/second')&&!requests.includes('/clip')&&!requests.includes('/expired'));
       assert.deepEqual(await page.locator('section:first-child img').evaluateAll(imgs=>imgs.map(im=>new URL(im.src).pathname)),['/thumb1','/thumb2']);
       assert.equal(await page.getByText('已過期',{exact:true}).count(),1);
-      await page.getByRole('button',{name:'查看原圖 2'}).click();
+      await page.getByRole('button',{name:'開啟圖片 2'}).click();
       await page.waitForFunction(()=>document.querySelector('dialog[open] img')?.naturalWidth>0);
       assert.ok(requests.includes('/second'));
       await page.getByRole('button',{name:'關閉'}).click();
-      await page.getByRole('button',{name:'▶ 影片'}).click();
+      await page.getByRole('button',{name:'播放影片'}).click();
       await page.waitForFunction(()=>document.querySelector('video')?.readyState>=2);
       assert.ok(await page.locator('video').evaluate(async v=>{
         v.pause();

@@ -26,3 +26,9 @@ assert.equal(mediaItemsFor(row,records),null);
 assert.equal(mediaItemsFor({...row,recalled:true},records,{verifiedOnline:true}),null);
 assert.equal(mediaItemsFor({...row,inputVersion:'3'},records,{verifiedOnline:true}),null);
 assert.equal(mediaItemsFor(row,records,{verifiedOnline:true}),items);
+
+const [videoPreview]=approvedMedia('video',{url:original,urlh:src('alternate'),thumbnailUrl:thumbnail,d:21},now,{videoPreview:true});
+assert.equal(videoPreview.thumbnail,thumbnail);
+assert.equal(videoPreview.durationSeconds,21);
+assert.equal(approvedMedia('video',{url:original,d:21},now)[0].durationSeconds,undefined);
+assert.equal(approvedMedia('video',{url:original,d:-2},now,{videoPreview:true})[0].durationSeconds,undefined);
