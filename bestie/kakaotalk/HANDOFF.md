@@ -6,11 +6,11 @@
 
 | 元件 | 實際狀態 |
 | --- | --- |
-| [正式 Reader](https://yujikakaotalk.pages.dev/) | Pages `94a08c3b`，相簿前端基準 `4b10e3410a5e068a3410e04ee2bc0c3cb6db0b08`。前端可回退至圖示版 `b401bf86`。凍結的外觀與設定頁基準為 Pages `d3b1fee1`、Git `837f48f718278dcbee4c0f533fa53c774adb8748`。沿用原解鎖連結、資料集與 pin。 |
+| [正式 Reader](https://yujikakaotalk.pages.dev/) | Pages `439d1db4`，相容前端基準 `798e750a3b04e6d575db3190999ec23fc620ec97`，前端回退至 `94a08c3b`。凍結的外觀與設定頁基準為 Pages `d3b1fee1`、Git `837f48f718278dcbee4c0f533fa53c774adb8748`。沿用原解鎖連結、資料集與 pin。 |
 | 正式 Worker／DO | P6 版本 `f196d89f-c100-4e28-88ba-f8c2d0929d7e`，沿用 SQLite DO 與正式 800 MiB 容量上限。舊 Worker 版本保留以供回退。 |
 | 正式 Capture App | P6.1 已換版，使用與舊正式 App 一致的 Apple Development 簽署憑證及指定要求。原 App 保留回退。 |
-| 正式 Live、uploader、備援 | P6 正式切換與歷史修復基準為 `f225073448cb5b6b52409472396f03c17f5cad8e`。P6.1 Live 已接入 Capture 的背景 Reaction 觀測，正常簽署及上傳。12-14 唯讀驗簽時，本機與 Worker 為正文 7823／Reaction 500；GitHub 為 7813／492。詳見 [P6 階段驗收](cloud-distribution/P6-MEDIA-POLICY-ACCEPTANCE.md#正式唯讀核對)。 |
-| [獨立 UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/) | 使用正式擷取來源的唯讀投影，保留獨立資料集、pin、可信序列及備援。P6 合成驗收另在獨立合成環境完成。 |
+| 正式 Live、uploader、備援 | P6 正式切換與歷史修復基準為 `f225073448cb5b6b52409472396f03c17f5cad8e`。P6.1 Live 已接入 Capture 的背景 Reaction 觀測，正常簽署及上傳。P6 媒體管理 Runtime `p62-managed-runtime-798e750` 已啟用。首個管理發布為 7835／19862，保持原三則照片分享範圍。10:54 本機、Worker 與 GitHub 備援均驗簽到正文 7839／Reaction 511。詳見 [切換與實站驗收](cloud-distribution/P6-MEDIA-POLICY-ACCEPTANCE.md#2026-12-14-正式切換與公網驗收)。 |
+| [獨立 UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/) | Pages `16f899eb`，原獨立資料集、pin、可信序列及備援。實站驗簽 2450。P6 合成驗收另在獨立合成環境完成。 |
 | GitHub 備援及 Funnel | 正式 GitHub Pages 已能驗簽讀回 P6 正文、歷史附件及 Reaction。Funnel 保留舊正式入口回退能力。 |
 
 ## 架構與閱讀入口
@@ -85,7 +85,7 @@
 
 ### P6.2 維護與素材
 
-正式媒體沿用三則已核准照片（兩組相簿及一張單圖）。可信版 7357 通過五張原圖與相簿切換驗收。長期規則候選具備受見證的核准及撤回，未切換正式 Runtime 或啟用未來貼文範圍。規則契約、容量、影片測試、備援與回退見 [P6 媒體政策工程報告](cloud-distribution/P6-MEDIA-POLICY-ACCEPTANCE.md)。
+正式媒體沿用三則已核准照片（兩組相簿及一張單圖）。可信版 7357 通過五張原圖與相簿切換驗收。正式 Runtime 已啟用受見證的核准及撤回。未來貼文的分享範圍仍待確認。規則契約、容量、影片測試、備援與回退見 [P6 媒體政策工程報告](cloud-distribution/P6-MEDIA-POLICY-ACCEPTANCE.md)。
 
 設定依序為色調模式、文字大小、使用中文暱稱、聊天室背景、外觀設定、預設收合的進階外觀設定、恢復預設外觀、連線與資料。進階區保留外觀 JSON 匯出與匯入。舊網址搬移入口已移除，收藏及個人設定資料保留。設定頁已用 390 px Chrome 驗收，並實測面板底色按預設 99% 合成。
 
