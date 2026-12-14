@@ -169,9 +169,9 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
       return visible;
     }
   }
-  return {markRead(ids=null){
+  return {markRead(ids=null,digest=visible?.digest){
     if(reading){
-      if(!visible)return;
+      if(!visible||visible.digest!==digest)return;
       const seen=ids===null?null:new Set(ids);
       const snapshot=visible;
       if(!seen){indexJob?.abort.abort();indexJob=null;nextIndex=null;}

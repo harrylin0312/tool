@@ -18,7 +18,7 @@ execFileSync('sh',[join(root,'reader-v2/pack.sh'),site]);
 const stagedCount=readdirSync(join(site,'reader-v2/backgrounds')).length;
 assert.equal(stagedCount,25);
 assert.deepEqual(readFileSync(join(site,'snapshot-v2/protocol.mjs')),readFileSync(join(root,'snapshot-v2/protocol.mjs')));
-assert.deepEqual(readdirSync(join(site,'reader-v2')).sort(),['adapter.mjs','arrival-chain.mjs','arrivals.mjs','authenticity.mjs','backgrounds','bookmarks.mjs','cache.mjs','controller.mjs','deployment.mjs','history-attachment.mjs','history-loader.mjs','index.html','live-settings.mjs','live-transport.mjs','media-assets.mjs','media-attachment.mjs','media-reference.mjs','media-view.mjs','publication-proof.mjs','reaction-proof.mjs','reading.mjs','release-index.mjs','sw.js','ui.mjs']);
+assert.deepEqual(readdirSync(join(site,'reader-v2')).sort(),['adapter.mjs','appearance.css','appearance.mjs','arrival-chain.mjs','arrivals.mjs','authenticity.mjs','backgrounds','bookmarks.mjs','cache.mjs','controller.mjs','deployment.mjs','history-attachment.mjs','history-loader.mjs','index.html','live-settings.mjs','live-transport.mjs','media-assets.mjs','media-attachment.mjs','media-reference.mjs','media-view.mjs','publication-proof.mjs','reaction-proof.mjs','reader-corgi-180.png','reader-corgi-192.png','reader-corgi-32.png','reading.mjs','release-index.mjs','sw.js','ui.mjs']);
 execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost',
   '-addext','subjectAltName=IP:127.0.0.1','-keyout',join(temp,'key'),'-out',join(temp,'cert')],{stdio:'ignore'});
 chmodSync(join(temp,'key'),0o600);
@@ -55,6 +55,8 @@ const front=await start((req,res)=>{
   try{
     const file=path.endsWith('/')?path+'index.html':path;
     if(file.endsWith('.mjs')||file.endsWith('.js'))res.setHeader('Content-Type','text/javascript');
+    else if(file.endsWith('.css'))res.setHeader('Content-Type','text/css');
+    else if(file.endsWith('.png'))res.setHeader('Content-Type','image/png');
     else if(file.endsWith('.webp'))res.setHeader('Content-Type','image/webp');
     else if(file.endsWith('.json'))res.setHeader('Content-Type','application/json');
     else res.setHeader('Content-Type','text/html; charset=utf-8');
@@ -67,6 +69,7 @@ const id=(k,n)=>k+'_'+n.toString(16).padStart(64,'0');
 const legacySource='ab'.repeat(32);
 const malicious='<svg onload="window.qaXss=true"><a href="javascript:window.qaXss=true">測試</a></svg>';
 writeFileSync(join(site,'reader-v2/deployment.mjs'),`export const DATA_BASE = "${origin(data)}/snapshot/";
+export const REVIEWED_AVATARS={};
 export const SPECIAL_AUTHOR_IDS={"${dataset}":"${id('author',501)}"};
 export const LEGACY_BOOKMARK_SOURCES={"${dataset}":{sourceRef:"${legacySource}",storageKey:"qa-legacy"}};
 `);
@@ -88,7 +91,7 @@ function message(n,count) {
     thread_member:member?{message:m,thread_native:'2'}:null,
     translations:n%4===0||n===count?[]:[{message:m,original_version:'1',locale:'zh-Hant',text:translation}]}};
 }
-async function fixture(count,{mobile=false,compact=false}={}){
+async function fixture(count,{mobile=false,compact=false,reading=0}={}){
   const blocks=new Map();
   const store=(h,b)=>blocks.set(h,b);
   const records=Array.from({length:16},(_,n)=>({section:'object',value:{
@@ -105,7 +108,7 @@ async function fixture(count,{mobile=false,compact=false}={}){
     publishedAt:new Date().toISOString(),transitions:[{generation,revision:'1'}],checkpoint,deltas:[]};
   const heads=[await sealManifest(manifest,secret)];
   const versions=[manifest];
-  for(let i=1;i<=(mobile?1:3);i++){
+  for(let i=1;i<=(reading?2:mobile?1:3);i++){
     const revisions=mobile?[1,2,3].map(offset=>{
       const record=message(count+offset,count);
       record.value.object.data.sent_at=String(epoch+Math.floor(count/3)*163+offset*86400);
@@ -114,6 +117,22 @@ async function fixture(count,{mobile=false,compact=false}={}){
       if(offset===3)record.value.reply={child:record.value.object.id,target_native:String(count+1),preview:'引用第一則',evidence:'native'};
       return record;
     }):[message(count+i,count)];
+    if(reading){
+      const first=i===1?1:reading+1;
+      const last=i===1?reading:reading+1;
+      revisions.splice(0,revisions.length);
+      for(let j=first;j<=last;j++){
+        const record=message(count+j,count);
+        record.value.object.data.scope='1';
+        record.value.thread_member=null;
+        record.value.reply=j===last&&j!==1?{child:record.value.object.id,target_native:String(count+1),preview:'閱讀回歸引用',evidence:'native'}:null;
+        record.value.object.data.body='READING-QA-'+j+' 唯一測試記號';
+        record.value.object.data.sent_at=String(epoch+count*500+j*120);
+        record.value.translations=[];
+        if(reading>3&&j===1)record.value.object.data.type='2';
+        revisions.push(record);
+      }
+    }
     if(mobile){
       const edited=message(count-80,count);
       edited.value.object.version='2';
@@ -133,7 +152,7 @@ async function fixture(count,{mobile=false,compact=false}={}){
       nearAnchor.value.translations=[{message:nearAnchor.value.object.id,original_version:'1',locale:'zh-Hant',text:'UAT-NEAR-ANCHOR '.repeat(60)}];
       revisions.push(edited,backfill,translated,requoted,nearAnchor);
     }
-    const delta=await encryptSegment({...batch,mode:'delta',start:manifest.end,end:String(mobile?110:101+i),
+    const delta=await encryptSegment({...batch,mode:'delta',start:manifest.end,end:String(reading?101+reading+i-1:mobile?110:101+i),
       replace_legacy_and_mappings:false,records:revisions},dataset,secret,524288,store);
     manifest={...manifest,revision:String(i+1),end:delta.end,deltas:[...manifest.deltas,delta]};
     heads.push(await sealManifest(manifest,secret));
@@ -242,6 +261,10 @@ try{
     await page.locator('#latest').waitFor({state:'hidden'});
     report('STRESS','PASS',{initial,messages,peak,maxDrift,dom,duration,heap});
     await ctx.close();
+  }else if(suite==='reading'){
+    const {runReading}=await import('./reading-browser.mjs');
+    await runReading({browser,options,type,fixture,url,ready,renew,id,dataset,secret,indexes,report,
+      setRelease:value=>{release=value;},setBlockGate:value=>{blockGate=value;}});
   }else if(suite==='mobile-uat'){
     const {runMobileUat}=await import('./mobile-uat-browser.mjs');
     await runMobileUat({browser,options,type,fixture,url,ready,state,renew,id,dataset,secret,indexes,report,requests,

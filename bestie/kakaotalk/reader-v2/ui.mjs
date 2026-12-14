@@ -195,14 +195,24 @@ const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':
 function toast(t){clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,2200)}
 function renderMessage(m,cont=false){if(m.type==='system')return `<div class="system" id="m-${m.id}">${esc(m.o)}</div>`;const threadReply=!m.recalled&&!m.hasNativeReply&&m.thread?find(m.thread):null;const q=threadReply||(m.reply?find(m.reply):null);const quote=q?`<div class="quoteWrap"><button class="quote" data-jump="${q.id}" aria-label="跳轉至被回覆訊息"><div class="quoteTitle">${threadReply?'給 '+esc(name(q))+' 的留言':'↳ '+esc(m.replySource||'回覆')+' '+esc(name(q))}</div><div class="quoteOriginal">${esc(q.mediaRestricted?'原訊息暫不可用':m.replyPreview||q.o||labels[q.type]||'其他訊息')}</div>${q.t&&!q.recalled&&!q.mediaRestricted?`<div class="quoteTranslation">${q.translationSource?`<span class="muted">${esc(q.translationSource)} · </span>`:''}${esc(displayedTranslation(q.t))}</div>`:''}</button></div>`:'';const missingQuote=!q&&(m.replyNative||m.replyPreview)?`<div class="quoteWrap"><div class="quote"><div class="quoteTitle">↳ 原訊息暫不可用</div><div class="quoteOriginal">${esc(m.replyPreview||'')}</div></div></div>`:'';const content=m.recalled?`<div class="original muted">${esc(m.o)}</div>`:m.type==='text'?`<div class="original">${esc(m.o)}</div>${m.t?.trim()?`<div class="translation">${m.translationSource?`<span class="muted">${esc(m.translationSource)} · </span>`:''}${esc(displayedTranslation(m.t))}</div>`:''}`:`<div class="media${m.type==='sticker'?' stickerLabel':''}">${icon(labels[m.type]?m.type:'file')} ${esc(labels[m.type]||labels.unknown)}</div>${m.type==='image'||m.type==='video'?`<div class="nativeMedia" data-native-media="${m.id}"></div>`:''}`;const count=threadCounts.get(m.id)||0;return `<article class="msg${cont?' cont':''}" id="m-${m.id}">${cont?'<div class="avatarSpacer"></div>':avatar(m)}<div class="body">${cont?'':`<div class="author">${esc(name(m))}${m.historical?' <span class="muted">· 歷史紀錄</span>':''}</div>`}<div class="line"><div class="bubble${m.type==='sticker'&&!m.recalled&&!quote&&!missingQuote?' standaloneSticker':''}" data-message="${m.id}" tabindex="0" aria-label="${esc(name(m))} 的訊息，長按或按 Enter 開啟操作">${quote}${missingQuote}${content}<div class="nativeAssets" data-native-assets="${m.id}"></div></div><span class="time">${saved.has(m.id)?icon('saved'):''}${m.time}</span></div>${count&&!view?`<button class="thread" data-thread="${m.id}" aria-label="開啟討論串，${count} 則回覆">${icon('reply')} ${count}</button>`:''}<div class="reactionRow" data-native-assets="${m.id}"></div></div></article>`}
 const CHUNK=240, WINDOW_ROWS=3*CHUNK;
-let firstRow=0,lastRow=0,rows=[],mainAnchor=null,currentDigest=null,currentGeneration=null;
+let firstRow=0,lastRow=0,rows=[],rowPositions=new Map(),mainAnchor=null,currentDigest=null,currentGeneration=null;
 let unread=new Set(),unreadUnknown=false,divider=null,coldPosition=true,openingDigest=null;
-let lastScroll=0,readingUntil=0,layoutAnchor=null;
+let lastScroll=0,readingDown=false,layoutAnchor=null;
+const submittedRead=new Set();
+let submittedTail=null;
 function stopReading(){
-  readingUntil=0;
+  readingDown=false;
   lastScroll=stream.scrollTop;
 }
-function readingGesture(){coldPosition=false;readingUntil=performance.now()+1500;}
+function readingGesture(){
+  coldPosition=false;
+  let first;
+  for(const id of unread){if(!submittedRead.has(id)){first=id;break;}}
+  // An explicit jump past the boundary cannot bridge the unread gap.
+  // Passive input may arrive after the compositor has already moved the stream.
+  const start=rowPositions.get(layoutAnchor?.id??anchor()?.id);
+  readingDown=readingDown||!first||(start!==undefined&&start<=rowPositions.get(first));
+}
 function trackLayout(){
   layoutAnchor=anchor();
   lastScroll=stream.scrollTop;
@@ -251,8 +261,12 @@ function previousViewport(){
   return null;
 }
 window.addEventListener('pagehide',rememberViewport);
+document.addEventListener('visibilitychange',stopReading);
 const signatures=new WeakMap();
-function rowsForView(){return messages.filter(m=>view?m.thread===view&&m.id!==view:m.main)}
+function refreshRows(){
+  rows=messages.filter(m=>view?m.thread===view&&m.id!==view:m.main);
+  rowPositions=new Map(rows.map((m,i)=>[m.id,i]));
+}
 function anchor(){
   const top=stream.getBoundingClientRect().top;
   const nodes=stream.children;
@@ -270,7 +284,10 @@ function anchor(){
 function restoreAnchor(mark){
   if(!mark?.id)return;
   const el=document.getElementById('m-'+mark.id);
-  if(el)stream.scrollTop+=el.getBoundingClientRect().top-stream.getBoundingClientRect().top-mark.offset;
+  if(el){
+    const delta=el.getBoundingClientRect().top-stream.getBoundingClientRect().top-mark.offset;
+    if(Math.abs(delta)>=0.5)stream.scrollTop+=delta;
+  }
 }
 const formatDate=date=>date.replaceAll('-','/');
 function* entries(start,end,head=true){
@@ -352,7 +369,7 @@ function loadLater(){
   stream.append(suffix);lastRow=end;syncDivider();
 }
 function resetView(target=null,tail=null){
-  rows=rowsForView();
+  refreshRows();
   const index=target?rows.findIndex(m=>m.id===target):-1;
   const end=tail?rows.findIndex(m=>m.id===tail):-1;
   firstRow=view?0:index<0?Math.max(0,rows.length-CHUNK):Math.max(0,index-Math.floor(CHUNK/2));
@@ -362,6 +379,14 @@ function resetView(target=null,tail=null){
 }
 function nearEnd(){return stream.scrollHeight-stream.scrollTop-stream.clientHeight<=36}
 function atBottom(){return lastRow===rows.length&&nearEnd()}
+function atTrueBottom(){
+  return lastRow===rows.length&&stream.scrollHeight-stream.clientHeight-stream.scrollTop<=1&&
+    readingViewportBottom()>=stream.getBoundingClientRect().bottom-1;
+}
+function readingViewportBottom(){
+  const visual=window.visualViewport;
+  return Math.min(stream.getBoundingClientRect().bottom,visual?visual.offsetTop+visual.height:Infinity);
+}
 function syncDivider(){
   const id=!view&&unread.values().next().value;
   const next=id?document.getElementById('m-'+id):null;
@@ -389,10 +414,32 @@ function goBottom(){
   trackLayout();
   updateLatest();
 }
-function placeUnread(){
+function stopScrollMotion(){
+  stopReading();
+  const top=stream.scrollTop;
+  const oldOverflow=stream.style.overflowY;
+  // Detach the native scroll layer during one synchronous layout, then reposition.
+  stream.style.overflowY='hidden';
+  stream.scrollTo({top,behavior:'instant'});
+  void stream.offsetHeight;
+  stream.style.overflowY=oldOverflow;
+  stream.scrollTo({top,behavior:'instant'});
+}
+function placeUnread(fit=false){
   const first=unread.values().next().value;
   if(!first)return;
   resetView(first);
+  if(fit&&!unreadUnknown&&lastRow===rows.length){
+    const boundary=document.getElementById('m-'+first);
+    const tail=stream.lastElementChild;
+    const visibleHeight=readingViewportBottom()-stream.getBoundingClientRect().top;
+    const pad=parseFloat(getComputedStyle(stream).paddingBottom)||0;
+    if(boundary&&tail.getBoundingClientRect().bottom-boundary.getBoundingClientRect().top+pad<=visibleHeight+1){
+      goBottom();
+      if(atTrueBottom())submitRead();
+      return;
+    }
+  }
   restoreAnchor({id:first,offset:Math.min(100,stream.clientHeight/4)});
   stopReading();
   trackLayout();
@@ -455,7 +502,7 @@ function clearAppearanceControls(){
   panel.classList.remove('appearanceControlsPanel');
 }
 function closePanel(){active='';panel.hidden=true;clearAppearanceControls();document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed','false'))}
-function openPanel(p){resultLimit=120;closeMenu();active=p;panel.hidden=false;clearAppearanceControls();document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.panel===p)));$('#panelBack').hidden=true;$('#panelTitle').textContent={search:'搜尋',bookmark:'書籤',calendar:'日期跳轉',settings:'設定'}[p];if(p==='search'){person=null;pb.innerHTML=`<input class="field" id="query" type="search" aria-label="搜尋用戶或訊息" placeholder="搜尋用戶或訊息" value="${esc(query)}"><div id="results"></div>`;searchResults();$('#query').addEventListener('input',e=>{query=e.target.value;resultLimit=120;searchResults()})}else if(p==='bookmark')bookmarks();else if(p==='calendar')calendar();else settings()}
+function openPanel(p){stopReading();resultLimit=120;closeMenu();active=p;panel.hidden=false;clearAppearanceControls();document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.panel===p)));$('#panelBack').hidden=true;$('#panelTitle').textContent={search:'搜尋',bookmark:'書籤',calendar:'日期跳轉',settings:'設定'}[p];if(p==='search'){person=null;pb.innerHTML=`<input class="field" id="query" type="search" aria-label="搜尋用戶或訊息" placeholder="搜尋用戶或訊息" value="${esc(query)}"><div id="results"></div>`;searchResults();$('#query').addEventListener('input',e=>{query=e.target.value;resultLimit=120;searchResults()})}else if(p==='bookmark')bookmarks();else if(p==='calendar')calendar();else settings()}
 let resultLimit=120;
 function moreRows(count){return count>resultLimit?'<button class="action" data-more-results>顯示更多</button>':''}
 function searchResults(){const q=query.trim().normalize('NFKC').toLocaleLowerCase();const match=s=>String(s).normalize('NFKC').toLocaleLowerCase().includes(q);const people=q?Object.entries(authors).filter(([id,a])=>match(a.n)):[];const rows=messages.filter(m=>m.type!=='system'&&(person?m.a===person:q&&(match(m.o)||match(m.t)||match(localizedTranslation(m.t))))).sort(sort).reverse();$('#panelBack').hidden=!person;$('#panelTitle').textContent=person?authors[person].n:'搜尋';$('#query').hidden=!!person;$('#results').innerHTML=(!person&&people.length?`<div class="section">用戶 · ${people.length}</div>`+people.map(([id,a])=>`<div class="result">${avatar({a:id})}<button class="content" data-person="${id}">${esc(a.n)}<div class="sub">查看所有發言</div></button><button class="arrow" data-person="${id}" aria-label="查看發言">${icon('right')}</button></div>`).join(''):'')+`<div class="section">${person?'所有發言':'訊息'} · ${rows.length}</div>`+(rows.length?rows.slice(0,resultLimit).map(m=>result(m)).join('')+moreRows(rows.length):`<div class="empty">${q?'沒有符合的訊息':'輸入人名或原文／翻譯關鍵字'}</div>`)}
@@ -559,25 +606,48 @@ document.addEventListener('pointerup',e=>{if(holdPointer===e.pointerId){holdPoin
 document.addEventListener('pointercancel',e=>{if(holdPointer===e.pointerId)holdPointer=null},{capture:true});
 document.addEventListener('click',e=>{if(suppressRelease>performance.now()&&(e.detail!==0||e.pointerType==='touch')){suppressRelease=0;e.preventDefault();e.stopImmediatePropagation()}},{capture:true});
 stream.addEventListener('pointerdown' ,e=>{const b=e.target.closest('[data-message]');if(!b||e.target.closest('dialog,button:not([data-media-trigger])')||!e.isPrimary||e.button!==0){cancelPress();return}cancelPress();press={x:e.clientX,y:e.clientY,id:b.dataset.message,pointer:e.pointerId};timer=setTimeout(()=>{if(press){holdPointer=press.pointer;showMenu(press.id,press.x,press.y);cancelPress()}},500)});stream.addEventListener('pointermove',e=>{if(press&&e.pointerId===press.pointer&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)cancelPress()});['pointerup','pointercancel','pointerleave'].forEach(n=>stream.addEventListener(n,cancelPress));
-function readVisibleUnread(){
-  if(view||active||ctx||document.hidden||!unread.size)return;
-  const bounds=stream.getBoundingClientRect(),seen=[];
+function submitRead(ids=null){
+  const digest=currentDigest;
+  if(submittedTail===digest)return;
+  if(ids===null)submittedTail=digest;
+  else for(const id of ids)submittedRead.add(id);
+  Promise.resolve(reader.markRead(ids,digest)).catch(()=>{}).finally(()=>{
+    if(ids===null){if(submittedTail===digest)submittedTail=null;}
+    else for(const id of ids)submittedRead.delete(id);
+  });
+}
+function advanceReading(){
+  if(!readingDown||view||active||ctx||document.hidden||document.querySelector('dialog[open]'))return;
+  if(atTrueBottom()&&unread.size){
+    submitRead();
+    return;
+  }
+  if(!unread.size)return;
+  const bottom=readingViewportBottom(),nodes=stream.children;
+  let low=0,high=nodes.length;
+  while(low<high){
+    const mid=(low+high)>>1;
+    if(nodes[mid].getBoundingClientRect().bottom<=bottom+0.5)low=mid+1;else high=mid;
+  }
+  let through=-1;
+  for(let i=low-1;i>=0;i--){
+    const id=nodes[i].id;
+    if(id.startsWith('m-')){through=rowPositions.get(id.slice(2));break;}
+  }
+  if(through<0)return;
+  const seen=[];
   for(const id of unread){
-    const el=document.getElementById('m-'+id);
-    if(!el)continue;
-    const rect=el.getBoundingClientRect();
-    if(Math.min(bounds.bottom,rect.bottom)-Math.max(bounds.top,rect.top)>=Math.min(30,rect.height))seen.push(id);
+    const position=rowPositions.get(id);
+    if(position===undefined||position>through)break;
+    if(!submittedRead.has(id))seen.push(id);
   }
-  if(seen.length){
-    for(const id of seen)unread.delete(id);
-    void reader.markRead(seen);
-  }
+  if(seen.length)submitRead(seen);
 }
 function directionalReading(down){
   if(!down){coldPosition=false;stopReading();return;}
   readingGesture();
-  // At the true end a downward gesture may produce no scroll event.
-  if(lastRow===rows.length&&stream.scrollHeight-stream.clientHeight-stream.scrollTop<=1)readVisibleUnread();
+  // A downward gesture at the true end may produce no scroll event.
+  if(atTrueBottom())advanceReading();
 }
 stream.addEventListener('wheel',e=>{
   if(e.isTrusted&&!e.ctrlKey&&!e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX))directionalReading(e.deltaY>0);
@@ -600,23 +670,33 @@ for(const type of ['touchend','touchcancel']){
   stream.addEventListener(type,e=>{if(e.isTrusted)touchPoint=null;},{passive:true});
 }
 stream.addEventListener('keydown',e=>{
-  if(e.isTrusted&&['ArrowDown','PageDown','End',' '].includes(e.key)&&!e.target.closest('[data-message],button'))readingGesture();
+  if(!e.isTrusted||e.target.closest('[data-message],button'))return;
+  if(['ArrowDown','PageDown','End',' '].includes(e.key)&&!e.shiftKey)directionalReading(true);
+  if(['ArrowUp','PageUp','Home'].includes(e.key)||e.key===' '&&e.shiftKey)directionalReading(false);
 });
 stream.addEventListener('scroll',()=>{
   cancelPress();
   if(!view){
     const down=lastScroll>=0&&stream.scrollTop>lastScroll&&stream.scrollTop<=stream.scrollHeight-stream.clientHeight+1;
-    if(down&&performance.now()<readingUntil)readVisibleUnread();
+    if(down)advanceReading();
     if(firstRow>0&&stream.scrollTop<120)loadEarlier(Math.max(0,firstRow-CHUNK));
-    else if(lastRow<rows.length&&stream.scrollHeight-stream.scrollTop-stream.clientHeight<120)loadLater();
+    else if(lastRow<rows.length&&stream.scrollHeight-stream.scrollTop-stream.clientHeight<stream.clientHeight*2)loadLater();
   }
   trackLayout();updateLatest();queueViewportSave();
 },{passive:true});stream.addEventListener('contextmenu',e=>{const b=e.target.closest('[data-message]');if(b&&!e.target.closest('dialog,button:not([data-media-trigger])')){e.preventDefault();cancelPress();showMenu(b.dataset.message,e.clientX,e.clientY)}});stream.addEventListener('keydown',e=>{const b=e.target.closest('[data-message]');if(b&&e.target===b&&['Enter',' ','ContextMenu'].includes(e.key)){e.preventDefault();const r=b.getBoundingClientRect();showMenu(b.dataset.message,r.left,r.bottom)}});
 async function copy(t){try{await navigator.clipboard.writeText(t);toast('已複製')}catch{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch{}a.remove();toast(ok?'已複製':'此瀏覽器不允許剪貼簿操作')}}
-for(const b of document.querySelectorAll('[data-panel]')){b.innerHTML=icon(b.dataset.panel);b.setAttribute('aria-pressed','false');b.onclick=()=>active===b.dataset.panel?closePanel():openPanel(b.dataset.panel)}$('#backThread').innerHTML=icon('left');$('#backThread').onclick=returnMain;$('#panelClose').innerHTML=icon('close');$('#panelClose').onclick=closePanel;$('#panelBack').innerHTML=icon('left');$('#panelBack').onclick=()=>{person=null;searchResults()};$('#shade').onclick=closeMenu;latest.onclick=()=>{
+for(const b of document.querySelectorAll('[data-panel]')){b.innerHTML=icon(b.dataset.panel);b.setAttribute('aria-pressed','false');b.onclick=()=>active===b.dataset.panel?closePanel():openPanel(b.dataset.panel)}$('#backThread').innerHTML=icon('left');$('#backThread').onclick=returnMain;$('#panelClose').innerHTML=icon('close');$('#panelClose').onclick=closePanel;$('#panelBack').innerHTML=icon('left');$('#panelBack').onclick=()=>{person=null;searchResults()};$('#shade').onclick=closeMenu;
+latest.addEventListener('pointerdown',event=>{
+  if(event.isPrimary&&event.button===0)stopScrollMotion();
+});
+latest.onclick=()=>{
   coldPosition=false;
-  goBottom();
-  if(atBottom())void reader?.markRead();
+  stopScrollMotion();
+  if(unread.size)placeUnread(true);
+  else{
+    goBottom();
+    if(unreadUnknown&&atTrueBottom())submitRead();
+  }
   rememberViewport();
 };
 $('#retryLoad').onclick=()=>reader?.refresh({offline:!navigator.onLine});
@@ -718,10 +798,10 @@ function applyReaderState({phase,visible,recovery,percent,media,digest}){
     $('#status').textContent=`${threadCounts.get(view)??0} 則回覆`;
   }
   if(first){const last=messages.filter(m=>m.main&&m.d).at(-1);if(last){selectedDay=last.d;month=last.d.slice(0,7);}}
-  rows=rowsForView();
+  refreshRows();
   const preserved=loaded?rows.findIndex(m=>m.id===loaded):-1;
   let mark=prior;
-  const positions=new Map(rows.map((m,i)=>[m.id,i]));
+  const positions=rowPositions;
   if(mark&&!positions.has(mark.id)){
     const index=previousRows.findIndex(m=>m.id===mark.id);
     for(let distance=1;index>=0&&distance<previousRows.length;distance++){
@@ -732,7 +812,7 @@ function applyReaderState({phase,visible,recovery,percent,media,digest}){
   const anchorIndex=positions.get(mark?.id)??-1;
   unread=new Set(visible.unread);
   unreadUnknown=visible.unreadUnknown;
-  stopReading();
+  if(first||switched)stopReading();
   if(first||(switched&&preserved<0&&anchorIndex<0)){
     if(resume&&rows.some(row=>row.id===resume.mark.id)){
       coldPosition=false;
