@@ -30,3 +30,19 @@
 2. 以既有授權來源定點核對兩張圖片的發送時間，在 App 內使用原生搜尋導航至鄰近訊息，再確認貼圖實際可見。第一件先記錄聊天室開啟後的快取，第二件記錄導航前和畫面後的時間戳。
 3. 只針對本輪新增或變更的一般檔案，按媒體 magic 和上限 2 MiB 讀取。比對前後 inode、size、mtime 與 ctime，確保雜湊期間未改動，再對固定 CDN 樣本做全檔位元組比對。正常 CFNetwork `Cache.db` 和 WAL 在原檔狀態穩定時複製到私有隔離目錄，僅從副本查 `cfurl_cache_response.request_key`、`cfurl_cache_receiver_data.isDataOnFS` 和外部檔案參照。未解析外部快取的不明區段。
 4. 關閉研究開啟的聊天室視窗，恢復原生聊天列表，原 App 程序持續運行。操作走 KakaoTalk 平常的查看流程，App 可自行更新已讀或一般快取。正式程式、簽署、系統權限及資料結構沒有調整。結束後 Capture 仍可擷取，Repository 就緒，本機可信發布 8044。快取副本清除；私人聊天、原生快取副本、螢幕畫面與搜尋內容均不入 Git。
+
+## 原生轉換邊界
+
+本輪只讀取已安裝 macOS KakaoTalk 26.10.0 的 arm64 Mach-O。把 ObjC class list、relative method entry、selector reference 與直接呼叫點交叉對應，限定在收到的貼圖快取、動態圖像初始化與標準 WebP 解碼三段。讀取的是磁碟上的執行檔，沒有附掛、啟動或變更程序。
+
+| 路徑 | 可核對的實作證據 |
+| --- | --- |
+| 既有貼圖快取到動態圖像 | `DTResourceManager` 的 `cachedEmoticonWithItemName:needAsync:completion:` 路徑先取快取資料，存在呼叫 `decryptData:withKey:` 的分支，再初始化 `KDIAnimatedImage`。這是實際呼叫點，可確認原生貼圖路徑有以金鑰解密的階段。 |
+| 動態縮小表情到圖像 | 同一資源管理類別的動態縮小表情快取路徑也在圖像初始化前呼叫 `decryptData:withKey:`。這表明該階段並非只出現在單一貼圖 UI。這次未把某個聊天室 Reaction 代碼對到此分支。 |
+| 動態圖像到標準 WebP | `KDIAnimatedImage` 的 WebP 載入方法依輸入資料的 bytes 和 length 呼叫 `WebPDemuxInternal`。後續逐幀路徑呼叫 `WebPDemuxGetFrame` 和 `WebPDemuxNextFrame`。標準 libwebp 位於前處理之後。 |
+
+上一輪的原生顯示及快取證據，加上這次找到的解密呼叫，能將問題定位在 KakaoTalk 的資源處理層，與假設「只要補上標準 RIFF 檔頭」不符。靜態呼叫資訊無法證明兩張指定貼圖各自執行了哪個條件分支、哪些位元組受保護或完整封裝規格。此研究在辨認出以金鑰解密的路徑後結束對該封裝的相容性分析。沒有可公開使用的解碼入口、格式規格或匯出介面可供獨立 PoC。可用的相容性來源是有正式使用依據的標準素材或官方支援的匯出。
+
+評估過的替代路徑有 Apple Instruments 呼叫樹、靜態 Mach-O 歸因、以及使用官方輸入的獨立 PoC。呼叫樹可能補足指定樣本的條件覆蓋，但只能看到取樣呼叫，不能提供資料格式，且正式 App 的簽章未開啟 `get-task-allow`，本輪沒有附掛。靜態方法已回答是否存在解密階段。獨立 PoC 的前提是官方允許的、可驗證的輸入與格式，在取得前沒有進行。 [Apple 呼叫樹](https://developer.apple.com/documentation/xcode/analyzing-cpu-profiles-with-call-tree-views)
+
+重現時可在唯讀副本上用 `otool -arch arm64 -ov` 解析類別及 selector slot，再以 `otool -arch arm64 -v -s __TEXT __objc_stubs` 對應 selector 用於哪個直接呼叫，最後用 `llvm-objdump` 核對上述函式範圍內的呼叫順序。查核範圍停在函式名稱和資料進入階段，未擷取參數、素材或執行期資料。正式 Reader、KakaoTalk 與 Capture 均沿用既有版本。
