@@ -1,3 +1,4 @@
+import {loadMediaPolicy} from './media-policy.mjs';
 import {reactionLive} from './reaction-live.mjs';
 import {adapt} from '../reader-v2/adapter.mjs';
 import {projection} from '../snapshot-v2/protocol.mjs';
@@ -39,6 +40,13 @@ async function main(){
   check(/^[a-f0-9]{64}$/.test(secret),'Invalid Reader key');
   const release=releases(root,publisher,secret,key,{historyAttachments:config.historyAttachments===true,mediaReferences:config.mediaReferences===true});
   await release.recover();
+  const managedMediaPolicy=config.managedMediaPolicy===true;
+  check(!managedMediaPolicy||config.mediaReferences===true&&config.repo===publisher.repo&&
+    (config.witness??null)===(publisher.witness??null)&&
+    (publisher.p5Proof===true||release.current?.published.version===2),
+    'Managed media requires references and proof v2');
+  const mediaPolicyPath=join(root,'media-approved.json');
+  let policyPoint=null,mediaPolicyHealth=null;
   let translationBusy=false;
   const clientSet=new Set();
   let lastCapture=null,lastPublish=null,lastTranslation=null,remainingTranslations=null;
@@ -58,7 +66,7 @@ async function main(){
         !ready?'source-stale':repository!=='ready'?'repository-unconfirmed':'ready',
       capture:externalCapture?(ready?'external-ready':'external-stale'):lastCapture,
       publish:lastPublish,translation:lastTranslation,remainingTranslations,
-      backup:config.backupURL?'configured':'not-configured',reaction:reactionHealth};
+      backup:config.backupURL?'configured':'not-configured',reaction:reactionHealth,mediaPolicy:mediaPolicyHealth};
   };
   const notify=()=>{
     const mark=performance.now();
@@ -170,6 +178,21 @@ async function main(){
       if(probe)writeProbe={state:repository,at:new Date().toISOString()};
       if(repository!=='ready')throw Error('Repository is not ready');
       lastSuccessfulCaptureAt=state.lastSuccessfulCaptureAt;
+      let managed=null;
+      if(managedMediaPolicy){
+        const observed=loadMediaPolicy(mediaPolicyPath,publisher.dataset);
+        if(policyPoint?.digest!==observed.digest||policyPoint.generation!==state.generation){
+          policyPoint={...await python('media-policy',publisher.dataset,observed.digest),digest:observed.digest};
+        }
+        mediaPolicyHealth={state:observed.state,witnessedEnd:policyPoint.end,
+          published:current?.generation===policyPoint.generation&&BigInt(current.end)>=BigInt(policyPoint.end)};
+        if(policyPoint.generation!==state.generation)return;
+        if(BigInt(state.end)<BigInt(policyPoint.end)){
+          state.end=policyPoint.end;
+          state.historicalOnly=false;
+        }
+        managed={...observed,...policyPoint};
+      }
       if(current?.generation===state.generation&&current.end===state.end){
         unpublishedSince=null;
         historicalSince=null;
@@ -180,7 +203,7 @@ async function main(){
         if(performance.now()-historicalSince<25000)return;
       }
       unpublishedSince??=Date.now();
-      if(await release.publish(state.generation)){
+      if(await release.publish(state.generation,managed)){
         const {revision,end}=release.current.manifest;
         lastPublish='ready';
         historicalSince=null;
@@ -240,8 +263,12 @@ async function main(){
       const encrypted=path?.match(/^\/reader-v2\/data\/(blocks\/[a-f0-9]{64}|history-attachments\/[a-f0-9]{64}\.json|(?:events|signatures)\/[a-f0-9]{64}\.bin)$/);
       if(encrypted){file=join(publisher.dest,encrypted[1]);type='application/octet-stream';}
       else if(path==='/reader-v2/'||path==='/reader-v2/index.html'){file=join(assets,'reader-v2/index.html');type='text/html; charset=utf-8';}
-      else if(/^\/(?:reader-v2\/(?:ui|deployment|controller|adapter|history-attachment|history-loader|arrivals|reading|bookmarks|cache|authenticity|live-transport|release-index|publication-proof|arrival-chain|media-reference|media-attachment|media-view|media-assets|reaction-proof)\.mjs|reader-v2\/sw\.js|snapshot-v2\/protocol\.mjs)$/.test(path)){
+      else if(/^\/(?:reader-v2\/(?:ui|appearance|deployment|controller|adapter|history-attachment|history-loader|arrivals|reading|bookmarks|cache|authenticity|live-transport|release-index|publication-proof|arrival-chain|media-reference|media-attachment|media-view|media-assets|reaction-proof)\.mjs|reader-v2\/sw\.js|snapshot-v2\/protocol\.mjs)$/.test(path)){
         file=join(assets,path);type='text/javascript';
+      }else if(path==='/reader-v2/appearance.css'){
+        file=join(assets,path);type='text/css';
+      }else if(/^\/reader-v2\/reader-corgi-(?:32|180|192)\.png$/.test(path)){
+        file=join(assets,path);type='image/png';
       } else if(/^\/reader-v2\/backgrounds\/(manifest\.json|bg-(?:0[1-9]|1[0-2])(?:-thumb)?\.webp)$/.test(path)){
         file=join(assets,path);type=path.endsWith('.json')?'application/json':'image/webp';
       }

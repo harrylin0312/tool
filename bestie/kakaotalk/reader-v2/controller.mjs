@@ -31,20 +31,18 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
     })();
   }
   function refreshMedia(snapshot,primary){
-    if(!primary){
-      mediaJob=null;
-      onState({phase:'media',digest:snapshot.digest,media:null});
-      return;
-    }
-    const load=snapshot.arrivalIndex?.loadMedia;
+    const load=primary?snapshot.arrivalIndex?.loadMedia:null;
     if(!load||!source.block){
+      mediaJob?.abort.abort();
       mediaJob=null;
       onState({phase:'media',digest:snapshot.digest,media:null});
       return;
     }
     if(mediaJob?.digest===snapshot.digest)return;
-    const job=mediaJob={digest:snapshot.digest};
-    void load(source.block).then(media=>{
+    mediaJob?.abort.abort();
+    const job=mediaJob={digest:snapshot.digest,abort:new AbortController()};
+    const signal=AbortSignal.any([job.abort.signal,AbortSignal.timeout(3000)]);
+    void load((hash,length)=>source.block(hash,length,signal)).then(media=>{
       if(mediaJob===job&&visible?.digest===job.digest)onState({phase:'media',digest:job.digest,media});
     }).catch(()=>{
       if(mediaJob!==job||visible?.digest!==job.digest)return;
@@ -164,6 +162,7 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
       refreshMedia(snapshot,!offline&&result.primary===true);
       return visible;
     }catch(error){
+      mediaJob?.abort.abort();
       mediaJob=null;
       if(visible)visible={...visible,state:'retained'};
       onState({phase:'error',visible,recovery:error instanceof CacheAuthenticationError?error.recovery:undefined});

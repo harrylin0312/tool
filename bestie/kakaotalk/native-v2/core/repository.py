@@ -521,7 +521,7 @@ class Repository:
                         replace_legacy = True
                     elif row["kind"] == "translation.completed":
                         selected.add(json.loads(row["change"])["message_id"])
-                    else:
+                    elif row["kind"] != "media.policy.changed":
                         selected.add(row["object_id"])
             view = self._projection() if selected != set() or replace_legacy else {
                 name: [] for name in ("objects", "replies", "thread_members", "translations")

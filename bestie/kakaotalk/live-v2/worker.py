@@ -182,6 +182,30 @@ def show(value):
     print(json.dumps(value), flush=True)
 
 
+def media_policy_point(repo, dataset, digest):
+    """Witness a local approval change without creating a source object."""
+    if not re.fullmatch(r"[a-f0-9]{32}", dataset) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError("Invalid media policy identity")
+
+    def read():
+        return repo.db.execute("""SELECT seq, version, json_extract(change,'$.fingerprint') AS fingerprint
+            FROM events WHERE generation=? AND object_id=? AND kind='media.policy.changed'
+            ORDER BY seq DESC LIMIT 1""", (repo.generation, dataset)).fetchone()
+
+    with repo.transaction():
+        event = read()
+        if event and event["fingerprint"] == digest:
+            return {"generation": repo.generation, "end": str(event["seq"])}
+    # Re-read under the same write lock used by capture and translation.
+    with repo.transaction(write=True):
+        event = read()
+        if not event or event["fingerprint"] != digest:
+            repo.emit("media.policy.changed", dataset, event["version"] + 1 if event else 1,
+                      {"fingerprint": digest})
+            event = read()
+        return {"generation": repo.generation, "end": str(event["seq"])}
+
+
 def main(mode, directory, previous_generation=None, previous_end=None):
     root = Path(directory)
     config = json.loads((root / "settings.json").read_text())
@@ -195,6 +219,12 @@ def main(mode, directory, previous_generation=None, previous_end=None):
                     shutil.rmtree(path)
             reaction_output = root / "reaction-observation.json" if config.get("observeReactions") is True else None
             show(capture(staging, config, reaction_output))
+        return
+    if mode == "media-policy":
+        if config.get("managedMediaPolicy") is not True or config.get("mediaReferences") is not True:
+            raise ValueError("Managed media policy is disabled")
+        with Repository(config["repo"], witness=config.get("witness")) as repo:
+            show(media_policy_point(repo, previous_generation or "", previous_end or ""))
         return
     if mode in ("watermark", "check-write"):
         try:

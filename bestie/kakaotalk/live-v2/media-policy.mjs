@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {closeSync,constants,fstatSync,openSync,readSync} from 'node:fs';
 import {check} from '../snapshot-v2/protocol.mjs';
 
 const messageId=value=>typeof value==='string'&&/^message_[a-f0-9]{64}$/.test(value);
@@ -22,6 +24,35 @@ export function readMediaPolicy(value,dataset){
     typeof rule.revoked==='boolean'),'Invalid media rule');
   return {allow:new Set(value.ids),exclude:new Set(excluded),rules,
     source:scoped?{room:value.room,link:value.link}:null};
+}
+
+// A single bounded read of the private, atomically replaced operating policy.
+export function loadMediaPolicy(path,dataset){
+  let fd;
+  try{
+    fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+    const stat=fstatSync(fd),limit=64*1024;
+    check(stat.isFile()&&stat.uid===process.getuid()&&(stat.mode&0o777)===0o600&&stat.size<=limit,
+      'Expected a bounded private media approval file');
+    const bytes=Buffer.alloc(stat.size+1);
+    let offset=0,length;
+    while(offset<bytes.length&&(length=readSync(fd,bytes,offset,bytes.length-offset))>0)offset+=length;
+    check(offset===stat.size,'Media policy changed while reading');
+    const policy=readMediaPolicy(JSON.parse(bytes.subarray(0,offset).toString('utf8')),dataset);
+    const rules=[...new Set(policy.rules.map(rule=>JSON.stringify([
+      rule.author,[...new Set(rule.kinds)].sort(),rule.from,rule.until,rule.revoked,
+    ])))].sort();
+    return mediaPolicyState(dataset,'ready',policy,[
+      [...policy.allow].sort(),[...policy.exclude].sort(),policy.source,rules,
+    ]);
+  }catch(error){
+    return mediaPolicyState(dataset,error.code==='ENOENT'?'missing':'invalid',null,null);
+  }finally{if(fd!==undefined)closeSync(fd);}
+}
+
+function mediaPolicyState(dataset,state,policy,canonical){
+  const digest=createHash('sha256').update(JSON.stringify(['kakao-media-policy-v1',dataset,canonical])).digest('hex');
+  return {state,policy,digest};
 }
 
 function matches(rule,row){

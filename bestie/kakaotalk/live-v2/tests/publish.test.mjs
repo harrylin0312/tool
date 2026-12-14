@@ -362,3 +362,122 @@ test('approved media is published as an independent signed block and mirrored',a
   assert.equal(await publisher.publish(current.manifest.generation),true);
   assert.equal(publisher.current.published.media,null);
 });
+
+test('witnesses policy-only grants and revocations, recovers after restart and mirrors the new proof',async t=>{
+  const dir=mkdtempSync('/tmp/kakao-live-media-policy-');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const repo=join(dir,'p2.sqlite'),state=join(dir,'state'),config=join(dir,'config.json');
+  const read=name=>readFileSync(join(state,name));
+  exec('python3',fixture,repo,'initial','0');
+  exec('python3',fixture,repo,'media','0');
+  writeFileSync(config,JSON.stringify({repo,mediaReferences:true,managedMediaPolicy:true}));
+  exec('node',manage,'init',state,config);
+  const cfg={...JSON.parse(read('publisher/config.json')),p5Proof:true};
+  writeFileSync(join(state,'publisher/config.json'),JSON.stringify(cfg));
+  const policyFile=join(state,'media-approved.json');
+  const once=()=>exec('node',manage,'once',state);
+  const key=createPrivateKey(read('publisher.pem')),secret=read('reader.key').toString().trim();
+  const publisher=releases(state,cfg,secret,key,{mediaReferences:true});
+  const latest=async()=>{await publisher.recover();return publisher.current;};
+  once();
+  const start=await latest(),dataset=cfg.dataset;
+  assert.equal(start.published.media,null);
+  const {adapt}=await import('../../reader-v2/adapter.mjs');
+  const {projection,freshness}=await import('../../snapshot-v2/protocol.mjs');
+  const [photo,video]=adapt(projection(start.view)).messages.filter(row=>['image','video'].includes(row.type));
+  const rules=[{author:photo.a,kinds:['image','video'],from:1795840000,until:null,revoked:false}];
+  const policy={dataset,room:'10',link:'20',ids:[],rules};
+  const write=value=>writeFileSync(policyFile,JSON.stringify(value),{mode:0o600});
+
+  write(policy);
+  once();
+  const granted=await latest();
+  assert.equal(BigInt(granted.manifest.end),BigInt(start.manifest.end)+1n);
+  assert.deepEqual(granted.published.index.events,start.published.index.events);
+  assert.deepEqual([...await granted.published.loadMedia()].map(([id,record])=>[id,record.kind]).sort(),
+    [[photo.id,'image'],[video.id,'video']].sort());
+  freshness(start.manifest,granted.manifest,start.digest,granted.digest);
+
+  write({...policy,rules:[{...rules[0],kinds:['video','image']}]});
+  once();
+  assert.equal((await latest()).digest,granted.digest);
+  const pin=JSON.parse(read('trust.json'));
+  const {createReader}=await import('../../reader-v2/controller.mjs');
+  const {readReleaseIndex}=await import('../../reader-v2/release-index.mjs');
+  const {hex}=await import('../../snapshot-v2/protocol.mjs');
+  const block=hash=>read('encrypted/blocks/'+hash);
+  const network={manifest:()=>read('live-head.json'),block,
+    proof:digest=>({index:read('encrypted/events/'+digest+'.bin'),
+      signature:hex(read('encrypted/signatures/'+digest+'.bin'))})};
+  const cache={record:null,async load(){return this.record;},
+    async commit(_dataset,_before,record){this.record=structuredClone(record);}};
+  const readerOptions={dataset,secret,cache,
+    authenticate:async(snapshot,proof)=>{
+      const verified=await readReleaseIndex(pin,secret,snapshot,proof,block,{readMedia:false});
+      return {...verified.index,proofVersion:verified.version,loadMedia:verified.loadMedia};
+    }};
+  let nextMedia;
+  const reader=createReader({...readerOptions,source:network,onState(event){
+    if(event.phase==='media')nextMedia?.(event.media);
+  }});
+  const refreshMedia=async()=>{
+    const result=Promise.withResolvers();
+    nextMedia=result.resolve;
+    const updated=await reader.refresh();
+    return {updated,media:await result.promise};
+  };
+  const online=await refreshMedia();
+  assert.equal(online.media.size,2);
+  assert.equal(online.updated.revision,granted.manifest.revision);
+  const worker=fileURLToPath(new URL('../worker.py',import.meta.url));
+  const {loadMediaPolicy}=await import('../media-policy.mjs');
+  // Leave a valid P3 envelope staged under an older policy to exercise restart/supersession.
+  const intermediate={...policy,exclude:[photo.id]};
+  write(intermediate);
+  exec('python3',worker,'media-policy',state,dataset,loadMediaPolicy(policyFile,dataset).digest);
+  const staged=await run(join(state,'publisher'),cfg,secret,{command:'publish',trigger:'manual'});
+  assert.equal(staged.published,true);
+  const stagedDigest=await sha(read('encrypted/manifest.json'));
+  assert.equal((await latest()).digest,granted.digest);
+
+  write({...policy,ids:[photo.id],rules:[{...rules[0],revoked:true}]});
+  once();
+  const revoked=await latest();
+  assert.notEqual(revoked.digest,stagedDigest);
+  assert.equal(existsSync(join(state,'encrypted/signatures',stagedDigest+'.bin')),false);
+  assert.equal(BigInt(revoked.manifest.end),BigInt(granted.manifest.end)+2n);
+  assert.deepEqual(revoked.published.index.events,granted.published.index.events);
+  assert.equal(revoked.published.media,null);
+  assert.throws(()=>freshness(revoked.manifest,granted.manifest,revoked.digest,granted.digest),/stale/i);
+
+  const removed=await refreshMedia();
+  assert.equal(removed.updated.revision,revoked.manifest.revision);
+  assert.equal(removed.media,null);
+
+  const {backup}=await import('../backup.mjs');
+  const target=join(dir,'mirror');
+  assert.equal((await backup(state,cfg,secret,pin,'backup-export',target)).exported,revoked.manifest.revision);
+  assert.equal(await sha(readFileSync(join(target,'manifest.json'))),revoked.digest);
+  const proof={index:readFileSync(join(target,'events',revoked.digest+'.bin')),
+    signature:readFileSync(join(target,'signatures',revoked.digest+'.bin')).toString('hex')};
+  assert.equal((await readReleaseIndex(pin,secret,revoked,proof,
+    hash=>readFileSync(join(target,'blocks',hash)))).media,null);
+
+  const backupReader=createReader({...readerOptions,cache:{...cache,record:null},
+    source:{manifest:()=>{throw Error('primary offline');}},fallback:{
+      manifest:()=>readFileSync(join(target,'manifest.json')),proof:()=>proof,
+      block:hash=>readFileSync(join(target,'blocks',hash)),
+    },onState(event){if(event.phase==='media')assert.equal(event.media,null);}});
+  assert.equal((await backupReader.refresh()).revision,revoked.manifest.revision);
+
+  write(policy);
+  once();
+  assert.ok((await latest()).published.media);
+  writeFileSync(policyFile,'{ malformed');
+  once();
+  const safe=await latest();
+  assert.equal(safe.published.media,null);
+  rmSync(policyFile);
+  once();
+  assert.equal((await latest()).digest,safe.digest);
+});

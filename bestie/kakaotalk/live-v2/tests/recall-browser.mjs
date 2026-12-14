@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
@@ -50,7 +50,7 @@ with Repository(sys.argv[2], initialize=True, witness=sys.argv[3]) as repo:
     const manage=(op,...args)=>execFileSync('node',[join(product,'live-v2/manage.mjs'),op,state,...args],
         {encoding:'utf8',env,stdio:['ignore','pipe','pipe']}).trim();
     manage('init',plan);
-    for(const [name,patch] of [['publisher/config.json',{p5Proof:true}],['settings.json',{mediaReferences:true}]]){
+    for(const [name,patch] of [['publisher/config.json',{p5Proof:true}],['settings.json',{mediaReferences:true,managedMediaPolicy:true}]]){
       const file=join(state,name);
       writeFileSync(file,JSON.stringify({...JSON.parse(readFileSync(file)),...patch}));
     }
@@ -142,6 +142,18 @@ with Repository(sys.argv[2],witness=sys.argv[3]) as repo:
     assert.equal(cdn.filter(path=>path==='/test-original').length,1);
     assert.ok(await video.evaluate((el,time)=>el.isConnected&&!el.paused&&el.currentTime>=time,beforeTime));
     await page.getByRole('button',{name:'關閉'}).click();
+    const policy=join(state,'media-approved.json'),nextPolicy=policy+'.next';
+    writeFileSync(nextPolicy,JSON.stringify({dataset,ids:[ids.media,ids.video],exclude:[ids.video]}),{mode:0o600});
+    const beforeRevoke=readFileSync(join(state,'live-head.json'));
+    renameSync(nextPolicy,policy);
+    for(let attempt=0;readFileSync(join(state,'live-head.json')).equals(beforeRevoke);attempt++){
+        assert.ok(attempt<50,'Policy alone did not publish the next trusted fixture revision');
+        await delay(100);
+    }
+    await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await article(ids.video).locator('video').waitFor({state:'detached',timeout:10000});
+    await article(ids.media).getByRole('button',{name:'查看原圖 1'}).waitFor();
+    assert.equal(await video.evaluate(el=>el.paused&&!el.hasAttribute('src')),true);
     assert.equal(await article(ids.root).locator('.original').textContent(),'這則訊息已收回');
     assert.equal(await article(ids.root).locator('.translation').count(),0);
     assert.equal(await article(ids.child).locator('.quoteOriginal').textContent(),'這則訊息已收回');
@@ -156,7 +168,7 @@ with Repository(sys.argv[2],witness=sys.argv[3]) as repo:
     await article(ids.child).locator('.quoteOriginal').waitFor();
     assert.equal(await article(ids.child).locator('.quoteOriginal').textContent(),'這則訊息已收回');
     console.log(JSON.stringify({fixture:true,originalHidden:true,translationHidden:true,
-        quoteHidden:true,searchHidden:true,threadNavigable:true,stableId:true,mediaContinuity:true}));
+        quoteHidden:true,searchHidden:true,threadNavigable:true,stableId:true,mediaContinuity:true,policyOnlyRevocation:true}));
 } finally {
     await browser.close();
     if(server&&server.exitCode===null&&server.signalCode===null){

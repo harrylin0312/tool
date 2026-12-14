@@ -137,7 +137,7 @@ export function httpsSource(base='./data/',fetcher=fetchBytes,pageURL=location.h
       let start=0;
       return new Map(items.map(({hash,bytes})=>{const part=body.slice(start,start+bytes);start+=bytes;return [hash,part];}));
     },
-    block:(hash,length)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid hash');return fetcher(new URL('blocks/'+hash,url),length);}};
+    block:(hash,length,signal)=>{check(/^[a-f0-9]{64}$/.test(hash),'Invalid hash');return fetcher(new URL('blocks/'+hash,url),length,signal);}};
 }
 export function sameOriginSource(base='./data/',fetcher=fetchBytes) {
   check(new URL(base,location.href).origin===location.origin,'Invalid snapshot origin');

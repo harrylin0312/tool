@@ -29,7 +29,11 @@ try{
   const spki=new Uint8Array(await crypto.subtle.exportKey('spki',pair.publicKey));
   const sealed=await sealAssetManifest([[code,mime,assetHash,asset.length]],{scope,privateKey:pair.privateKey});
   const png=readFileSync(framesInput[0]);
-  for(const engine of [chromium,webkit]){
+  const engines={chromium,webkit};
+  const selected=process.env.BROWSER_ENGINE?[process.env.BROWSER_ENGINE]:Object.keys(engines);
+  for(const name of selected){
+    const engine=engines[name];
+    assert.ok(engine,'Expected chromium or webkit');
     const executablePath=engine===chromium?process.env.CHROMIUM_EXECUTABLE:undefined;
     const browser=await engine.launch({executablePath});
     try{

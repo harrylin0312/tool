@@ -22,6 +22,7 @@ SQLite 交易同時提交訊息、關係、同步游標和事件。外部見證�
 - author.updated、thread.updated 反映獨立原生物件。討論串成員變化亦可經訊息 bundle 取得。
 - translation.completed 附訊息 ID、語系與 input_version。譯文本身留在資料庫。
 - legacy.projection_updated 與 legacy.mapping_updated 推進歷史或書籤的行為水位。未審核的原始證據不在投影內。
-- 撤回語義待實機驗證，原生狀態以 message.updated 表示。
+- `media.policy.changed` 是 P6 管理候選新增的本機事件。Live 以資料集 ID 為 `object_id`，序列化當前私有政策後只記錄指紋，再由既有 SQLite 交易與外部見證提交。此事件可使水位前進而沒有物件變更；一致性批次可輸出空 records，抵達索引不包含此事件。見 [P6 容量、回退與驗收](../../cloud-distribution/P6-MEDIA-POLICY-ACCEPTANCE.md)。
+- 原生訊息撤回由來源狀態和通知反映，與讀者的媒體分享規則撤回分屬兩條途徑。
 
 未來批次發布和串流可共享本協定。事件本身不承諾逐事件重建舊正文，本階段也未實作 SSE 或客戶端持久化。

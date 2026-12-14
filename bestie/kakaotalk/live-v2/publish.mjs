@@ -10,7 +10,7 @@ import {signaturePayload} from '../reader-v2/authenticity.mjs';
 
 import {approvedMedia} from '../reader-v2/media-reference.mjs';
 import {sealMedia,MAX_MEDIA_BODY_BYTES} from '../reader-v2/media-attachment.mjs';
-import {allowsMedia,orderMediaRecords,readMediaPolicy,selectMediaCandidates} from './media-policy.mjs';
+import {allowsMedia,loadMediaPolicy,orderMediaRecords,selectMediaCandidates} from './media-policy.mjs';
 import {adapt} from '../reader-v2/adapter.mjs';
 import {sealAttachment,openAttachment,sealReusableAttachment,selectHistoryForModel,MAX_HISTORY_ATTACHMENT} from '../reader-v2/history-attachment.mjs';
 
@@ -62,21 +62,15 @@ export function releases(root,config,secret,key,{historyAttachments=false,mediaR
     mkdirSync(path,{recursive:true,mode:0o700});
     atomic(path,file,encrypted,{exclusive:true});
   }
-  async function attachMedia(snapshot,storeBlock){
+  async function attachMedia(snapshot,storeBlock,managed){
     if(!mediaReferences)return null;
     try{
       const {manifest,digest,view}=snapshot;
-      const fd=openSync(join(root,'media-approved.json'),constants.O_RDONLY|constants.O_NOFOLLOW);
-      let selection;
-      try{
-        const stat=fstatSync(fd);
-        check(stat.isFile()&&!(stat.mode&0o077)&&stat.size<=64*1024,'Invalid media approval file');
-        selection=JSON.parse(readFileSync(fd,'utf8'));
-      }finally{closeSync(fd);}
-      const policy=readMediaPolicy(selection,manifest.dataset);
+      const policy=managed?managed.policy:loadMediaPolicy(join(root,'media-approved.json'),manifest.dataset).policy;
+      if(!policy)return null;
       const model=adapt(projection(view));
       const now=Date.now();
-      const eligible=selectMediaCandidates(policy,model.messages,now);
+      const eligible=selectMediaCandidates(policy,model.messages);
       if(!eligible.length)return null;
       const source=fileURLToPath(new URL('./media-source.py',import.meta.url));
       const raw=JSON.parse(execFileSync('python3',[source,config.repo,config.witness??'',manifest.generation,manifest.end],
@@ -127,10 +121,13 @@ export function releases(root,config,secret,key,{historyAttachments=false,mediaR
     try{envelope=readFileSync(head);}catch(error){if(error.code==='ENOENT')return;throw error;}
     current=await verify(envelope);
   }
-  async function expose(envelope){
+  const isManagedRelease=(manifest,managed)=>!managed||
+    (manifest.generation===managed.generation&&BigInt(manifest.end)>=BigInt(managed.end));
+  async function expose(envelope,managed){
     const digest=await sha(envelope);
     if(digest===current?.digest)return false;
     const manifest=await openManifest(envelope,secret,config.dataset);
+    check(isManagedRelease(manifest,managed),'Release precedes the witnessed media policy');
     if(current)freshness(current.manifest,manifest,current.digest,digest);
     const context={dataset:config.dataset,manifest,digest};
     const file=digest+'.bin';
@@ -160,7 +157,7 @@ export function releases(root,config,secret,key,{historyAttachments=false,mediaR
               storeBlock(attachment[0],bytes);
             }
           }
-          index=encodeReleaseIndex(chain,attachment,await attachMedia(snapshot,storeBlock));
+          index=encodeReleaseIndex(chain,attachment,await attachMedia(snapshot,storeBlock,managed));
         }
         const attachment=JSON.parse(new TextDecoder().decode(index))[2];
         signature=sign('sha256',encodePublicationPayload(snapshot,await sha(index),attachment?.[0]??null),
@@ -179,12 +176,18 @@ export function releases(root,config,secret,key,{historyAttachments=false,mediaR
     }
     const verified=await verify(envelope);
     try{if(verified.published.version===1)await attachHistory(verified);}catch{console.log(JSON.stringify({stage:'history-attachment',state:'skipped'}));}
+    if(managed){
+      check(loadMediaPolicy(join(root,'media-approved.json'),config.dataset).digest===managed.digest,
+        'Media policy changed during publication');
+    }
     atomic(root,'live-head.json',envelope);
     current=verified;
     return true;
   }
   return {recover,get current(){return current;},spki,
-    async publish(generation){
+    async publish(generation,managed=null){
+      check(!managed||mediaReferences&&(config.p5Proof===true||current?.published.version===2),
+        'Managed media policy requires proof v2');
       const work=join(root,'publisher');
       // Finish serving the last staged P3 revision before advancing the sequencer.
       const staged=dest.readHead();
@@ -192,12 +195,13 @@ export function releases(root,config,secret,key,{historyAttachments=false,mediaR
         const manifest=await openManifest(staged,secret,config.dataset);
         // An unexposed release from a restored-away P2 generation may have no index
         // to recover. P3 keeps its sequence and emits the next generation checkpoint.
-        if((manifest.generation===generation||existsSync(join(signPath,(await sha(staged))+'.bin')))&&
-          await expose(staged))return true;
+        if(isManagedRelease(manifest,managed)&&
+          (manifest.generation===generation||existsSync(join(signPath,(await sha(staged))+'.bin')))&&
+          await expose(staged,managed))return true;
       }
       const result=await run(work,config,secret,{command:'publish',trigger:'manual'});
       if(!result.published)return false;
       check(dest.readHead(),'Missing staged head');
-      return expose(dest.readHead());
+      return expose(dest.readHead(),managed);
     }};
 }
