@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync,spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdtempSync,readFileSync,rmSync,utimesSync,writeFileSync} from 'node:fs';
 import {createServer} from 'node:https';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -92,6 +92,8 @@ print(json.dumps([history_id, str(version), json.loads(raw)["body"]]))
   assert(existsSync(at('state/backup-pending/manifest.json')));
   assert(!existsSync(at('state/backup-confirmed.json')));
   await stop();
+  const oldDate=new Date(Date.now()-60*60*1000);
+  utimesSync(at('state/backup-pending/reactions.bin'),oldDate,oldDate);
   assert.deepEqual(await start(),{state:'retry',retryMs:15000,step:'reaction-confirm'});
   assert(existsSync(at('state/backup-pending/manifest.json')));
   assert(existsSync(at('state/backup-pending/reactions.bin')));
@@ -99,9 +101,14 @@ print(json.dumps([history_id, str(version), json.loads(raw)["body"]]))
   assert.equal(bodyOnly.manifest.revision,'1');
   assert.equal(bodyOnly.reactionDigest,null);
   await stop();
+  const receipt=readFileSync(at('state/backup-reaction-readback.json'));
+  assert.deepEqual(await start(),{state:'retry',retryMs:15000,step:'reaction-confirm'});
+  assert.deepEqual(readFileSync(at('state/backup-reaction-readback.json')),receipt);
+  await stop();
   reactionVisible=true;
   assert.deepEqual(await start(),{state:'confirmed',revision:'1',reactionsConfirmed:true});
   assert(!existsSync(at('state/backup-pending')));
+  assert(!existsSync(at('state/backup-reaction-readback.json')));
   const confirmed=JSON.parse(readFileSync(at('state/backup-confirmed.json')));
   assert.equal(confirmed.manifest.revision,'1');
   assert.deepEqual(git('remote','show','main:'+rel+'/manifest.json'),readFileSync(at('state/live-head.json')));

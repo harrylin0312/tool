@@ -19,11 +19,11 @@
 
 2026-12-14 審核保留的自動備援日誌。正式累計 13 筆 `state=confirmed, reactionsConfirmed=false`。正文可完整驗簽，Reaction 若尚未與該批快照相符，程序仍直接清除 pending，後續只能等下一次匯出。這是程式分支已證實的原因。各次內容不相符的外部原因缺少逐筆證據，常見可能性包含 GitHub Pages 檔案尚未生效或 HTTPS 讀取暫時失敗。歷史日誌亦有 deploy、readback 與 export 錯誤；跨版本累計不可換算現行失敗率。
 
-在 [備援程序](../live-v2/backup-auto.mjs) 分開處理正文與 Reaction。正文已確認時，保留同一份待確認檔並優先讀回，現行程序對同一 Reaction 摘要只部署一次。五分鐘內沿用原退避；仍未確認時記成 `degraded`，讓後續排程追趕並避免 Reaction 長期佔用正文隊列。單純無期限保留同一匯出會阻塞後續正文；每次讀回失敗都重推則會增加 Git 與 Pages 工作量。修正只改備援調度，保留格式、簽章、可信水位、專用 Git 路徑及還原門檻。
+在 [備援程序](../live-v2/backup-auto.mjs) 分開處理正文與 Reaction。正文已確認時，保留同一份待確認檔並優先讀回，現行程序對同一 Reaction 摘要只部署一次。從首次正文驗證起算五分鐘，起點以封套和 Reaction 摘要綁定後持久保存；期間沿用原退避；仍未確認時記成 `degraded`，讓後續排程追趕並避免 Reaction 長期佔用正文隊列。單純無期限保留同一匯出會阻塞後續正文；每次讀回失敗都重推則會增加 Git 與 Pages 工作量。修正只改備援調度，保留格式、簽章、可信水位、專用 Git 路徑及還原門檻。
 
 - **修復前重現**。取舊版分支條件可在 Reaction 404、正文已驗證時得到 `state=confirmed, reactionsConfirmed=false`，待發布檔同輪被移除。
-- **隔離回歸通過**。執行 `node bestie/kakaotalk/live-v2/tests/backup-auto.mjs`。合成簽署資料及本機 HTTPS 重現首次部署失敗、正文可讀但 Reaction 暫時 404，確認 pending 維持，重啟後完成兩者讀回，且 Git 只修改限定路徑。此項是隔離故障注入。
-- **正式套用**。15:43 只換版正式備援 LaunchAgent 至 `p62-backup-maintenance-8308ccc0eadc`，啟動檢查通過。原 plist、完整舊 runtime 與同一狀態目錄保留可回退。Capture、Live、uploader、Reader、Worker、UAT 均沿用現行版。正式自然發生的部分成功案例另依維護手冊被動追蹤。
+- **隔離回歸通過**。執行 `node bestie/kakaotalk/live-v2/tests/backup-auto.mjs`。合成簽署資料及本機 HTTPS 重現首次部署失敗、正文可讀但 Reaction 暫時 404，將 pending 的檔案時間提前一小時，確認仍以首次正文讀回起算。重啟保留起點與待確認資料，待 Reaction 出現後完成兩者讀回，且 Git 只修改限定路徑。此項是隔離故障注入。
+- **正式套用**。15:47 完成正式備援 LaunchAgent 最終換版 至 `p62-backup-maintenance-4ad5a7f4b0a5`，啟動檢查通過。第一次換版啟動後，在下一次獨立檢查曾找不到 launchd 服務，依原 plist 路徑重新載入後確認同一正式狀態只有一個備援程序；未取到可歸因的退出紀錄。原 plist、完整舊 runtime 與同一狀態目錄保留可回退。Capture、Live、uploader、Reader、Worker、UAT 均沿用現行版。正式自然發生的部分成功案例另依維護手冊被動追蹤。
 
 ### OPS-02 · SQLite 容量會成長，回收目前由維運觸發 · 中
 
