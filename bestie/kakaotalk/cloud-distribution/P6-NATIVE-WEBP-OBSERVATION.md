@@ -46,3 +46,13 @@
 評估過的替代路徑有 Apple Instruments 呼叫樹、靜態 Mach-O 歸因、以及使用官方輸入的獨立 PoC。呼叫樹可能補足指定樣本的條件覆蓋，但只能看到取樣呼叫，不能提供資料格式，且正式 App 的簽章未開啟 `get-task-allow`，本輪沒有附掛。靜態方法已回答是否存在解密階段。獨立 PoC 的前提是官方允許的、可驗證的輸入與格式，在取得前沒有進行。 [Apple 呼叫樹](https://developer.apple.com/documentation/xcode/analyzing-cpu-profiles-with-call-tree-views)
 
 重現時可在唯讀副本上用 `otool -arch arm64 -ov` 解析類別及 selector slot，再以 `otool -arch arm64 -v -s __TEXT __objc_stubs` 對應 selector 用於哪個直接呼叫，最後用 `llvm-objdump` 核對上述函式範圍內的呼叫順序。查核範圍停在函式名稱和資料進入階段，未擷取參數、素材或執行期資料。正式 Reader、KakaoTalk 與 Capture 均沿用既有版本。
+
+## 官方取得渠道補查
+
+- 兩件原生訊息的名稱與替代文字均為 Kakao 的通用貼圖標籤，沒有可用於對應官方商店商品的識別資訊。補查 `4448071` 的原生 `View more`，同樣未出現可歸因的詳情頁或匯出選項。以兩個代碼及圖中文字查公開商店，未找到能逐件核對的商品。
+- Kakao 作者指南將聊天室動畫、縮圖及商品代表圖列為獨立素材，且動畫的縮圖可以是最後一幀。作者 Viewer 接受既有製作檔做預覽，找不到按已發送訊息或素材代碼匯出完整動畫的功能。即使取得商品頁，也須額外核對逐件一致性、完整幀數與可使用方式，商品縮圖只能作辨識線索。 [官方作者指南](https://emoticonstudio.kakao.com/guide/process/completion) · [Viewer 使用指南](https://emoticonstudio.kakao.com/guide/docs/chat-preview)
+- 已核對官方商店連向 [Kakao 貼圖客服一般詢問表單](https://cs.kakao.com/requests?locale=ko&service=94)。表單要求聯絡資訊，未送出詢問。對這兩件，後續取得正式商品與作者對應、官方允許嵌入的完整動畫，或權利人可提供的標準原檔其中之一，才有可驗證的獨立接入條件。
+
+詢問內容可限定為公開素材代碼與唯讀用途，無須提供聊天室、帳號、原生快取或解鎖資料。
+
+> 안녕하세요. 카카오톡 이모티콘 `4449906.emot_007`과 `4448071.emot_003`에 해당하는 공식 상품명과 작가를 확인할 수 있을까요? 기존 메시지를 읽기만 하는 채팅 기록 뷰어에서 해당 이미지를 표시할 수 있도록 공식 공개 애니메이션 미리보기 링크, 지원되는 내보내기 방법 또는 원본 파일 이용 허가 문의 경로가 있는지도 알려 주시면 감사하겠습니다.
