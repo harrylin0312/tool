@@ -29,10 +29,12 @@ node reader-v2/tests/remediation-browser.mjs reading webkit
 - 原手機 UAT 在兩個引擎通過，包括歷史回填及翻譯不動錨點、離線重開、逐段閱讀及跨分頁更新。原先 30 px 的測試預期改為跨過實際訊息下緣。
 - Chromium 與 WebKit 的 390 px 實際瀏覽器流程皆通過。驗證 3 筆可容納與 800 筆超過虛擬窗的未讀、1,700 px 圖片尚未讀完、快速跨窗、搜尋／引用／日曆、真尾端清零及重新整理與跨分頁持久化。以暫停密文回應讓新版本在跳轉期間到達，核對首則未讀錨點與新增計數。早期測試只在發出跳轉前後比較計數，WebKit 偶爾撞上已讀寫入；新版以傳輸門閂固定時序。
 - 2.2 秒後仍能向下推進邊界，以一個可信輸入帶入後續分幀位移，測的是長時間移動，不是實體 iPhone 的作業系統慣性。兩個引擎均以真實瀏覽器平滑捲動驗證跳轉中止與下一次輸入。Chromium 另用 CDP 送出觸控滑動。WebKit 的手機模式無滑輪或可控滑動介面，390 px 手機尺寸以桌面 WebKit 引擎發出可信滑輪輸入。
-- iPhone、iPad 在這台 Mac 的配對狀態均為不可用，且沒有已安裝的 iOS 模擬器 runtime。iOS Safari 原生慣性與實體觸控列為實機補驗。WebKit 桌面引擎結果不能代替它。 [WebKit iOS 捲動修正背景](https://www.mail-archive.com/webkit-changes%40lists.webkit.org/msg246691.html)
+- iPhone、iPad 在這台 Mac 的配對狀態均為不可用，且沒有已安裝的 iOS 模擬器 runtime。iOS Safari 原生慣性與實體觸控由使用者另外完成驗收。桌面 WebKit 的相同測項記錄於上。 [WebKit iOS 捲動修正背景](https://www.mail-archive.com/webkit-changes%40lists.webkit.org/msg246691.html)
 
 ## 上線與回退
 
-正式封包已比對既有 Pages `900125e3` 靜態基準。正式差異限定為 `ui.mjs`、`controller.mjs` 與 Service Worker 快取版本。已部署至既有 [UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/)，Pages `d698d676`，Reader 程式 `b40402aecb332ea4571418a9d55dd72c059867b8`，殼版本 `reader-reading-7de31457d280d4ee`。初版 UAT `4eaba77d` 保留作階段紀錄。正式站此刻仍運行前一版，待 iOS Safari 補驗後使用已比對的正式封包。正式回退點為 `900125e3-d83c-4625-a455-ee5a9adcfee1`。UAT 回退點為 `16f899eb-3e5d-47d5-8651-558a8c7e6d61`。兩邊均沿用自己的部署設定、資料集、金鑰信任與既有網址。 [Cloudflare Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)
+正式封包已比對既有 Pages `900125e3` 靜態基準。正式差異限定為 `ui.mjs`、`controller.mjs` 與 Service Worker 快取版本。已部署至既有 [UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/)，Pages `d698d676`，Reader 程式 `b40402aecb332ea4571418a9d55dd72c059867b8`，殼版本 `reader-reading-7de31457d280d4ee`。初版 UAT `4eaba77d` 保留作階段紀錄。使用者已確認 iPhone Safari 的慣性捲動中止與再次輸入通過，隨後用已比對的正式封包切換。正式 Pages `168ce3c1-296f-45e5-91f9-19874114697a`，程式仍為 `b40402aecb332ea4571418a9d55dd72c059867b8`。正式回退點為 `900125e3-d83c-4625-a455-ee5a9adcfee1`。UAT 回退點為 `16f899eb-3e5d-47d5-8651-558a8c7e6d61`。兩邊均沿用自己的部署設定、資料集、金鑰信任與既有網址。 [Cloudflare Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)
 
 公開 UAT 已在全新 Chromium、WebKit 工作階段解鎖，驗簽正文 2545、收到 WebSocket frame 並顯示 237 個當前虛擬窗訊息。兩個引擎均確認殼版本啟用、跳到最新後立即接受反向捲動。這是公開真實 UAT 的唯讀操作記錄。
+
+正式 Pages 上線後，Chromium 與 WebKit 均從全新工作階段解鎖並驗簽正文 8041，收到 WebSocket frame，掛載 237 則訊息，確認正式 Service Worker 殼、跳到最新與立即反向捲動均正常。正式網址及既有解鎖連結沿用。

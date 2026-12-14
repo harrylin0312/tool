@@ -27,3 +27,5 @@
 Kakao 原作者指南區分聊天用圖、鍵盤縮圖與代表圖。Kakao 官方歷史宣傳素材說明亦列出獨立的 `title_detail_x3.gif`。這類宣傳圖可以作來源線索，缺乏與本批逐件代碼和原始影格相符的證據時，無法充當聊天室原圖。下次只追查可確認的官方逐件標準檔，或正常取得且具有原始 metadata 的完整匯出，避免再做檔名、標頭協商及前段補造。 [Kakao 素材完成指南](https://emoticonstudio.kakao.com/guide/process/completion) · [Kakao 官方歷史宣傳素材說明，第 9 頁](https://t1.daumcdn.net/kakaoadplus/version5/editor/file-1595384053649#page=9)
 
 正式仍為 91 款已上線的 PNG Reaction。33 款動態 Reaction 和 24 件指定貼圖，本輪新增完整來源、標準解碼及正式啟用各 0 件。第 007 項完整首幀與原始循環、以及 24 件是否代表完整貼圖集，仍待來源證據。
+
+後續以 KakaoTalk 已安裝框架、標準套件資源、現有快取與跨引擎解碼驗證交叉比對。見 [原生處理管線與相容性](P6-NATIVE-WEBP-PIPELINE.md)。

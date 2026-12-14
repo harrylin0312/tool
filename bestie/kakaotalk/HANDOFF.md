@@ -8,11 +8,11 @@
 
 | 元件 | 實際狀態 |
 | --- | --- |
-| [正式 Reader](https://yujikakaotalk.pages.dev/) | Pages `900125e3`，媒體介面基準 `689510d983e2fd165e67c0f8a9dfc5b220a23cad`，前端回退至 `439d1db4`。凍結的外觀與設定頁基準為 Pages `d3b1fee1`、Git `837f48f718278dcbee4c0f533fa53c774adb8748`。沿用原解鎖連結、資料集與 pin。 |
+| [正式 Reader](https://yujikakaotalk.pages.dev/) | Pages `168ce3c1`，閱讀修復 `b40402aecb332ea4571418a9d55dd72c059867b8`，閱讀修復直接回退點為 `900125e3`。媒體介面基準 `689510d983e2fd165e67c0f8a9dfc5b220a23cad`，前端回退至 `439d1db4`。凍結的外觀與設定頁基準為 Pages `d3b1fee1`、Git `837f48f718278dcbee4c0f533fa53c774adb8748`。沿用原解鎖連結、資料集與 pin。 |
 | 正式 Worker／DO | P6 版本 `f196d89f-c100-4e28-88ba-f8c2d0929d7e`，沿用 SQLite DO 與正式 800 MiB 容量上限。舊 Worker 版本保留以供回退。 |
 | 正式 Capture App | P6.1 已換版，使用與舊正式 App 一致的 Apple Development 簽署憑證及指定要求。原 App 保留回退。 |
 | 正式 Live、uploader、備援 | 全房媒體 Runtime 已換至 `p62-ux-live-689510d`，uploader 為 `p62-ux-distribution-689510d`，正式備援另已換版至 `p62-backup-maintenance-4ad5a7f4b0a5`。15:57 正式 Worker 與 GitHub 驗簽正文同為 7973，Reaction 分別為 726／725。擷取與翻譯沿用既有程序與設定。詳見 [正式全聊天室自動接入](cloud-distribution/P6-MEDIA-POLICY-ACCEPTANCE.md#正式全聊天室自動接入)。 |
-| [獨立 UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/) | Pages `d698d676`，保留原獨立資料集、pin、可信序列及備援。兩個引擎公開驗簽 2545。閱讀修復已進 UAT，iOS 實機待補，正式站仍為上一版。詳見[閱讀修復驗收](reader-v2/READING-BOUNDARY-ACCEPTANCE.md)。P6 合成驗收另在獨立合成環境完成。 |
+| [獨立 UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/) | Pages `d698d676`，保留原獨立資料集、pin、可信序列及備援。兩個引擎公開驗簽 2545。閱讀修復經 iPhone Safari 實機驗收後已正式上線。詳見[閱讀修復驗收](reader-v2/READING-BOUNDARY-ACCEPTANCE.md)。P6 合成驗收另在獨立合成環境完成。 |
 | GitHub 備援及 Funnel | 正式 GitHub Pages 已能驗簽讀回 P6 正文、歷史附件及 Reaction。Funnel 保留舊正式入口回退能力。 |
 
 ## 架構與閱讀入口
@@ -66,7 +66,7 @@
 ## 待辦、技術債與安全
 
 - P6.1 已啟用。持續按既有排程觀察後續自然 Reaction 增量及備援水位。
-- 真實照片、相簿及影片已正式接入。91 款 PNG Reaction 已正式直載，57 件 WebP 持續追蹤合法可播放來源。
+- 真實照片、相簿及影片已正式接入。91 款 PNG Reaction 已正式直載，57 件 WebP 持續追蹤合法可播放來源。見 [KakaoTalk 原生處理管線與相容性研究](cloud-distribution/P6-NATIVE-WEBP-PIPELINE.md)。
 - Mac 選單與正常登入、實體 Mac 離線、iPhone Safari 的長按、相簿、下拉以及長時間閱讀由使用者後續驗收。真實即時編輯及未觀察到的來源語意持續保留未知狀態。
 - V3 區塊回收已通過隔離 SQL 驗證。例行容量檢查、觸發回收條件、備援重試與帳號用量查核見[長期維護手冊](cloud-distribution/MAINTENANCE.md)。
 - Git 之外保留私人原圖、運行設定、資料庫、配對見證、日誌、授權和素材驗證細節。上傳用密鑰與 Cloudflare 部署權限分離。任何重建都依現有安全取用方式取得，避免將秘密或未加密資料放入提交。先前的合成、隔離及真實驗收證據請見 [V3 驗收](cloud-distribution/ACCEPTANCE.md)、[前端 UAT](reader-v2/UAT-CANDIDATE.md) 與 [App 實機驗收](capture-app/INTEGRATION-ACCEPTANCE.md)。
