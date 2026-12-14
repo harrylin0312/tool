@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync,spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {existsSync,mkdtempSync,readFileSync,rmSync,utimesSync,writeFileSync} from 'node:fs';
+import {cpSync,existsSync,mkdtempSync,readFileSync,rmSync,utimesSync,writeFileSync} from 'node:fs';
 import {createServer} from 'node:https';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -105,6 +105,7 @@ print(json.dumps([history_id, str(version), json.loads(raw)["body"]]))
   assert.deepEqual(await start(),{state:'retry',retryMs:15000,step:'reaction-confirm'});
   assert.deepEqual(readFileSync(at('state/backup-reaction-readback.json')),receipt);
   await stop();
+  cpSync(at('state/backup-pending'),at('expired-pending'),{recursive:true});
   reactionVisible=true;
   assert.deepEqual(await start(),{state:'confirmed',revision:'1',reactionsConfirmed:true});
   assert(!existsSync(at('state/backup-pending')));
@@ -117,7 +118,15 @@ print(json.dumps([history_id, str(version), json.loads(raw)["body"]]))
   assert(files.includes(rel+'/history-attachments/'+confirmed.digest+'.json'));
   assert.deepEqual(git('remote','show','main:'+rel+'/history-attachments/'+confirmed.digest+'.json'),
     readFileSync(at('state/encrypted/history-attachments/'+confirmed.digest+'.json')));
-  console.log('PASS signed backup, failed deployment, process restart, exact Git scope and HTTPS confirmation');
+  await stop();
+  reactionVisible=false;
+  cpSync(at('expired-pending'),at('state/backup-pending'),{recursive:true});
+  const expiredReceipt={...JSON.parse(receipt),firstBodyVerifiedAt:Date.now()-6*60*1000};
+  writeFileSync(at('state/backup-reaction-readback.json'),JSON.stringify(expiredReceipt));
+  assert.deepEqual(await start(),{state:'degraded',revision:'1',reactionsConfirmed:false});
+  assert(!existsSync(at('state/backup-pending')));
+  assert(!existsSync(at('state/backup-reaction-readback.json')));
+  console.log('PASS backup deployment failure, durable restart, HTTPS readback and bounded degraded recovery');
 }finally{
   await stop();
   if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}

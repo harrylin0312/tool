@@ -11,8 +11,8 @@
 | [正式 Reader](https://yujikakaotalk.pages.dev/) | Pages `900125e3`，媒體介面基準 `689510d983e2fd165e67c0f8a9dfc5b220a23cad`，前端回退至 `439d1db4`。凍結的外觀與設定頁基準為 Pages `d3b1fee1`、Git `837f48f718278dcbee4c0f533fa53c774adb8748`。沿用原解鎖連結、資料集與 pin。 |
 | 正式 Worker／DO | P6 版本 `f196d89f-c100-4e28-88ba-f8c2d0929d7e`，沿用 SQLite DO 與正式 800 MiB 容量上限。舊 Worker 版本保留以供回退。 |
 | 正式 Capture App | P6.1 已換版，使用與舊正式 App 一致的 Apple Development 簽署憑證及指定要求。原 App 保留回退。 |
-| 正式 Live、uploader、備援 | 全房媒體 Runtime 已換至 `p62-ux-live-689510d`，uploader 為 `p62-ux-distribution-689510d`，正式備援另已換版至 `p62-backup-maintenance-4ad5a7f4b0a5`。15:42 正式 Worker／GitHub 驗簽正文 7968／7966，Reaction 719／711。兩端為獨立的可信水位快照。擷取與翻譯沿用既有程序與設定。詳見 [正式全聊天室自動接入](cloud-distribution/P6-MEDIA-POLICY-ACCEPTANCE.md#正式全聊天室自動接入)。 |
-| [獨立 UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/) | Pages `16f899eb`，原獨立資料集、pin、可信序列及備援。12-14 Worker 水位 2502，與 UAT 上傳收據摘要一致。P6 合成驗收另在獨立合成環境完成。 |
+| 正式 Live、uploader、備援 | 全房媒體 Runtime 已換至 `p62-ux-live-689510d`，uploader 為 `p62-ux-distribution-689510d`，正式備援另已換版至 `p62-backup-maintenance-4ad5a7f4b0a5`。15:57 正式 Worker 與 GitHub 驗簽正文同為 7973，Reaction 分別為 726／725。擷取與翻譯沿用既有程序與設定。詳見 [正式全聊天室自動接入](cloud-distribution/P6-MEDIA-POLICY-ACCEPTANCE.md#正式全聊天室自動接入)。 |
+| [獨立 UAT](https://reader-uat-2252ff0.pages.dev/reader-v2/) | Pages `16f899eb`，原獨立資料集、pin、可信序列及備援。12-14 獨立 HTTPS 驗簽 Worker／GitHub 為 2505／2501。P6 合成驗收另在獨立合成環境完成。 |
 | GitHub 備援及 Funnel | 正式 GitHub Pages 已能驗簽讀回 P6 正文、歷史附件及 Reaction。Funnel 保留舊正式入口回退能力。 |
 
 ## 架構與閱讀入口
@@ -74,7 +74,7 @@
 - [歷史唯讀驗收與正式部署方案](cloud-distribution/P6-IMPLEMENTATION.md#現有聊天室唯讀驗收與正式部署方案)。受控 Reaction 操作已取消，保留自然更新觀察。照片正式驗收及後續分享範圍見 P6.2 維護紀錄。
 
 
-## P6.1 換版前唯讀審核
+## 歷史紀錄 · P6.1 換版前唯讀審核
 
 - 觀測在 P2 交易退出後執行，沿用已驗證的快照，不再次複製原生 DB/WAL。但它仍在 Capture 單次 worker 及 `capture.lock` 內；同一份唯讀快照三次實測含重新開啟、完整性核對及原子輸出為 36.1–44.1 ms。正常 3 秒時槽預估影響小，若整輪超過 3 秒，Swift 的單一子程序防護會跳過當輪時槽。正式併行負載尚待授權後驗證。
 - 觀測 JSON 實測 1,461 列，194 列為明確空集合，共 198,362 bytes。2 MiB 上限尚餘 1,898,790 bytes，約 90.5%。這是暫存快照產物；正式觀測檔尚未建立。簽署 Reaction 封套另有 1 MiB 限制。
