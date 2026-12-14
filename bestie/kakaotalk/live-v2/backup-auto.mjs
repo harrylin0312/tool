@@ -19,7 +19,8 @@ if(target.protocol!=='https:'||target.username||target.password||target.search||
     !target.pathname.endsWith('/')||!Array.isArray(config.backupDeploy)||!config.backupDeploy.length||
     !config.backupDeploy.every(arg=>typeof arg==='string'&&arg.length))throw Error('Invalid backup deployment settings');
 const pending=state('backup-pending');
-let step='export';
+let step='export', lastReactionDeploy=null;
+const reactionGraceMs=5*60*1000;
 const confirm=()=>backup(root,publisher,secret,pin,'backup-confirm',target.href);
 async function cycle(){
   step='export';
@@ -38,16 +39,25 @@ async function cycle(){
   const reactionFile=join(pending,'reactions.bin');
   const expectedReaction=existsSync(reactionFile)?await sha(readFileSync(reactionFile)):null;
   let verified=await confirm().catch(()=>null);
-  if(!verified||BigInt(verified.confirmed)<expected||expectedReaction&&verified.reactionDigest!==expectedReaction){
+  const bodyBehind=()=>!verified||BigInt(verified.confirmed)<expected;
+  const reactionBehind=()=>expectedReaction!==null&&verified?.reactionDigest!==expectedReaction;
+  if(bodyBehind()||reactionBehind()&&lastReactionDeploy!==expectedReaction){
     const [command,...args]=config.backupDeploy;
     step='deploy';
     await exec(command,[...args,pending],{timeout:120000});
+    lastReactionDeploy=expectedReaction;
     step='confirm';
     verified=await confirm();
   }
-  if(BigInt(verified.confirmed)<expected)throw Error('Backup selected version not available');
+  if(bodyBehind())throw Error('Backup selected version not available');
+  if(reactionBehind()&&Date.now()-statSync(reactionFile).mtimeMs<reactionGraceMs){
+    step='reaction-confirm';
+    throw Error('Backup reaction is not visible yet');
+  }
   rmSync(pending,{force:true,recursive:true});
-  return {state:'confirmed',revision:verified.confirmed,...(expectedReaction&&{reactionsConfirmed:verified.reactionDigest===expectedReaction})};
+  lastReactionDeploy=null;
+  return {state:reactionBehind()?'degraded':'confirmed',revision:verified.confirmed,
+    ...(expectedReaction&&{reactionsConfirmed:!reactionBehind()})};
 }
 let retryMs=15000;
 for(;;){

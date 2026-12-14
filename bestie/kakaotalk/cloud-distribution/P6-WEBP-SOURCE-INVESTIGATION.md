@@ -19,3 +19,11 @@
 ## 官方 CDN 替代版本定點檢查
 
 先完成正式照片與影片接入，再對已核對的 2 款 Reaction 與 2 款指定貼圖進行少量無登入的官方 CDN 檔名變體探針。每款僅檢查 `.png`、`.gif` 及 `_x2.webp` 三種變體，以 Range 讀取必要開頭，且保留狀態碼及可辨識格式的彙總。12／12 回 HTTP 404。這排除了本輪四件的這些候選路徑，其他官方顯示路徑與完整素材仍待證據。因尚無可播放的完整來源，未增加正式 WebP 素材，也未變更已上線的 91 款 PNG。
+
+## 結案複核 · HTTP 格式協商
+
+以一件已知 Reaction 與 4449906 第 007 項，各自用 `Accept: image/webp`、`image/png`、`image/gif`，搭配 `Accept-Encoding: identity` 及 `Range: bytes=0-127` 查原官方端點。6／6 回 HTTP 206、`Content-Type: image/webp`，未宣告 `Content-Encoding` 或 `Vary: Accept`。每件三次前段雜湊相同，仍以 `b5 e4 04 1d` 開始。對這兩件，HTTP 傳輸壓縮及改用一般 Accept 格式均無法取得標準容器。此結果未推定封裝本身的用途或算法。
+
+Kakao 原作者指南區分聊天用圖、鍵盤縮圖與代表圖。Kakao 官方歷史宣傳素材說明亦列出獨立的 `title_detail_x3.gif`。這類宣傳圖可以作來源線索，缺乏與本批逐件代碼和原始影格相符的證據時，無法充當聊天室原圖。下次只追查可確認的官方逐件標準檔，或正常取得且具有原始 metadata 的完整匯出，避免再做檔名、標頭協商及前段補造。 [Kakao 素材完成指南](https://emoticonstudio.kakao.com/guide/process/completion) · [Kakao 官方歷史宣傳素材說明，第 9 頁](https://t1.daumcdn.net/kakaoadplus/version5/editor/file-1595384053649#page=9)
+
+正式仍為 91 款已上線的 PNG Reaction。33 款動態 Reaction 和 24 件指定貼圖，本輪新增完整來源、標準解碼及正式啟用各 0 件。第 007 項完整首幀與原始循環、以及 24 件是否代表完整貼圖集，仍待來源證據。

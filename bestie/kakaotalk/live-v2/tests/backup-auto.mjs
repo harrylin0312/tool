@@ -7,7 +7,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
-import {sha} from '../../snapshot-v2/protocol.mjs';
+import {sha,openManifest} from '../../snapshot-v2/protocol.mjs';
+import {createPrivateKey} from 'node:crypto';
+import {reactionLive} from '../reaction-live.mjs';
 
 const product=fileURLToPath(new URL('../../',import.meta.url));
 const temp=mkdtempSync(join(tmpdir(),'kakao-backup-regression-'));
@@ -15,7 +17,7 @@ const at=name=>join(temp,name);
 const git=(dir,...args)=>execFileSync('git',['-C',at(dir),...args],{stdio:['ignore','pipe','ignore']});
 const silent={stdio:'ignore'};
 const rel='bestie/kakaotalk/backup-regression/data';
-let server,worker;
+let server,worker,reactionVisible=false;
 async function stop(){
   if(worker&&worker.exitCode===null&&worker.signalCode===null){
     const stopped=once(worker,'exit');
@@ -55,6 +57,9 @@ try{
     '-addext','subjectAltName=IP:127.0.0.1','-keyout',at('key'),'-out',at('cert')],silent);
   server=createServer({key:readFileSync(at('key')),cert:readFileSync(at('cert'))},(req,res)=>{
     const name=req.url.slice(1);
+    if(name==='reactions.bin'&&reactionVisible){
+      try{return res.end(git('remote','show','main:'+rel+'/'+name));}catch{return res.writeHead(404).end();}
+    }
     if(!/^(?:manifest\.json|blocks\/[a-f0-9]{64}|history-attachments\/[a-f0-9]{64}\.json|(?:events|signatures)\/[a-f0-9]{64}\.bin)$/.test(name))
       return res.writeHead(404).end();
     try{res.end(git('remote','show','main:'+rel+'/'+name));}catch{res.writeHead(404).end();}
@@ -62,7 +67,7 @@ try{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   execFileSync('python3',[join(product,'snapshot-v2/tests/fixture.py'),at('repo.sqlite'),'initial','5'],silent);
   writeFileSync(at('plan.json'),JSON.stringify({repo:at('repo.sqlite'),
-    backupURL:'https://127.0.0.1:'+server.address().port+'/',historyAttachments:true,
+    backupURL:'https://127.0.0.1:'+server.address().port+'/',historyAttachments:true,reactions:true,
     backupDeploy:[process.execPath,at('deploy.cjs'),at('attempted'),join(product,'live-v2/pages-deploy.mjs'),at('transport'),rel]}));
   const run=(command,...args)=>execFileSync(process.execPath,[join(product,'live-v2/manage.mjs'),command,at('state'),...args],silent);
   run('init',at('plan.json'));
@@ -76,11 +81,26 @@ print(json.dumps([history_id, str(version), json.loads(raw)["body"]]))
   writeFileSync(at('state/history-approved.json'),JSON.stringify({dataset,
     translations:[[historyId,version,await sha(new TextEncoder().encode(body)),'歷史合成譯文']],references:[]}),{mode:0o600});
   run('once');
+  const secret=readFileSync(at('state/reader.key'),'utf8').trim();
+  const pin=JSON.parse(readFileSync(at('state/trust.json')));
+  const {generation}=await openManifest(readFileSync(at('state/live-head.json')),secret,dataset);
+  const key=createPrivateKey(readFileSync(at('state/publisher.pem')));
+  const id='message_'+'a'.repeat(64);
+  const reactions=await reactionLive(at('state'),{dataset,generation,secret,key,spki:pin.spki});
+  assert.equal(await reactions.update({generation,rows:[[id,'1',[['1200509_001',3]]]]},new Set([id])),true);
   assert.deepEqual(await start(),{state:'retry',retryMs:15000,step:'deploy',gitStep:'access',reason:'timeout'});
   assert(existsSync(at('state/backup-pending/manifest.json')));
   assert(!existsSync(at('state/backup-confirmed.json')));
   await stop();
-  assert.deepEqual(await start(),{state:'confirmed',revision:'1'});
+  assert.deepEqual(await start(),{state:'retry',retryMs:15000,step:'reaction-confirm'});
+  assert(existsSync(at('state/backup-pending/manifest.json')));
+  assert(existsSync(at('state/backup-pending/reactions.bin')));
+  const bodyOnly=JSON.parse(readFileSync(at('state/backup-confirmed.json')));
+  assert.equal(bodyOnly.manifest.revision,'1');
+  assert.equal(bodyOnly.reactionDigest,null);
+  await stop();
+  reactionVisible=true;
+  assert.deepEqual(await start(),{state:'confirmed',revision:'1',reactionsConfirmed:true});
   assert(!existsSync(at('state/backup-pending')));
   const confirmed=JSON.parse(readFileSync(at('state/backup-confirmed.json')));
   assert.equal(confirmed.manifest.revision,'1');
