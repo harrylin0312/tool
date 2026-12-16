@@ -4,7 +4,8 @@ const categories = {
   program: '節目',
   camera: '直拍',
   behind: '幕後',
-  personal: '個人／小分隊'
+  personal: '個人／小分隊',
+  archive: '經典回顧'
 };
 const results = document.querySelector('#results');
 const status = document.querySelector('#count');
@@ -18,7 +19,7 @@ function categoryOf(event, format) {
   if (event.dateLabel === '播出' && event.videos[0][1] === '播出舞台') {
     return format === '播出舞台' ? 'stage' : 'camera';
   }
-  if (format.startsWith('成員直拍')) return 'camera';
+  if (format.includes('直拍')) return 'camera';
   if (format === '個人舞台' || format.startsWith('完整現場演唱') || format.startsWith('完整嘉賓舞台')) {
     return 'stage';
   }
@@ -37,7 +38,9 @@ function createEvent(event, videos, displayDate, byUpload) {
   const dateLabel = fragment.querySelector('.event-date span');
   dateLabel.textContent = byUpload ? '上架' : event.dateLabel;
   if (byUpload && event.dateLabel !== '上架' && displayDate !== event.date) {
-    dateLabel.textContent += ' ／ ' + event.date.slice(5).replace('-', '/') + ' ' + event.dateLabel;
+    const sameYear = event.date.slice(0, 4) === displayDate.slice(0, 4);
+    const actualDate = sameYear ? event.date.slice(5) : event.date;
+    dateLabel.textContent += ' ／ ' + actualDate.replaceAll('-', '/') + ' ' + event.dateLabel;
   }
   fragment.querySelector('.show-name').textContent = event.show;
   fragment.querySelector('.channel-name').textContent = event.channel;
@@ -106,11 +109,11 @@ function render() {
     const videos = event.videos.filter(([source, format, member, duration]) => {
       const category = categoryOf(event, format);
       const matchesCategory = selected === 'all' || category === selected ||
-        (selected === 'personal' && event.guests?.length);
+        (selected === 'personal' && event.guests?.length) || (selected === 'archive' && event.archive);
       const metadata = normalize([
         event.date, event.date.slice(2), uploadDates[source], uploadDates[source]?.slice(2),
         event.show, event.channel, event.title,
-        event.note, format, duration, member, ...(event.guests || []), member && '直拍 fancam', categories[category]
+        event.note, event.archive && categories.archive, format, duration, member, ...(event.guests || []), member && '直拍 fancam', categories[category]
       ].join(' '));
       return matchesCategory && words.every(word => metadata.includes(word));
     });

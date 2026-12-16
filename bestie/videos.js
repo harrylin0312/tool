@@ -20,15 +20,76 @@ function musicShow(date, show, channel, stage, angles, note = '打歌舞台') {
 // 截至 2026-12-10，原片為私人影片，未找到公開說明或重上架。
 const events = [
   {
+    date: '2026-12-15', dateLabel: '上架', show: 'Dahye 的 Vlog', channel: '다혜가다했다DAHYE',
+    title: '回歸 BESTie 後的保養祕訣', guests: [members[2]],
+    videos: [['DGZVSDPuNsU', '個人 Vlog', null, '26:47']]
+  },
+  {
+    date: '2026-12-15', dateLabel: '播出', show: 'Melon Music Wave', channel: '오늘의강혜연',
+    title: 'BESTie 音樂聊天室',
+    videos: [['8-i6Vmey2Ow', '節目側錄', null, '48:41']]
+  },
+  {
+    date: '2026-12-14', dateLabel: '上架', show: "it's Live", channel: "it's Live",
+    title: 'Love Options (연애의 조건)',
+    videos: [['5hd_7pI2cf4', '完整現場演唱 · 樂團版 4K', null, '4:17']]
+  },
+  {
+    date: '2026-12-14', dateLabel: '播出', show: 'ZEROBASEONE 的親密朋友 · 친한친구', channel: 'IDOL RADIO UNIVERSE',
+    title: 'Dahye、Haeryung 作客 MBC 電台', guests: [members[2], members[3]],
+    videos: [['213J1cLhqcY', '完整可視電台', null, '1:59:48']]
+  },
+  {
+    date: '2026-12-14', dateLabel: '播出', show: '今天早晨我是尹尚 · 오늘 아침 윤상입니다', channel: 'MBC RADIO',
+    title: 'U.Ji 談《冰雪奇緣》音樂劇', guests: [members[1]],
+    videos: [['YSR8MVneYAE', '完整可視電台', null, '58:52']]
+  },
+  {
+    date: '2026-12-11', dateLabel: '演出', show: '冰雪奇緣 · Frozen', channel: '덕플',
+    title: 'U.Ji 午場謝幕', guests: [members[1]],
+    videos: [['aHAKryAWL1M', '謝幕直拍', null, '2:12']]
+  },
+  {
+    date: '2026-12-08', dateLabel: '錄製', show: 'KBS 開放音樂會 · 열린음악회', channel: 'NewsInStar',
+    title: 'BESTie 錄影下班路',
+    videos: [['ZVnPy3bHmsY', '下班路花絮', null, '2:42']]
+  },
+  {
+    date: '2026-12-12', dateLabel: '上架', show: 'MBC Radio Live', channel: 'IDOL RADIO UNIVERSE',
+    title: 'BESTie 歷年電台 Live 合集', archive: true,
+    videos: [['UOLBrLs-Bw8', 'Single Bed／Love Options／Excuse Me', null, '9:49']]
+  },
+  {
+    date: '2016-09-30', dateLabel: '播出', show: '正午的希望曲 · 정오의 희망곡', channel: 'IDOL RADIO UNIVERSE',
+    title: 'U.Ji 訪談與現場演唱', guests: [members[1]], archive: true,
+    videos: [['qK2EJJpqkk8', '電台精華', null, '11:07']]
+  },
+  {
+    date: '2014-09-19', dateLabel: '播出', show: 'Concert Feel · 콘서트 필', channel: 'KBS 교양',
+    title: 'BESTie 六首現場演唱與訪談', archive: true,
+    videos: [['PHeAH7opx8k', '完整現場演唱與訪談', null, '34:54']]
+  },
+  {
+    date: '2026-12-11', dateLabel: '上架', show: 'SBS 經典回顧', channel: 'SBS 옛날 예능 - 빽능',
+    title: 'BESTie 歷年舞台與綜藝合集', archive: true,
+    videos: [['awbymPtd4u0', '舞台與綜藝', null, '1:18:35']]
+  },
+  {
+    date: '2026-12-10', dateLabel: '上架', show: 'SBS 經典回顧', channel: '스브스 예능맛집',
+    title: 'BESTie 綜藝精華', archive: true,
+    videos: [['VPmE_XvGaCQ', '綜藝合集', null, '17:07']]
+  },
+  {
     date: '2026-12-08', dateLabel: '上架', show: 'Dahye 的 Vlog', channel: '다혜가다했다DAHYE',
     title: 'BESTie 打歌末放',
     videos: [['nXFUT8RsffY', '幕後 Vlog', null, '19:44']]
   },
   {
-    date: '2026-12-05', dateLabel: '演出', show: 'Hyeyeon 演唱會 · 혜연이의 초대', channel: 'mang2goon ／ 떡상배',
+    date: '2026-12-05', dateLabel: '演出', show: 'Hyeyeon 演唱會 · 혜연이의 초대', channel: 'mang2goon ／ 떡상배 ／ 치코TV',
     title: 'BESTie 三人同台', guests: [members[0], members[2], members[3]],
     videos: [
       ['3D_6YyU5Nwc', '完整嘉賓舞台 · I Need You／Love Options', null, '19:53'],
+      ['7SIO8zc-t0g', '團體直拍 · Love Options', null, '3:22'],
       ['xZsvZ0yYudg', '成員直拍 · I Need You', members[2], '3:01'],
       ['VTlKLuglJ4k', '成員直拍 · Love Options', members[2], '3:12'],
       ['xlAXv7fWyxY', '成員直拍 · Love Options', members[3], '3:41']
@@ -56,14 +117,16 @@ const events = [
     videos: [['prw6wJGJroI', '完整節目']]
   },
   musicShow('11-20', '音樂銀行 · Music Bank', 'KBS Kpop', 'iVUTvsSFG3A', [
+    ['XYk_XEzdzJo', '團體直拍 · K-Choreo 8K', null, '3:35'],
     ['Ju1Qx03u9hg', '團體一鏡到底 4K'],
     ...cameras(['EaCY-sXgchI', 'OyrJXMIJIr8', 'NBU7Ej-W1G8', '9NuKa9L4n8g'], '直式直拍'),
     ...cameras(['B-ePpVCVztc', 'z9HdEMyn3jA', 'mBIajarKjZ8', 'hMkzCr0wP8M'], '臉部特寫')
   ]),
   {
-    date: '2026-11-18', dateLabel: '播出', show: '兩點逃出 Cultwo Show · 두시탈출 컬투쇼', channel: 'SBS Radio 에라오',
+    date: '2026-11-18', dateLabel: '播出', show: '兩點逃出 Cultwo Show · 두시탈출 컬투쇼', channel: 'SBS Radio 에라오 ／ Spinel CAM',
     title: '重組後首次電台通告', note: '四人一起受訪，並現場演唱〈Love Options〉。',
-    videos: [['lZVbK5Iz-_A', '完整電台節目'], ['syugNuGvOX8', '電台 Live · Love Options']]
+    videos: [['lZVbK5Iz-_A', '完整電台節目'], ['syugNuGvOX8', '電台 Live · Love Options'],
+      ['J5voShmo-Xg', '團體直拍 · Love Options', null, '3:12']]
   },
   musicShow('11-15', '人氣歌謠 · Inkigayo', 'SBSKPOP X INKIGAYO', 'kBvCCRnp8ZM', [
     ['s0Fe8Ig8-3E', '團體全景 4K'],
@@ -162,6 +225,21 @@ const events = [
 
 // YouTube 公開日期。含時區的時間戳統一換算成台北日期。
 const uploadDates = {
+  'DGZVSDPuNsU': '2026-12-15',
+  '8-i6Vmey2Ow': '2026-12-15',
+  '5hd_7pI2cf4': '2026-12-14',
+  '213J1cLhqcY': '2026-12-14',
+  'YSR8MVneYAE': '2026-12-14',
+  'aHAKryAWL1M': '2026-12-13',
+  'UOLBrLs-Bw8': '2026-12-12',
+  'qK2EJJpqkk8': '2026-12-12',
+  'PHeAH7opx8k': '2026-12-11',
+  'awbymPtd4u0': '2026-12-11',
+  'VPmE_XvGaCQ': '2026-12-10',
+  'ZVnPy3bHmsY': '2026-12-09',
+  '7SIO8zc-t0g': '2026-12-09',
+  'XYk_XEzdzJo': '2026-11-20',
+  'J5voShmo-Xg': '2026-11-18',
   '32C9ADAa4zg': '2026-11-28',
   '3D_6YyU5Nwc': '2026-12-05',
   '3UyRJ7oUyUI': '2026-11-14',
