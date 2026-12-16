@@ -40,3 +40,14 @@ assert.deepEqual(new Uint8Array(await (await library.get(secondPack)).arrayBuffe
 assert.equal(requests,2);
 const unlisted=await sealAssetManifest([['4448071.emot_003','image/png',hash,sealed.length]],{scope,privateKey:publisher.privateKey});
 await assert.rejects(openAssetLibrary({...input,...unlisted,expectedManifest:unlisted.hash}),/Invalid asset row/);
+
+const firstLease=library.retain(code);
+const retainedBlob=await firstLease.blob;
+const laterLease=library.retain(animatedReaction);
+assert.equal(await laterLease.blob,retainedBlob);
+firstLease.release();
+firstLease.release();
+assert.equal(await library.get(secondPack),retainedBlob);
+laterLease.release();
+assert.notEqual(await library.get(code),retainedBlob);
+assert.equal(requests,2);

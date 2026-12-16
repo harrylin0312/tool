@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -21,6 +22,11 @@ const {consume,encryptSegment,random,sealManifest,sha}=await at('snapshot-v2/pro
 const {sealAttachment,sealReusableAttachment}=await at('reader-v2/history-attachment.mjs');
 const withHistory=process.env.KAKAO_TEST_HISTORY_ATTACHMENT==='1';
 const withReactions=process.env.KAKAO_TEST_REACTIONS==='1';
+const artKey=process.env.KAKAO_TEST_ART_PRIVATE_KEY;
+const testReaction=process.env.KAKAO_TEST_ART_REACTION??'1400731_001';
+assert(/^[0-9]{7}_[0-9]{3}$/.test(testReaction));
+const animationPlan=process.env.KAKAO_TEST_LOCAL_ANIMATION_PLAN;
+const animationOrigin='https://assets.example';
 const {sealReactions}=await at('reader-v2/reaction-proof.mjs');
 const {approvedMedia}=await at('reader-v2/media-reference.mjs');
 const {sealMedia}=await at('reader-v2/media-attachment.mjs');
@@ -41,6 +47,7 @@ assert(Number.isSafeInteger(burst)&&burst>=0&&burst<=5000);
 assert(Number.isSafeInteger(first)&&first>=1);
 if(cloudDataset)assert(/^[a-f0-9]{32}$/.test(cloudDataset));
 assert(!withReactions||cloudDataset,'Reaction fixture requires an explicit isolated cloud dataset');
+assert(!animationPlan||withReactions,'Local animation test requires the signed reaction fixture');
 const dataset=cloudDataset??random(16),secret=random(32),generation=random(16);
 const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
 const historyKey=withHistory||withReactions?await crypto.subtle.importKey('pkcs8',pair.privateKey.export({type:'pkcs8',format:'der'}),
@@ -145,7 +152,7 @@ async function release(target,n){
     put(target,'signatures/'+digest+'.bin',sign('sha256',payload,{key:pair.privateKey,dsaEncoding:'ieee-p1363'}));
     if(withReactions){
         const sequence=n-first+1;
-        const counts=sequence===3?[]:[[sequence===2?'1200509_001':'1200509_029',sequence]];
+        const counts=sequence===3?[]:[[animationPlan||artKey?testReaction:sequence===2?'1200509_001':'1200509_029',sequence]];
         const row=[reactionId,String(sequence),counts];
         const context={dataset,generation,secret,privateKey:historyKey,sequence};
         const full=await sealReactions(context,counts.length?[row]:[],[row]);
@@ -162,7 +169,7 @@ await release(join(liveRoot,'3'),first+2);
 if(cloudDataset)await release(join(liveRoot,'4'),first+3);
 const pin={dataset,spki,digest:initial.digest,generation,revision:String(first),end:initial.end,
     transitions:[{generation,revision:'1'}]};
-for(const file of ['index.html','reader-corgi-32.png','reader-corgi-180.png','reader-corgi-192.png','ui.mjs','appearance.mjs','appearance.css','media-reference.mjs','media-attachment.mjs','media-view.mjs','media-assets.mjs','reaction-proof.mjs','deployment.mjs','controller.mjs','adapter.mjs','history-attachment.mjs','history-loader.mjs','arrivals.mjs',
+for(const file of ['index.html','reader-corgi-32.png','reader-corgi-180.png','reader-corgi-192.png','ui.mjs','appearance.mjs','appearance.css','media-reference.mjs','media-attachment.mjs','media-view.mjs','media-assets.mjs','demand-art.mjs','reaction-proof.mjs','deployment.mjs','controller.mjs','adapter.mjs','history-attachment.mjs','history-loader.mjs','arrivals.mjs',
     'reading.mjs','bookmarks.mjs','cache.mjs','authenticity.mjs','release-index.mjs','publication-proof.mjs','arrival-chain.mjs','live-transport.mjs','sw.js','backgrounds']){
     cpSync(join(source,'reader-v2',file),join(frontend,'reader-v2',file),{recursive:true});
 }
@@ -173,6 +180,25 @@ if(cloudDataset)events.protocol='wss:';
 const settings={pin,primary:new URL(prefix+'/data/',live).href,
     eventsURL:events.href,backup:backup.href,historyAttachments:withHistory,
     ...(cloudDataset?{eventsMode:'websocket'}:{}),...(withReactions?{reactions:true}:{})};
+if(artKey){
+    assert(withReactions&&!animationPlan);
+    assert(!resolve(artKey).startsWith(resolve(out)+'/'));
+    writeFileSync(artKey,pair.privateKey.export({format:'pem',type:'pkcs8'}),{mode:0o600,flag:'wx'});
+    settings.demandArt=true;
+}
+if(animationPlan){
+    const privateFiles=mkdtempSync(join(out,'local-animation-'));
+    try{
+        const trust=join(privateFiles,'pin.json'),key=join(privateFiles,'key.pem'),reader=join(privateFiles,'reader.key');
+        writeFileSync(trust,JSON.stringify(pin));
+        writeFileSync(key,pair.privateKey.export({format:'pem',type:'pkcs8'}),{mode:0o600});
+        writeFileSync(reader,secret,{mode:0o600});
+        const assets=join(out,'static-assets');
+        execFileSync(process.execPath,[join(source,'public-platform/package-media-assets.mjs'),animationPlan,trust,key,reader,
+            assets,front.origin,animationOrigin]);
+        settings.mediaAssets=JSON.parse(readFileSync(join(assets,'reader-config.json'),'utf8'));
+    }finally{rmSync(privateFiles,{recursive:true,force:true});}
+}
 put(frontend,'reader-v2/live-settings.mjs','export default '+JSON.stringify(settings)+';\n');
 const indexPath=join(frontend,'reader-v2/index.html');
 const index=readFileSync(indexPath,'utf8');
@@ -182,7 +208,7 @@ const uiPath=join(frontend,'reader-v2/ui.mjs');
 writeFileSync(uiPath,readFileSync(uiPath,'utf8').replaceAll(existingTitle,'合成平台驗收'));
 assert(index.includes('connect-src https:;'));
 writeFileSync(indexPath,index.replaceAll(existingTitle,'合成平台驗收').replace('connect-src https:;',
-    "connect-src 'self' "+live.origin+' '+backup.origin+(cloudDataset?' '+events.origin:'')+';').replace(/<title>[^<]*<\/title>/,
+    "connect-src 'self' "+live.origin+' '+backup.origin+(cloudDataset?' '+events.origin:'')+(animationPlan?' '+animationOrigin:'')+';').replace(/<title>[^<]*<\/title>/,
     '<title>Reader 合成平台驗收</title>'));
 put(frontend,'_headers',`/*
   Referrer-Policy: no-referrer

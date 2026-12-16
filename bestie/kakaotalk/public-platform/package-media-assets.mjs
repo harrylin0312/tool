@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {createPrivateKey,createPublicKey} from 'node:crypto';
 import {mkdir,readFile,stat,writeFile} from 'node:fs/promises';
 import {dirname,join,resolve} from 'node:path';
-import {assetCodeMatches,MAX_ASSET,sealAsset,sealAssetManifest,stickerAssetCode} from '../reader-v2/media-assets.mjs';
+import {assetCodeMatches,MAX_ASSET,openAssetLibrary,sealAsset,sealAssetManifest,stickerAssetCode} from '../reader-v2/media-assets.mjs';
 import {sha} from '../snapshot-v2/protocol.mjs';
 
 const [planFile,trustFile,privateKeyFile,readerKeyFile,output,readerOrigin,assetOrigin]=process.argv.slice(2);
@@ -26,6 +26,30 @@ const signingKey=await crypto.subtle.importKey('pkcs8',privateKey.export({type:'
     {name:'ECDSA',namedCurve:'P-256'},false,['sign']);
 const secret=(await readFile(readerKeyFile,'utf8')).trim();
 const invoke=(tool,args)=>execFileSync(tool,args,{timeout:10000,encoding:'utf8',stdio:['ignore','pipe','ignore']});
+
+// Reuse an earlier authenticated object only when its decrypted bytes still match the current input.
+const previous=process.env.KAKAO_MEDIA_PREVIOUS_PACKAGE;
+const previousObjects=new Map();
+let previousLibrary;
+if(previous){
+    const config=JSON.parse(await readFile(join(previous,'reader-config.json'),'utf8'));
+    assert.equal(config.origin,assetOrigin,'Previous package must use the same asset origin');
+    const manifest=Uint8Array.from(config.manifest);
+    const publisher=await crypto.subtle.importKey('spki',publicBytes,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+    previousLibrary=await openAssetLibrary({...config,manifest,signature:Uint8Array.from(config.signature),
+        publisher,scope,secret,storage:null,fetcher:async(url)=>{
+            const hash=url.pathname.split('/').at(-1);
+            const row=previousObjects.get(hash);
+            assert(row,'Previous object not in signed manifest');
+            const source=join(previous,'site','objects',hash);
+            assert.equal((await stat(source)).size,row[3],'Previous object length differs from signed manifest');
+            return new Response(await readFile(source));
+        }});
+    for(const row of JSON.parse(Buffer.from(manifest).toString('utf8'))){
+        previousObjects.set(row[0],row);
+        previousObjects.set(row[2],row);
+    }
+}
 
 const rows=[],stats=[],objects=new Map(),byPlaintext=new Map(),codes=new Set();
 for(const {code,file} of plan.assets){
@@ -52,10 +76,21 @@ for(const {code,file} of plan.assets){
         const width=Number(canvas[1]),height=Number(canvas[2]);
         const decodedRGBAUpperBound=width*height*frames*4;
         assert(width>0&&height>0&&decodedRGBAUpperBound<=64*1024*1024,'Animation exceeds package memory budget');
-        const sealed=await sealAsset(bytes,{mime,scope,secret});
+        const previousRow=previousObjects.get(code);
+        let sealed;
+        if(previousRow?.[1]===mime){
+            const oldPlain=await previousLibrary.get(code);
+            if(await sha(new Uint8Array(await oldPlain.arrayBuffer()))===key){
+                const oldHash=previousRow[2];
+                sealed=await readFile(join(previous,'site','objects',oldHash));
+                assert.equal(await sha(sealed),oldHash,'Previous object changed during validation');
+            }
+        }
+        const reused=Boolean(sealed);
+        sealed??=await sealAsset(bytes,{mime,scope,secret});
         const hash=await sha(sealed);
         objects.set(hash,sealed);
-        byPlaintext.set(key,{hash,size:sealed.length,width,height,frames,loop,frameMetadata,decodedRGBAUpperBound});
+        byPlaintext.set(key,{hash,size:sealed.length,width,height,frames,loop,frameMetadata,decodedRGBAUpperBound,reused});
     }
     const {hash,size:sealedSize,...metadata}=byPlaintext.get(key);
     codes.add(code);

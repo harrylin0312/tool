@@ -1,3 +1,4 @@
+import {demandLibrary,kakaoReactionPngCodes} from './demand-art.mjs';
 import {openReactions,MAX_REACTION_PACKET} from './reaction-proof.mjs';
 import {openAssetLibrary,mountAsset} from './media-assets.mjs';
 import {defaults as appearanceDefaults,readAppearance,solidSample,createWallpaperSampler,palette,mountAppearanceSettings} from './appearance.mjs';
@@ -54,21 +55,8 @@ function clearMedia(){
 window.addEventListener('offline',clearMedia);
 new MutationObserver(()=>syncMedia()).observe(stream,{childList:true});
 let reactionRows=new Map(),assetLibrary=null,stickerCodes=Object.create(null);
-const kakaoReactionPngCodes=new Set([
-  '1200100_001', '1200100_003', '1200101_004', '1200281_001', '1200281_004', '1200281_005', '1200281_008',
-  '1200281_009', '1200281_015', '1200281_016', '1200281_035', '1200281_036', '1200282_001', '1200282_002',
-  '1200282_020', '1200282_025', '1200282_026', '1200282_029', '1200282_036', '1200282_037', '1200283_008',
-  '1200283_014', '1200283_016', '1200283_025', '1200283_027', '1200283_028', '1200283_029', '1200283_030',
-  '1200283_031', '1200283_034', '1200283_036', '1200385_019', '1200389_015', '1200390_031', '1200509_001',
-  '1200509_002', '1200509_003', '1200509_004', '1200509_005', '1200509_006', '1200509_007', '1200509_008',
-  '1200509_009', '1200509_011', '1200509_012', '1200509_013', '1200509_014', '1200509_016', '1200509_017',
-  '1200509_019', '1200509_020', '1200509_021', '1200509_023', '1200509_024', '1200509_025', '1200509_026',
-  '1200509_027', '1200509_028', '1200509_029', '1200509_030', '1200509_031', '1200509_032', '1200509_033',
-  '1200509_034', '1200509_036', '1200509_037', '1200509_038', '1200509_039', '1200509_055', '1200509_056',
-  '1200509_059', '1200509_062', '1200509_065', '1200509_070', '1200509_073', '1200509_076', '1200509_078',
-  '1200509_080', '1200509_081', '1200509_082', '1200509_099', '1200509_106', '1200509_107', '1200509_108',
-  '1200509_109', '1200509_110', '1200509_111', '1200509_112', '1200509_113', '1200509_114', '1200790_014',
-]);
+let dynamicArt=null;
+const libraryFor=code=>assetLibrary?.has(code)?assetLibrary:dynamicArt?.has(code)?dynamicArt:null;
 function mountKakaoReaction(artwork,code){
   const image=document.createElement('img');
   image.alt='';
@@ -87,6 +75,20 @@ function mountKakaoReaction(artwork,code){
   };
 }
 const mountedAssets=new Map();
+function presentSticker(change){
+  const mark=anchor(),keepTail=!view&&atTrueBottom();
+  change();
+  if(keepTail)stream.scrollTop=stream.scrollHeight;
+  else restoreAnchor(mark);
+  trackLayout();
+  updateLatest();
+}
+function setReactionCount(chip,count){
+  const label=String(count);
+  if(chip.lastChild.data===label)return;
+  chip.lastChild.data=label;
+  chip.setAttribute('aria-label','表情反應，'+label+' 個');
+}
 function syncAssets(){
   for(const [node,mounted] of mountedAssets){
     if(!node.isConnected){mounted();mountedAssets.delete(node);}
@@ -95,33 +97,37 @@ function syncAssets(){
     const message=find(node.dataset.nativeAssets);
     const valid=message&&!message.recalled&&!message.mediaRestricted&&message.presence==='observed';
     const isReactionRow=node.classList.contains('reactionRow');
-    const sticker=valid&&!isReactionRow&&message.type==='sticker'?stickerCodes[message.id]:null;
+    const sticker=valid&&!isReactionRow&&message.type==='sticker'?(stickerCodes[message.id]??dynamicArt?.sticker(message)):null;
     const counts=valid&&isReactionRow?reactionRows.get(message.id)??[]:[];
-    const identity=JSON.stringify([sticker,counts,Boolean(assetLibrary)]);
-    if(node.dataset.renderedAssets===identity)continue;
+    const identity=JSON.stringify([sticker,dynamicArt?.id(sticker),counts.map(([code])=>[code,dynamicArt?.id(code)]),Boolean(assetLibrary)]);
+    if(node.dataset.renderedAssets===identity){
+      counts.forEach(([,count],index)=>setReactionCount(node.children[index],count));
+      continue;
+    }
     mountedAssets.get(node)?.();
     node.dataset.renderedAssets=identity;
     node.replaceChildren();
     const cleanups=[];
-    if(assetLibrary?.has(sticker)){
+    if(libraryFor(sticker)){
       const artwork=document.createElement('span');
       node.append(artwork);
-      cleanups.push(mountAsset(artwork,sticker,assetLibrary,{alt:'貼圖',target:node.parentElement,allow:()=>node.isConnected}));
+      cleanups.push(mountAsset(artwork,sticker,libraryFor(sticker),{alt:'貼圖',target:node.parentElement,
+        allow:()=>node.isConnected,present:presentSticker}));
     }
     for(const [code,count] of counts){
       const chip=document.createElement('span');
       chip.className='reactionChip';
       chip.setAttribute('role','img');
-      chip.setAttribute('aria-label','表情反應，'+count+' 個');
       const artwork=document.createElement('span');
       artwork.className='reactionArtwork';
       artwork.setAttribute('aria-hidden','true');
-      chip.append(artwork,document.createTextNode(String(count)));
+      chip.append(artwork,document.createTextNode(''));
+      setReactionCount(chip,count);
       node.append(chip);
       const hasNativePng=kakaoReactionPngCodes.has(code);
-      if(assetLibrary?.has(code)){
+      if(libraryFor(code)){
         let fallback=null;
-        cleanups.push(mountAsset(artwork,code,assetLibrary,{allow:()=>node.isConnected,onUnavailable:()=>{
+        cleanups.push(mountAsset(artwork,code,libraryFor(code),{allow:()=>node.isConnected,onUnavailable:()=>{
           if(hasNativePng)fallback=mountKakaoReaction(artwork,code);
         }}),()=>fallback?.());
       }else if(hasNativePng)cleanups.push(mountKakaoReaction(artwork,code));
@@ -777,7 +783,11 @@ function applyReaderState({phase,visible,recovery,percent,media,digest}){
   else coldPosition=false;
   currentDigest=visible.digest;
   currentGeneration=visible.generation;
-  if(switched)void reader?.refreshReactions?.();
+  if(switched){
+    dynamicArt=null;
+    void reader?.refreshArt?.();
+    void reader?.refreshReactions?.();
+  }
   performance.mark('reader-render-start');
   const bottom=atBottom()&&!view&&!unread.size;
   const prior=anchor(),previousRows=rows,loaded=rows[firstRow]?.id,loadedEnd=rows[lastRow-1]?.id,hasTail=lastRow===rows.length;
@@ -938,6 +948,27 @@ if(unlock&&validPin){
         syncAssets();
       }catch{}
       finally{pending=false;if(again){again=false;void reader.refreshReactions();}}
+    };
+  }
+  if(pin&&liveSettings.demandArt===true&&liveSettings.eventsMode==='websocket'){
+    let hint;
+    const publisher=crypto.subtle.importKey('spki',Uint8Array.from(pin.spki.match(/../g),part=>parseInt(part,16)),
+      {name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+    reader.artReady=key=>dynamicArt?.ready(key);
+    reader.refreshArt=async packet=>{
+      if(packet)dynamicArt?.reconnect();
+      try{
+        if(packet)hint=packet;
+        const generation=currentGeneration;
+        if(!generation||!hint)return;
+        const key='-art-floor-'+generation;
+        const verifying=await publisher;
+        if(currentGeneration!==generation)return;
+        dynamicArt??=demandLibrary({dataset,generation,secret,publisher:verifying},{
+          base:liveSettings.primary,resume:true,floor:()=>load(key,null),save:value=>save(key,value)});
+        const library=dynamicArt;
+        if(await library.refresh(hint.hash)&&dynamicArt===library)syncAssets();
+      }catch{/* Missing or untrusted artwork never blocks text. */}
     };
   }
   if(pin&&liveSettings.mediaAssets){

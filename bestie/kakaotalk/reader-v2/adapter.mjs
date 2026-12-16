@@ -41,10 +41,40 @@ function feedTarget(data,restricted=false){
   }catch{return null;}
 }
 
+const native=v=>typeof v==="string"&&/^[1-9]\d{0,18}$/.test(v)&&BigInt(v)<=9223372036854775807n;
+
+function visibility(objects){
+  const recalled=new Set(),recallFeeds=new Set(),restrictedMedia=new Set();
+  for(const o of objects){
+    if(o.kind!=='message')continue;
+    const target=feedTarget(o.data),restricted=feedTarget(o.data,true);
+    if(native(restricted)&&BigInt(restricted)<BigInt(o.native_id))restrictedMedia.add(restricted);
+    if(native(target)&&BigInt(target)<BigInt(o.native_id)){
+      recalled.add(target);recallFeeds.add(o.id);
+    }
+  }
+  return {recalled,recallFeeds,restrictedMedia};
+}
+
+// Publisher does not rebuild translated rows, thread trees or formatted dates.
+export function artworkMessages(view){
+  const candidates=[];
+  function* entries(){
+    for(const {object} of view.bundles.values()){
+      if(object.kind!=='message')continue;
+      if(object.presence==='observed')candidates.push(object);
+      if(object.data.type==='0')yield object;
+    }
+  }
+  const {recalled,restrictedMedia}=visibility(entries());
+  return candidates.filter(o=>!recalled.has(o.native_id)&&!restrictedMedia.has(o.native_id))
+    .map(o=>({id:o.id,presence:o.presence,type:NATIVE_TYPES.get(o.data.type),
+      inputVersion:o.input_version,assetVersion:o.version}));
+}
+
 export function adapt(p,options={}){
   const fail=m=>{throw Error(m)};
   const check=(v,m)=>{if(!v)fail(m)};
-  const native=v=>typeof v==="string"&&/^[1-9]\d{0,18}$/.test(v)&&BigInt(v)<=9223372036854775807n;
   const id=v=>typeof v==="string"&&/^(message|author|thread|legacy)_[a-f0-9]{64}$/.test(v);
   const str=v=>typeof v==="string"?v:"";
   const date=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
@@ -53,15 +83,7 @@ export function adapt(p,options={}){
   check(p.event_schema_version==="2","Unsupported projection");
   const objects=new Map(),byNative=new Map(),authors=Object.create(null),messages=[],diagnostics=[];
   for(const o of p.objects){check(id(o.id)&&native(o.native_id)&&["message","author","thread"].includes(o.kind)&&o.id.startsWith(o.kind+"_")&&o.data&&typeof o.data==="object"&&!objects.has(o.id),"Invalid object");const key=o.kind+":"+o.native_id;check(!byNative.has(key),"Duplicate native ID");objects.set(o.id,o);byNative.set(key,o.id);if(o.kind==="author")authors[o.id]={n:str(o.data.name)||"未知用戶",nativeId:o.native_id};}
-  const recalled=new Set(),recallFeeds=new Set(),restrictedMedia=new Set();
-  for(const o of objects.values()){
-    if(o.kind!=='message')continue;
-    const target=feedTarget(o.data),restricted=feedTarget(o.data,true);
-    if(native(restricted)&&BigInt(restricted)<BigInt(o.native_id))restrictedMedia.add(restricted);
-    if(native(target)&&BigInt(target)<BigInt(o.native_id)){
-      recalled.add(target);recallFeeds.add(o.id);
-    }
-  }
+  const {recalled,recallFeeds,restrictedMedia}=visibility(objects.values());
   const special=options.specialAuthorId??null;
   const opaqueAuthor=id(special)&&special.startsWith("author_");
   if(special!==null)check(opaqueAuthor||native(special),"Invalid configured author ID");
@@ -86,7 +108,7 @@ export function adapt(p,options={}){
     if(threadNative&&!root)diagnostics.push({id:o.id,issue:"missing-thread-root"});
     if(d.scope==="2"&&!root)diagnostics.push({id:o.id,issue:"unresolved-thread-only"});
     if(o.presence!=="observed")diagnostics.push({id:o.id,issue:"presence-unverified"});
-    messages.push({id:o.id,nativeId:o.native_id,a,...time(d.sent_at),o:body,t:!isRecalled&&type==="text"?translations.get(o.id)?.text??"":"",type,feedType,rawType:d.type??null,scope:d.scope??null,presence:o.presence,inputVersion:o.input_version,hasNativeReply:Boolean(r&&(r.target_native||r.preview||r.evidence==='observed')),main,thread:root===o.id?null:root,threadNative:threadNative??null,reply:isRecalled?null:reply,replyPreview:isRecalled||mediaRestricted?"":targetRecalled?RECALLED:targetRestricted?'原訊息暫不可用':MEDIA_LABELS[NATIVE_TYPES.get(objects.get(reply)?.data.type)]??str(r?.preview),replyNative:isRecalled?null:r?.target_native??null,recalled:isRecalled,mediaRestricted,root:false});
+    messages.push({id:o.id,nativeId:o.native_id,a,...time(d.sent_at),o:body,t:!isRecalled&&type==="text"?translations.get(o.id)?.text??"":"",type,feedType,...(type==='sticker'?{assetVersion:o.version}:{}),rawType:d.type??null,scope:d.scope??null,presence:o.presence,inputVersion:o.input_version,hasNativeReply:Boolean(r&&(r.target_native||r.preview||r.evidence==='observed')),main,thread:root===o.id?null:root,threadNative:threadNative??null,reply:isRecalled?null:reply,replyPreview:isRecalled||mediaRestricted?"":targetRecalled?RECALLED:targetRestricted?'原訊息暫不可用':MEDIA_LABELS[NATIVE_TYPES.get(objects.get(reply)?.data.type)]??str(r?.preview),replyNative:isRecalled?null:r?.target_native??null,recalled:isRecalled,mediaRestricted,root:false});
   }
   const roots=new Set(messages.map(m=>m.thread).filter(Boolean));
   for(const m of messages)m.root=roots.has(m.id);

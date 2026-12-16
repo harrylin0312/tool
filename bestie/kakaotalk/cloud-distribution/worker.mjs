@@ -1,3 +1,5 @@
+import {artRequest,readArt,writeArt} from './art-store.mjs';
+export {ArtStore} from './art-store.mjs';
 import {DurableObject} from 'cloudflare:workers';
 
 const digestRE=/^[a-f0-9]{64}$/;
@@ -45,7 +47,7 @@ function validPlan(plan){
 }
 
 export default {
-    async fetch(request,env){
+    async fetch(request,env,ctx){
         const url=new URL(request.url);
         const [,dataset,...segments]=url.pathname.split('/');
         const datasets=env.ALLOWED_DATASETS?.split(',')??[];
@@ -56,20 +58,25 @@ export default {
         const secret=env['INGEST_SECRET_'+suffix]??(datasets.length===1?env.INGEST_SECRET:undefined);
         const route=segments.join('/');
         const write=route.startsWith('ingest/');
+        if(route.startsWith('data/art/')||route.startsWith('ingest/art/')){
+            if(env.ART_MODE==='off'||(env.ART_MODE==='cached'&&route.startsWith('ingest/')))return fail(503,'paused');
+        }
+        const art=env.ART&&(readArt.test(route)||writeArt.test(route));
         if(write){
-            if(request.method!=='PUT'&&request.method!=='POST')return fail(405,'method');
+            if(request.method!=='PUT'&&request.method!=='POST'&&!(art&&route==='ingest/art/wake'&&request.method==='GET'))return fail(405,'method');
             if(!await authorized(request,secret))return fail(401,'publisher');
         }else{
             if(request.method!=='GET')return fail(405,'method');
             if(!origin||!origins.includes(origin)||request.headers.has('Authorization')||
                request.headers.has('Cookie'))return fail(403,'origin');
-            if(route!=='versions'&&route!=='data/manifest.json'&&!fileRE.test(route.slice(5))&&!batchRE.test(route)&&!reactionRead.test(route))return fail(404,'route');
+            if(!art&&route!=='versions'&&route!=='data/manifest.json'&&!fileRE.test(route.slice(5))&&!batchRE.test(route)&&!reactionRead.test(route))return fail(404,'route');
             if(route!=='versions'&&!route.startsWith('data/'))return fail(404,'route');
         }
         const object=env.CIPHER.get(env.CIPHER.idFromName(dataset));
-        const response=await object.fetch(request);
+        const response=art?await artRequest(request,env,dataset,route,ctx):await object.fetch(request);
         if(write||response.status===101)return response;
         const result=new Response(response.body,response);
+        if(art)result.headers.set('Cache-Control','no-store');
         result.headers.set('Access-Control-Allow-Origin',origin);
         result.headers.set('Vary','Origin');
         result.headers.set('X-Content-Type-Options','nosniff');
@@ -96,6 +103,18 @@ export class CipherDistribution extends DurableObject {
     }
     head(){return this.one('SELECT digest,revision,stamp FROM head WHERE singleton=1');}
     reactionHead(){return this.one('SELECT generation,sequence,anchor,digest FROM reaction_head WHERE singleton=1');}
+    artReady(key){
+        if(!digestRE.test(key)||this.env.ART_MODE==='off')return;
+        const packet=JSON.stringify({type:'art-ready',key});
+        for(const socket of this.ctx.getWebSockets())try{socket.send(packet);}catch{}
+    }
+    async artHint(serial,hash){
+        const previous=await this.ctx.storage.get('artHint');
+        if(previous&&previous.serial>=serial)return;
+        const hint={type:'art',serial,hash};
+        await this.ctx.storage.put('artHint',hint);
+        for(const socket of this.ctx.getWebSockets())try{socket.send(JSON.stringify(hint));}catch{}
+    }
     sendReactions(socket,head){
         socket.send(JSON.stringify({type:'reactions',generation:head.generation,sequence:head.sequence}));
     }
@@ -153,6 +172,10 @@ export class CipherDistribution extends DurableObject {
             if(latest)server.send(JSON.stringify({revision:latest.revision,digest:latest.digest}));
             const reactions=this.reactionHead();
             if(reactions)this.sendReactions(server,reactions);
+            if(this.env.ART&&this.env.ART_MODE!=='off'){
+                const hint=await this.ctx.storage.get('artHint');
+                if(hint)server.send(JSON.stringify(hint));
+            }
             return new Response(null,{status:101,webSocket:client});
         }
         if(route==='ingest/reactions'&&request.method==='POST')return this.publishReactions(request);

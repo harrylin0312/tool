@@ -96,8 +96,8 @@ async function stage(state,spool,memo){
   return {plan,blobs};
 }
 
-function requestBudget(spool,limit=15000){
-  const budgetFile=join(spool,'request-budget.json');
+function requestBudget(spool,limit=15000,file='request-budget.json'){
+  const budgetFile=join(spool,file);
   return ()=>{
     const day=new Date().toISOString().slice(0,10);
     const stored=existsSync(budgetFile)?JSON.parse(readFileSync(budgetFile)):null;
@@ -207,6 +207,14 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   if(!Number.isSafeInteger(minimumStageMs)||minimumStageMs<0||minimumStageMs>60000)throw Error('Invalid publication interval');
   const memo={};
   const reactions=process.env.KAKAO_CLOUD_REACTIONS==='1';
+  let tickArt;
+  if(mode&&process.env.KAKAO_ART_POLICY){
+    const shared=requestBudget(spool,12000),art=requestBudget(spool,2400,'art-budget.json');
+    const beforeRequest=()=>{art();shared();};
+    void import('./art-publisher.mjs').then(({startArt})=>startArt({
+      state,spool,origin,tokenFile,policyFile:process.env.KAKAO_ART_POLICY,beforeRequest,memo
+    })).then(tick=>{tickArt=tick;}).catch(()=>console.warn('Optional artwork lane not configured'));
+  }
   let reactionPending=false,nextReactionRetry=0;
   let backoff=4000,dirty=false,wake=null;
   if(eventDriven)waitForHeadChanges(state,()=>{dirty=true;wake?.();},{reactions});
@@ -242,6 +250,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
           console.warn(JSON.stringify({state:'reaction-retry'}));
         }).finally(()=>{reactionPending=false;});
       }
+      if(tickArt)setImmediate(tickArt);
       backoff=4000;
       if(eventDriven)await reconcile();
     }catch(error){

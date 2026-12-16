@@ -40,6 +40,36 @@ export async function sealAssetManifest(rows,{scope,privateKey}){
   return {manifest,hash,signature};
 }
 
+export async function boundedBody(response,size,exact=true){
+  check(response.ok&&response.body,'Asset unavailable');
+  const reader=response.body.getReader();
+  const bytes=new Uint8Array(size);
+  let offset=0;
+  try{
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      check(value.length<=size-offset,'Asset larger than manifest');
+      bytes.set(value,offset);
+      offset+=value.length;
+    }
+  }finally{
+    // A tee may defer cancellation until its other consumer finishes.
+    void reader.cancel().catch(()=>{});
+    reader.releaseLock();
+  }
+  if(!exact)return bytes.subarray(0,offset);
+  check(offset===size,'Asset length differs from manifest');
+  return bytes;
+}
+
+export async function openSealedAsset(bytes,secret,scope,mime){
+  check(bytes[0]===1,'Unknown asset version');
+  const key=await assetKey(secret,scope,'decrypt');
+  return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(1,13),
+    additionalData:aad(scope,mime)},key,bytes.subarray(13)));
+}
+
 export async function openAssetLibrary({manifest,signature,publisher,origin,scope,expectedManifest,secret,
     fetcher=globalThis.fetch,storage=globalThis.caches}){
   check(manifest instanceof Uint8Array&&manifest.length<=128*1024&&digest(expectedManifest)&&
@@ -49,7 +79,7 @@ export async function openAssetLibrary({manifest,signature,publisher,origin,scop
   check(Array.isArray(value)&&value.length<=512,'Invalid asset manifest');
   const base=new URL(origin);
   check(base.protocol==='https:'&&base.href===base.origin+'/','Invalid asset origin');
-  const items=new Map(),jobs=new Map();
+  const items=new Map(),jobs=new Map(),retained=new Map();
   const cache=await storage?.open('reader-static-media-v1').catch(()=>null);
   for(const row of value){
     check(Array.isArray(row)&&row.length===4,'Invalid asset row');
@@ -59,27 +89,6 @@ export async function openAssetLibrary({manifest,signature,publisher,origin,scop
     items.set(code,{mime,hash,size});
   }
   const key=await assetKey(secret,scope,'decrypt');
-  async function boundedBody(response,size){
-    check(response.ok&&response.body,'Asset unavailable');
-    const reader=response.body.getReader();
-    const bytes=new Uint8Array(size);
-    let offset=0;
-    try{
-      while(true){
-        const {done,value}=await reader.read();
-        if(done)break;
-        check(value.length<=size-offset,'Asset larger than manifest');
-        bytes.set(value,offset);
-        offset+=value.length;
-      }
-    }finally{
-      // A tee may defer cancellation until its other consumer finishes.
-      void reader.cancel().catch(()=>{});
-      reader.releaseLock();
-    }
-    check(offset===size,'Asset length differs from manifest');
-    return bytes;
-  }
   async function load({mime,hash,size}){
     const url=new URL('/objects/'+hash,base.href);
     const stored=await cache?.match(url).catch(()=>null);
@@ -96,12 +105,28 @@ export async function openAssetLibrary({manifest,signature,publisher,origin,scop
       key,bytes.subarray(13));
     return new Blob([plain],{type:mime});
   }
-  return {has:code=>items.has(code),get(code){
+  const assetId=asset=>asset.mime+':'+asset.hash+':'+asset.size;
+  function get(code){
     const asset=items.get(code);
     if(!asset)return Promise.resolve(null);
-    const key=asset.mime+':'+asset.hash;
-    if(!jobs.has(key))jobs.set(key,load(asset).finally(()=>jobs.delete(key)));
-    return jobs.get(key);
+    const id=assetId(asset);
+    if(retained.has(id))return retained.get(id).blob;
+    if(!jobs.has(id))jobs.set(id,load(asset).finally(()=>jobs.delete(id)));
+    return jobs.get(id);
+  }
+  return {has:code=>items.has(code),get,retain(code){
+    const asset=items.get(code);
+    if(!asset)return null;
+    const id=assetId(asset);
+    const entry=retained.get(id)??{blob:get(code),users:0};
+    retained.set(id,entry);
+    entry.users++;
+    let released=false;
+    return {blob:entry.blob,release(){
+      if(released)return;
+      released=true;
+      if(--entry.users===0)retained.delete(id);
+    }};
   }};
 }
 
@@ -123,27 +148,38 @@ function shareAssetUrl(blob){
   }};
 }
 
-export function mountAsset(placeholder,code,library,{allow=()=>false,alt,target=placeholder,onUnavailable=()=>{}}={}){
-  let lease=null,disconnected=false;
+export function mountAsset(placeholder,code,library,{allow=()=>false,alt,target=placeholder,onUnavailable=()=>{},
+    present=change=>change()}={}){
+  let lease=null,asset=null,image=null,disconnected=false;
   const permitted=()=>!disconnected&&placeholder.isConnected&&allow();
   const unavailable=()=>{if(permitted())onUnavailable();};
-  const release=()=>{lease?.release();lease=null;};
+  const release=()=>{
+    if(image){
+      image.onload=null;
+      image.onerror=null;
+      image.removeAttribute('src');
+      image.remove();
+      image=null;
+    }
+    lease?.release();lease=null;
+    asset?.release();asset=null;
+  };
   const observer=new IntersectionObserver(async entries=>{
     if(!entries.some(entry=>entry.isIntersecting)||!permitted())return;
     observer.disconnect();
     try{
-      const blob=await library.get(code);
-      if(!permitted())return;
-      if(!blob){unavailable();return;}
-      const image=document.createElement('img');
+      asset=library.retain(code);
+      if(!asset){unavailable();return;}
+      const blob=await asset.blob;
+      if(!permitted()){release();return;}
+      image=document.createElement('img');
       image.alt=alt??placeholder.textContent.trim();
       lease=shareAssetUrl(blob);
       image.onload=()=>{
-        if(!permitted()){image.remove();release();return;}
-        placeholder.replaceChildren(image);
+        if(!permitted()){release();return;}
+        present(()=>placeholder.replaceChildren(image));
       };
       image.onerror=()=>{
-        image.remove();
         release();
         unavailable();
       };
@@ -155,7 +191,7 @@ export function mountAsset(placeholder,code,library,{allow=()=>false,alt,target=
   return ()=>{
     observer.disconnect();
     disconnected=true;
-    placeholder.textContent=label;
     release();
+    placeholder.textContent=label;
   };
 }

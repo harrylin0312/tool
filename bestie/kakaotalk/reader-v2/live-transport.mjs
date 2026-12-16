@@ -89,6 +89,14 @@ function watchCloud(reader,eventsURL,reactions){
       if(connection!==socket||!active()||typeof event.data!=='string'||event.data.length>100000)return;
       let packet;
       try{packet=JSON.parse(event.data);}catch{return;}
+      if(packet?.type==='art-ready'){
+        if(/^[a-f0-9]{64}$/.test(packet.key))reader.artReady?.(packet.key);
+        return;
+      }
+      if(packet?.type==='art'){
+        if(/^[a-f0-9]{64}$/.test(packet.hash))void reader.refreshArt?.(packet);
+        return;
+      }
       if(packet?.type==='reactions'){
         if(reactions&&typeof packet.generation==='string'&&/^[a-f0-9]{32}$/.test(packet.generation)&&
           Number.isSafeInteger(packet.sequence)&&packet.sequence>0)reader.refreshReactions?.(packet);

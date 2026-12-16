@@ -30,8 +30,10 @@ assert(Array.isArray(pin.transitions) && pin.transitions.length > 0 && pin.trans
     Object.keys(step).sort().join(',') === 'generation,revision' &&
     /^[a-f0-9]{32}$/.test(step.generation) && typeof step.revision === 'string' && /^\d+$/.test(step.revision)));
 
-assert(options.every(value=>['--history-attachments','--cloud-distribution','--root','--reactions'].includes(value)));
+assert(options.every(value=>['--history-attachments','--cloud-distribution','--root','--reactions','--demand-art'].includes(value)));
 const cloud=options.includes('--cloud-distribution');
+const demandArt=options.includes('--demand-art');
+assert(!demandArt||cloud,'Demand artwork requires the encrypted cloud transport');
 const history=options.includes('--history-attachments');
 const root=options.includes('--root');
 const mapPath=file=>root&&file.startsWith('reader-v2/')?file.slice('reader-v2/'.length):file;
@@ -52,7 +54,7 @@ if(mediaAssets){
     assetOrigin=' '+origin.origin;
 }
 const settings = 'export default ' + JSON.stringify({
-    pin,primary:new URL(prefix+'/data/',live).href,eventsURL:events.href,backup:backup.href,
+    pin,...(demandArt?{demandArt:true}:{}),primary:new URL(prefix+'/data/',live).href,eventsURL:events.href,backup:backup.href,
     ...(history?{historyAttachments:true}:{}),...(options.includes('--reactions')?{reactions:true}:{}),...(mediaAssets?{mediaAssets}:{}),...(cloud?{eventsMode:'websocket'}:{}),
 }) + ';\n';
 const html = readFileSync(join(product, 'reader-v2/index.html'), 'utf8');
@@ -61,7 +63,7 @@ const fixedHTML = html.replace('connect-src https:;', "connect-src 'self' " + li
 const worker = readFileSync(join(product, 'reader-v2/sw.js'), 'utf8');
 const versionExpression = /const VERSION='([^']+)';/;
 assert(versionExpression.test(worker));
-const indexAssets = ['reader-v2/reader-corgi-32.png','reader-v2/reader-corgi-180.png','reader-v2/reader-corgi-192.png','reader-v2/ui.mjs','reader-v2/appearance.mjs','reader-v2/appearance.css','reader-v2/media-reference.mjs','reader-v2/media-attachment.mjs','reader-v2/media-view.mjs','reader-v2/media-assets.mjs','reader-v2/reaction-proof.mjs', 'reader-v2/deployment.mjs', 'reader-v2/controller.mjs',
+const indexAssets = ['reader-v2/reader-corgi-32.png','reader-v2/reader-corgi-180.png','reader-v2/reader-corgi-192.png','reader-v2/ui.mjs','reader-v2/appearance.mjs','reader-v2/appearance.css','reader-v2/media-reference.mjs','reader-v2/media-attachment.mjs','reader-v2/media-view.mjs','reader-v2/media-assets.mjs','reader-v2/demand-art.mjs','reader-v2/reaction-proof.mjs', 'reader-v2/deployment.mjs', 'reader-v2/controller.mjs',
     'reader-v2/adapter.mjs', 'reader-v2/history-attachment.mjs', 'reader-v2/history-loader.mjs', 'reader-v2/arrivals.mjs', 'reader-v2/reading.mjs', 'reader-v2/bookmarks.mjs',
     'reader-v2/cache.mjs', 'reader-v2/authenticity.mjs','reader-v2/release-index.mjs','reader-v2/publication-proof.mjs','reader-v2/arrival-chain.mjs', 'reader-v2/live-transport.mjs',
     'reader-v2/backgrounds/manifest.json', 'snapshot-v2/protocol.mjs'];

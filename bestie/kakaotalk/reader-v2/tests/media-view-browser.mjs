@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {generateKeyPairSync} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
+import {exerciseLocalAnimations,exerciseReaderAnimations} from './local-animation-browser.mjs';
 
 const {chromium,webkit}=await import(process.env.PLAYWRIGHT_MODULE??'playwright');
 const fixture='https://reader.example/';
@@ -27,11 +28,18 @@ try{
   });
   execFileSync('img2webp',['-loop','4','-d','260',...framesInput,'-o',animated],{stdio:'ignore'});
   const scope='b'.repeat(32),secret='a'.repeat(64),code='4448071.emot_003',reaction='1400731_001';
+  const realAssets=process.env.LOCAL_ANIMATION_DIR?[
+    ['4448071.emot_003',24,2136,360],['4449906.emot_007',20,1800,360],
+    ['1400731_001',18,2142,180],['1400731_002',18,1800,180],
+  ].map(([code,frames,duration,width])=>({code,frames,duration,width,file:join(process.env.LOCAL_ANIMATION_DIR,code+'.webp')})):[];
+  const alias='9999999_001';
   const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
   const spki=pair.publicKey.export({format:'der',type:'spki'});
   const plan=join(fixtures,'plan.json'),trust=join(fixtures,'trust.json'),pem=join(fixtures,'key.pem'),readerKey=join(fixtures,'reader.key');
-  writeFileSync(plan,JSON.stringify({assets:[{code,file:animated},{code:reaction,file:animated}],
-    stickers:{['message_'+'1'.repeat(64)]:code}}));
+  const assets=realAssets.length?[...realAssets.map(({code,file})=>({code,file})),{code:alias,file:realAssets[0].file}]:
+    [{code,file:animated},{code:reaction,file:animated}];
+  writeFileSync(plan,JSON.stringify({assets,
+    stickers:{['message_'+'9'.repeat(64)]:code}}));
   const generation='c'.repeat(32);
   writeFileSync(trust,JSON.stringify({dataset:scope,spki:spki.toString('hex'),
     digest:'d'.repeat(64),generation,revision:'1',end:'1',transitions:[{generation,revision:'1'}]}));
@@ -40,11 +48,34 @@ try{
   const packaged=join(fixtures,'pack');
   const packer=fileURLToPath(new URL('../../public-platform/package-media-assets.mjs',import.meta.url));
   const packed=JSON.parse(execFileSync(process.execPath,[packer,plan,trust,pem,readerKey,packaged,new URL(fixture).origin,assetOrigin]));
-  assert.equal(packed.objects,1);
-  assert.ok(packed.assets.every(a=>a.frames===3&&a.loop===4&&a.width===96&&a.height===64&&
+  assert.equal(packed.objects,realAssets.length||1);
+  if(realAssets.length){
+    for(const [index,{frames,duration,width}] of realAssets.entries()){
+      const asset=packed.assets[index];
+      assert.deepEqual([asset.width,asset.height,asset.frames,asset.loop],[width,width,frames,4]);
+      assert.ok(asset.frameMetadata.every(frame=>frame.alpha));
+      assert.equal(asset.frameMetadata.reduce((total,frame)=>total+frame.duration,0),duration);
+    }
+  }else assert.ok(packed.assets.every(a=>a.frames===3&&a.loop===4&&a.width===96&&a.height===64&&
     a.frameMetadata.every(f=>f.alpha&&f.duration===260)));
   const configPath=join(packaged,'reader-config.json');
   const config=JSON.parse(readFileSync(configPath,'utf8'));
+  const reusedOutput=join(fixtures,'reused');
+  const reused=JSON.parse(execFileSync(process.execPath,[packer,plan,trust,pem,readerKey,reusedOutput,new URL(fixture).origin,assetOrigin],
+    {env:{...process.env,KAKAO_MEDIA_PREVIOUS_PACKAGE:packaged}}));
+  assert.equal(reused.objects,packed.objects);
+  assert.ok(reused.assets.every(asset=>asset.reused));
+  const reusedConfig=JSON.parse(readFileSync(join(reusedOutput,'reader-config.json'),'utf8'));
+  assert.equal(reusedConfig.expectedManifest,config.expectedManifest,'repack must retain every unchanged object digest');
+  if(!realAssets.length){
+    const changedWebP=join(fixtures,'changed.webp'),changedPlan=join(fixtures,'changed-plan.json');
+    execFileSync('img2webp',['-loop','3','-d','260',...framesInput,'-o',changedWebP],{stdio:'ignore'});
+    writeFileSync(changedPlan,JSON.stringify({assets:[{code,file:changedWebP},{code:reaction,file:animated}]}));
+    const changed=JSON.parse(execFileSync(process.execPath,[packer,changedPlan,trust,pem,readerKey,join(fixtures,'changed'),
+      new URL(fixture).origin,assetOrigin],{env:{...process.env,KAKAO_MEDIA_PREVIOUS_PACKAGE:packaged}}));
+    assert.equal(changed.objects,2);
+    assert.deepEqual(changed.assets.map(asset=>asset.reused),[false,true]);
+  }
   const product=fileURLToPath(new URL('../../',import.meta.url));
   const front=join(fixtures,'front');
   const packageReader=fileURLToPath(new URL('../../public-platform/package-reader.mjs',import.meta.url));
@@ -56,12 +87,17 @@ try{
   const frontConfig=JSON.parse(readFileSync(join(front,'live-settings.mjs'),'utf8').trim().match(/^export default (.+);$/)[1]);
   assert.deepEqual(frontConfig.mediaAssets,config);
   assert.equal(frontConfig.reactions,true);
-  const hash=JSON.parse(Buffer.from(config.manifest).toString('utf8'))[0][2];
-  const assetPath='/objects/'+hash;
-  const asset=readFileSync(join(packaged,'site',assetPath));
+  const assetObjects=new Map(JSON.parse(Buffer.from(config.manifest).toString('utf8')).map(([, , hash])=>{
+    const path='/objects/'+hash;
+    return [path,readFileSync(join(packaged,'site',path))];
+  }));
   const assetHeaders=readFileSync(join(packaged,'site/_headers'),'utf8');
   assert.match(assetHeaders,/Access-Control-Allow-Origin: https:\/\/reader\.example/);
   const png=readFileSync(framesInput[0]);
+  const readerFixture=join(fixtures,'reader-fixture');
+  execFileSync(process.execPath,[join(product,'public-platform/package-fixture.mjs'),product,readerFixture,
+    new URL(fixture).origin,'https://live.example','https://backup.example/data/'],
+    {env:{...process.env,KAKAO_TEST_LOCAL_ANIMATION_PLAN:plan,KAKAO_TEST_CLOUD_DATASET:scope,KAKAO_TEST_REACTIONS:'1'}});
   const engines={chromium,webkit};
   const selected=process.env.BROWSER_ENGINE?[process.env.BROWSER_ENGINE]:Object.keys(engines);
   for(const name of selected){
@@ -70,6 +106,7 @@ try{
     const executablePath=engine===chromium?process.env.CHROMIUM_EXECUTABLE:undefined;
     const browser=await engine.launch({executablePath});
     try{
+      await exerciseReaderAnimations(browser,readerFixture);
       const context=await browser.newContext({viewport:{width:390,height:844}});
       const requests=[];
       await context.route('**/*',async route=>{
@@ -78,7 +115,7 @@ try{
         if(url.origin===new URL(fixture).origin){
           if(url.pathname==='/')return route.fulfill({
             headers:{'content-type':'text/html','referrer-policy':'no-referrer',
-              'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' "+assetOrigin+"; img-src blob: "+base+"; media-src "+base},
+              'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' blob: "+assetOrigin+"; img-src blob: "+base+"; media-src "+base},
             body:'<meta name="viewport" content="width=device-width"><style>'+mediaCSS+'</style><main id="controls"></main>'});
           if(['/media-view.mjs','/media-reference.mjs','/media-assets.mjs'].includes(url.pathname))return route.fulfill({
             contentType:'text/javascript',body:readFileSync(new URL('..'+url.pathname,import.meta.url))});
@@ -86,12 +123,12 @@ try{
             contentType:'text/javascript',body:readFileSync(new URL('../../snapshot-v2/protocol.mjs',import.meta.url))});
           return route.abort();
         }
-        if(url.origin===assetOrigin&&url.pathname===assetPath){
+        if(url.origin===assetOrigin&&assetObjects.has(url.pathname)){
           requests.push('/static');
           assert.equal(request.headers().referer,undefined);
           assert.equal(request.headers().origin,new URL(fixture).origin);
           return route.fulfill({headers:{'access-control-allow-origin':new URL(fixture).origin,
-            'content-type':'application/octet-stream'},body:asset});
+            'content-type':'application/octet-stream'},body:assetObjects.get(url.pathname)});
         }
         if(url.origin!==new URL(base).origin)return route.abort();
         assert.equal(request.headers().referer,undefined);
@@ -106,6 +143,12 @@ try{
       });
       const page=await context.newPage();
       await page.goto(fixture);
+      if(realAssets.length){
+        await exerciseLocalAnimations(page,{...config,scope,secret,spki:[...spki],codes:realAssets.map(({code})=>code),alias,
+          width:realAssets.map(({width})=>width)},requests);
+        console.log(engine.name()+': 4 local animations, 80 source frames, alpha, finite playback, ciphertext cache and final lease release passed');
+        continue;
+      }
       await page.evaluate(async base=>{
         const {mountMedia}=await import('/media-view.mjs');
         const {approvedMedia}=await import('/media-reference.mjs');
@@ -180,6 +223,7 @@ try{
       await reactionImage.waitFor();
       const [stickerURL,reactionURL]=await Promise.all([image.getAttribute('src'),reactionImage.getAttribute('src')]);
       assert.equal(stickerURL,reactionURL);
+      assert.equal(await page.evaluate(async url=>(await fetch(url)).ok,stickerURL),true);
       assert.equal(await image.evaluate(im=>{
         const canvas=document.createElement('canvas');
         canvas.width=im.naturalWidth;canvas.height=im.naturalHeight;

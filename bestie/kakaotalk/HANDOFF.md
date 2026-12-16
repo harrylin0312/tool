@@ -101,3 +101,7 @@
 
 - 正式 Capture 固定沿用同 Team ID、Bundle ID 與指定要求的簽署身分。現行 Apple Development 憑證於 2027-03-17 到期。到期前以續期憑證做獨立候選驗簽及背景來源探測，再切換，保留舊 App 回退。
 - 2026-12-14 後續驗收：正式 Reader 接受可信正文 7357。390 px Chrome 顯示三則的縮圖 2／1／2；五張原圖均可讀，兩組相簿均可滑動及返回上一張。三則均顯示 Reaction，第一則保有討論串入口，Reader 自適應外觀啟用。
+
+## 動態素材發布候選
+
+[啟用順序、准入策略及回退](cloud-distribution/ART-RELEASE.md)。本分支包含可公開維護的 Reader、Mac 上傳協調及 Worker 程式。
