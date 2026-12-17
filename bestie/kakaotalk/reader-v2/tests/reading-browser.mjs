@@ -7,7 +7,7 @@ export async function runReading({browser,options,type,fixture,url,ready,renew,i
   const key=n=>'m-'+id('message',start+n);
   const pane=page=>page.locator('#stream');
   const pause=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  const badge=(page,n)=>page.waitForFunction(n=>document.querySelector('#latest').dataset.count===String(n),n);
+  const badge=(page,n)=>page.waitForFunction(n=>document.querySelector('#unreadJump').dataset.count===String(n),n);
   const tail=page=>pane(page).evaluate(el=>Math.abs(el.scrollHeight-el.scrollTop-el.clientHeight)<=1);
   const offset=(page,n)=>page.locator('#'+key(n)).evaluate(el=>el.getBoundingClientRect().top-el.parentElement.getBoundingClientRect().top);
   const search=async(page,n)=>{
@@ -33,10 +33,15 @@ export async function runReading({browser,options,type,fixture,url,ready,renew,i
       publish(2);await renew(page);await ready(page,2);
       await badge(page,count);
       if(count===3){
-        await page.locator('#latest').click();
+        await page.locator('#unreadJump').click();
+        await badge(page,count);
+        assert.ok(await pane(page).locator('.unread-start').count());
+        await search(page,1);
+        if(await page.locator('#latest').isVisible())await page.locator('#latest').click();
         assert.equal(await tail(page),true);
-        await badge(page,0);
-        await page.reload();await ready(page,2);await badge(page,0);
+        await page.locator('#latest').waitFor({state:'hidden'});
+        await badge(page,count);
+        await page.reload();await ready(page,2);await badge(page,count);
         return;
       }
       await search(page,count);
@@ -55,11 +60,18 @@ export async function runReading({browser,options,type,fixture,url,ready,renew,i
       assert.equal(await tail(page),true);
       await page.reload();await ready(page,2);await badge(page,count);
       assert.equal(await tail(page),true);
-      await page.locator('#latest').click();
+      assert.equal(await page.locator('#unreadJump').getAttribute('data-direction'),'up');
+      await page.locator('#latest').waitFor({state:'hidden'});
+      await page.locator('#unreadJump').click();
       const preserve=await offset(page,1);
       assert.ok(preserve>=55&&preserve<=105,preserve);
       assert.equal(await tail(page),false);
       await badge(page,count);
+
+      const previousRow=page.locator('#'+key(1)).locator('xpath=preceding-sibling::*[starts-with(@id,"m-")][1]');
+      await previousRow.evaluate(el=>{el.style.paddingBottom='260px';});
+      await pause(page);
+      assert.ok(Math.abs(await offset(page,1)-preserve)<2,'boundary survives media growth above it');
 
       // Mount a deliberately tall image in the media slot; the native Image element
       // takes part in the real document layout while this fixture keeps signed text simple.
@@ -75,7 +87,7 @@ export async function runReading({browser,options,type,fixture,url,ready,renew,i
       await pause(page);
       await badge(page,count);
       await page.mouse.wheel(0,1400);
-      await page.waitForFunction(n=>Number(document.querySelector('#latest').dataset.count)<n,count);
+      await page.waitForFunction(n=>Number(document.querySelector('#unreadJump').dataset.count)<n,count);
       // Keep the same input run past the old 1.5 s limit. The sequenced
       // scroll writes model compositor motion; no additional input is sent.
       await pane(page).hover();
@@ -86,7 +98,7 @@ export async function runReading({browser,options,type,fixture,url,ready,renew,i
         return new Promise(resolve=>{
           function step(now){
             el.scrollTop+=22;
-            const unread=Number(document.querySelector('#latest').dataset.count);
+            const unread=Number(document.querySelector('#unreadJump').dataset.count);
             if(now-begin>=1650&&afterOldLimit===null)afterOldLimit=unread;
             if(now-begin>=2200)resolve({afterOldLimit,after:unread});
             else requestAnimationFrame(step);
@@ -107,9 +119,9 @@ export async function runReading({browser,options,type,fixture,url,ready,renew,i
       publish(3);await renew(page);await manifest;
       let beforeNew,boundary;
       try{
-        await page.locator('#latest').click();
+        await page.locator('#unreadJump').click();
         await pause(page);
-        beforeNew=Number(await page.locator('#latest').getAttribute('data-count'));
+        beforeNew=Number(await page.locator('#unreadJump').getAttribute('data-count'));
         boundary=await pane(page).locator('.unread-start').getAttribute('id');
       }finally{finishDownload();setBlockGate(null);}
       await ready(page,3);
@@ -122,7 +134,7 @@ export async function runReading({browser,options,type,fixture,url,ready,renew,i
 
       const firstWindow=await pane(page).locator('[id^=m-]').first().getAttribute('id');
       for(let i=0;i<35;i++){
-        if(await page.locator('#latest').getAttribute('data-count')==='0')break;
+        if(await page.locator('#unreadJump').getAttribute('data-count')==='0')break;
         await page.mouse.wheel(0,4400);
         await pause(page);
       }
