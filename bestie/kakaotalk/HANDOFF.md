@@ -8,7 +8,7 @@
 
 | 元件 | 實際狀態 |
 | --- | --- |
-| [正式 Reader](https://yujikakaotalk.pages.dev/) | Pages `168ce3c1`，閱讀修復 `b40402aecb332ea4571418a9d55dd72c059867b8`，閱讀修復直接回退點為 `900125e3`。媒體介面基準 `689510d983e2fd165e67c0f8a9dfc5b220a23cad`，前端回退至 `439d1db4`。凍結的外觀與設定頁基準為 Pages `d3b1fee1`、Git `837f48f718278dcbee4c0f533fa53c774adb8748`。沿用原解鎖連結、資料集與 pin。 |
+| [正式 Reader](https://yujikakaotalk.pages.dev/) | Pages `b82f95fa` 已啟用動態素材，直接回退點 `168ce3c1`。閱讀修復 `b40402aecb332ea4571418a9d55dd72c059867b8`，閱讀修復直接回退點為 `900125e3`。媒體介面基準 `689510d983e2fd165e67c0f8a9dfc5b220a23cad`，前端回退至 `439d1db4`。凍結的外觀與設定頁基準為 Pages `d3b1fee1`、Git `837f48f718278dcbee4c0f533fa53c774adb8748`。沿用原解鎖連結、資料集與 pin。 |
 | 正式 Worker／DO | P6 版本 `f196d89f-c100-4e28-88ba-f8c2d0929d7e`，沿用 SQLite DO 與正式 800 MiB 容量上限。舊 Worker 版本保留以供回退。 |
 | 正式 Capture App | P6.1 已換版，使用與舊正式 App 一致的 Apple Development 簽署憑證及指定要求。原 App 保留回退。 |
 | 正式 Live、uploader、備援 | 全房媒體 Runtime 已換至 `p62-ux-live-689510d`，uploader 為 `p62-ux-distribution-689510d`，正式備援另已換版至 `p62-backup-maintenance-4ad5a7f4b0a5`。15:57 正式 Worker 與 GitHub 驗簽正文同為 7973，Reaction 分別為 726／725。擷取與翻譯沿用既有程序與設定。詳見 [正式全聊天室自動接入](cloud-distribution/P6-MEDIA-POLICY-ACCEPTANCE.md#正式全聊天室自動接入)。 |
@@ -105,3 +105,5 @@
 ## 動態素材發布候選
 
 [啟用順序、准入策略及回退](cloud-distribution/ART-RELEASE.md)。本分支包含可公開維護的 Reader、Mac 上傳協調及 Worker 程式。
+
+2026-12-17 已正式啟用動態素材。正式 Worker `9c54a487-86a8-4932-a888-ada6abef5647`，Reader `b82f95fa`。Worker 及 GitHub 實站最後驗簽正文 `8581`／水位 `20709`、Reaction `1132`。素材清冊第 `1` 版。詳見 [正式驗收與回退](cloud-distribution/ART-RELEASE.md#2026-12-17-正式啟用)。
