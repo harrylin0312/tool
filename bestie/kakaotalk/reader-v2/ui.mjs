@@ -207,17 +207,19 @@ function renderMessage(m,cont=false){if(m.type==='system')return `<div class="sy
 const CHUNK=240, WINDOW_ROWS=3*CHUNK;
 let firstRow=0,lastRow=0,rows=[],rowPositions=new Map(),mainAnchor=null,currentDigest=null,currentGeneration=null;
 let unread=new Set(),unreadUnknown=false,divider=null;
-let lastScroll=0,layoutAnchor=null,readingTimer=0;
+let lastScroll=0,layoutAnchor=null,readingTimer=0,readingFrame=0;
+let firstScreenReady=false,loadValue=0,openingMarker,openingMarkerNode;
+let queuedRead=new Set(),queuedPosition=null,writingRead=false;
 const submittedRead=new Set();
-let submittedTail=null;
+
 function stopReading(){
-  clearTimeout(readingTimer);
+  cancelAnimationFrame(readingFrame);
+  readingFrame=0;
   lastScroll=stream.scrollTop;
 }
 function scheduleReading(){
-  clearTimeout(readingTimer);
-  // Let native scrolling, virtual window swaps and asynchronous size changes settle.
-  readingTimer=setTimeout(advanceReading,120);
+  if(!firstScreenReady||readingFrame)return;
+  readingFrame=requestAnimationFrame(()=>{readingFrame=0;advanceReading();});
 }
 function trackLayout(){
   layoutAnchor=anchor();
@@ -398,10 +400,17 @@ function readingViewportBottom(){
 function syncDivider(){
   const id=!view&&unread.values().next().value;
   const next=id?document.getElementById('m-'+id):null;
-  if(next===divider)return;
-  divider?.classList.remove('unread-start');
-  divider=next;
-  divider?.classList.add('unread-start');
+  if(next!==divider){
+    divider?.classList.remove('unread-start');
+    divider=next;
+    divider?.classList.add('unread-start');
+  }
+  const marker=!view&&openingMarker?document.getElementById('m-'+openingMarker):null;
+  if(marker!==openingMarkerNode){
+    openingMarkerNode?.classList.remove('opening-read');
+    openingMarkerNode=marker;
+    marker?.classList.add('opening-read');
+  }
 }
 function updateLatest(){
   latest.hidden=Boolean(view)||atTrueBottom();
@@ -472,11 +481,20 @@ function placeUnread(){
   return mark;
 }
 function showProgress(visible){
-  unread=new Set(visible.unread);
+  if(openingMarker===undefined){
+    if(visible.readPosition)openingMarker=visible.readPosition;
+    else if(!visible.unreadUnknown){
+      const at=visible.unread.length?rowPositions.get(visible.unread[0]):rows.length;
+      if(!view&&at!==undefined)openingMarker=rows[at-1]?.id??null;
+    }
+  }
+  unread=new Set(visible.unread.filter(id=>!queuedRead.has(id)&&!submittedRead.has(id)));
   unreadUnknown=visible.unreadUnknown;
-  const mark=anchor();
+  if(queuedRead.size&&!readingTimer&&!writingRead)readingTimer=setTimeout(flushReading,250);
+  const mark=anchor(),tail=!view&&atTrueBottom();
   syncDivider();
-  restoreAnchor(mark);
+  if(tail)stream.scrollTop=stream.scrollHeight;
+  else restoreAnchor(mark);
   trackLayout();
   updateLatest();
 }
@@ -636,20 +654,36 @@ document.addEventListener('pointerup',e=>{if(holdPointer===e.pointerId){holdPoin
 document.addEventListener('pointercancel',e=>{if(holdPointer===e.pointerId)holdPointer=null},{capture:true});
 document.addEventListener('click',e=>{if(suppressRelease>performance.now()&&(e.detail!==0||e.pointerType==='touch')){suppressRelease=0;e.preventDefault();e.stopImmediatePropagation()}},{capture:true});
 stream.addEventListener('pointerdown' ,e=>{const b=e.target.closest('[data-message]');if(!b||e.target.closest('dialog,button:not([data-media-trigger])')||!e.isPrimary||e.button!==0){cancelPress();return}cancelPress();press={x:e.clientX,y:e.clientY,id:b.dataset.message,pointer:e.pointerId};timer=setTimeout(()=>{if(press){holdPointer=press.pointer;showMenu(press.id,press.x,press.y);cancelPress()}},500)});stream.addEventListener('pointermove',e=>{if(press&&e.pointerId===press.pointer&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)cancelPress()});['pointerup','pointercancel','pointerleave'].forEach(n=>stream.addEventListener(n,cancelPress));
-function submitRead(ids=null){
-  const digest=currentDigest;
-  if(submittedTail===digest)return;
-  if(ids===null)submittedTail=digest;
-  else for(const id of ids)submittedRead.add(id);
-  Promise.resolve(reader.markRead(ids,digest,{through:true})).catch(()=>{}).finally(()=>{
-    if(ids===null){if(submittedTail===digest)submittedTail=null;}
-    else for(const id of ids)submittedRead.delete(id);
+function flushReading(){
+  clearTimeout(readingTimer);
+  readingTimer=0;
+  if(writingRead||!queuedRead.size||reader?.visible?.digest!==currentDigest)return;
+  const ids=[...queuedRead],position=queuedPosition;
+  queuedRead.clear();
+  for(const id of ids)submittedRead.add(id);
+  writingRead=true;
+  Promise.resolve(reader.markRead(ids,currentDigest,{through:true,position})).catch(()=>{}).finally(()=>{
+    writingRead=false;
+    for(const id of ids)submittedRead.delete(id);
+    if(reader.visible?.digest===currentDigest)showProgress(reader.visible);
+    if(queuedRead.size&&!readingTimer)readingTimer=setTimeout(flushReading,250);
   });
 }
+function submitRead(ids,position){
+  if(!ids.length)return;
+  for(const id of ids){queuedRead.add(id);unread.delete(id);}
+  queuedPosition=position?.startsWith('message_')?position:ids.at(-1);
+  const mark=anchor();
+  syncDivider();
+  restoreAnchor(mark);
+  updateLatest();
+  if(!readingTimer)readingTimer=setTimeout(flushReading,250);
+}
+window.addEventListener('pagehide',flushReading);
 function advanceReading(){
-  if(!reader||!currentDigest||unreadUnknown||view||active||ctx||document.hidden||document.querySelector('dialog[open]'))return;
+  if(!firstScreenReady||!reader||!currentDigest||unreadUnknown||view||active||ctx||document.hidden||document.querySelector('dialog[open]'))return;
   if(atTrueBottom()&&unread.size){
-    submitRead();
+    submitRead([...unread],rows.at(-1)?.id);
     return;
   }
   if(!unread.size)return;
@@ -671,7 +705,7 @@ function advanceReading(){
     if(position===undefined||position>through)break;
     if(!submittedRead.has(id))seen.push(id);
   }
-  if(seen.length)submitRead(seen);
+  if(seen.length)submitRead(seen,rows[through]?.id);
 }
 stream.addEventListener('scroll',()=>{
   cancelPress();
@@ -739,7 +773,7 @@ $('#status').addEventListener('click',async()=>{
   try{await reader.discardUnreadableCache(token);await reader.refresh();}
   catch{toast('快取已更動，請到設定更新資料後再次確認')}
 });
-function applyReaderState({phase,visible,recovery,percent,media,digest}){
+function applyReaderState({phase,visible,recovery,stage,percent,media,digest}){
   if(phase==='media'){
     if(digest===currentDigest){mediaRecords=media;mediaDigest=digest;syncMedia();}
     return;
@@ -751,17 +785,19 @@ function applyReaderState({phase,visible,recovery,percent,media,digest}){
     return;
   }
   const loadingScreen=$('#firstLoad'),failed=phase==='error'&&!visible;
-  loadingScreen.hidden=Boolean(visible)||!(phase==='loading'||failed);
-  const progress=$('#loadProgress'),percentage=$('#loadPercent');
-  progress.hidden=failed;
-  $('#loadHeading').textContent=failed?'無法載入聊天紀錄':'正在載入歷史訊息…';
-  if(Number.isFinite(percent))progress.value=percent;
-  else progress.removeAttribute('value');
-  percentage.hidden=failed||!Number.isFinite(percent);
-  percentage.textContent=Number.isFinite(percent)?percent+'%':'';
-  $('#loadStage').textContent=failed?'請確認解鎖連結及網路後重試':'';
-  $('#loadStage').hidden=!failed;
-  $('#retryLoad').hidden=!failed;
+  if(!firstScreenReady){
+    loadingScreen.hidden=false;
+    $('#unlockPanel').hidden=true;
+    const phaseValue=stage==='prepare'?88:stage==='verify'?14:Number.isFinite(percent)?8+Math.floor(percent*0.62):4;
+    if(phase==='loading')loadValue=Math.max(loadValue,phaseValue);
+    $('#loadHeading').textContent=failed?'無法載入聊天紀錄':'正在載入歷史訊息…';
+    $('#loadPercent').hidden=failed;
+    $('#loadPercent').textContent=loadValue+'%';
+    $('#loadStage').textContent=failed?'請確認解鎖連結及網路後重試':
+      stage==='prepare'?'準備首屏':stage==='verify'?'驗證資料':'讀取聊天資料';
+    $('#loadStage').hidden=false;
+    $('#retryLoad').hidden=!failed;
+  }
   cacheRecovery=recovery;
   const canRecover=Boolean(recovery);
   const status=$('#status');
@@ -772,6 +808,7 @@ function applyReaderState({phase,visible,recovery,percent,media,digest}){
   if(!view)$('#status').textContent=readerStatus;
   if(phase!=='ready'||!visible)return;
   const switched=currentGeneration!==visible.generation;
+  if(switched){queuedRead.clear();submittedRead.clear();}
   if(currentDigest===visible.digest&&messages===visible.model.messages){showProgress(visible);return}
   const first=currentDigest===null;
   currentDigest=visible.digest;
@@ -851,6 +888,18 @@ function applyReaderState({phase,visible,recovery,percent,media,digest}){
   if(active==='bookmark')bookmarks();else if(active==='calendar')calendar();else if(active==='search'){if(person&&!authors[person])person=null;searchResults();}
   showProgress(visible);
   performance.measure('reader-render','reader-render-start');
+  if(first)requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    trackLayout();
+    updateLatest();
+    $('#loadPercent').textContent='100%';
+    $('#loadStage').textContent='聊天室已就緒';
+    firstScreenReady=true;
+    scheduleReading();
+    requestAnimationFrame(()=>{
+      loadingScreen.classList.add('is-revealing');
+      setTimeout(()=>{loadingScreen.hidden=true;},220);
+    });
+  }));
 }
 const configuredPin=liveSettings?.pin;
 async function matchesPublisher(link){
@@ -861,7 +910,8 @@ function showUnlock(message){
   $('#status').textContent=message;
   $('#loadHeading').textContent=message;
   $('#firstLoad').hidden=false;
-  $('#loadProgress').hidden=true;
+  $('#loadPercent').hidden=true;
+  $('#loadStage').hidden=true;
   $('#unlockPanel').hidden=false;
 }
 $('#unlockPanel').addEventListener('submit',async event=>{

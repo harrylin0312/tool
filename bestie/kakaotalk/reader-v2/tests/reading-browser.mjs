@@ -30,7 +30,10 @@ export async function runReading({browser,options,type,fixture,url,ready,renew,i
     publish(1);
     const page=await ctx.newPage();
     await page.goto(url('reading'));await ready(page,1);
+    await page.locator('#firstLoad').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#loadPercent').textContent(),'100%');
     assert.equal(await page.locator('#app').getAttribute('data-appearance'),'dark');
+    const marker=await page.locator('#stream .opening-read').getAttribute('id');
     await page.locator('#unreadJump').waitFor({state:'hidden'});
     await page.locator('#latest').waitFor({state:'hidden'});
     await pane(page).evaluate(el=>{el.scrollTop=0;});
@@ -49,7 +52,16 @@ export async function runReading({browser,options,type,fixture,url,ready,renew,i
     await pause(page);
     assert.ok(Math.abs(await offset(page,1)-top)<2);
     // Change the scroll offset in one step without a wheel or touch gesture.
-    await pane(page).evaluate(el=>{el.scrollTop+=4200;});
+    const duringMotion=await pane(page).evaluate(async el=>{
+      let minimum=Infinity;
+      for(let i=0;i<18;i++){
+        el.scrollTop+=240;
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        minimum=Math.min(minimum,Number(document.querySelector('#unreadJump').dataset.count));
+      }
+      return minimum;
+    });
+    assert.ok(duringMotion<count,'count updates during continuous motion');
     await page.waitForFunction(n=>Number(document.querySelector('#unreadJump').dataset.count)<n,count);
     const afterDrag=Number(await page.locator('#unreadJump').getAttribute('data-count'));
     assert.ok(afterDrag>0);
@@ -59,10 +71,14 @@ export async function runReading({browser,options,type,fixture,url,ready,renew,i
     assert.ok(afterJump<=300&&afterJump>0,afterJump);
     await search(page,100);
     await badge(page,afterJump);
+    if(await page.locator('#stream .opening-read').count())assert.equal(await page.locator('#stream .opening-read').getAttribute('id'),marker);
+    assert.ok(marker);
+
     await page.waitForTimeout(350);
     const saved=await offset(page,100);
     await page.reload();await ready(page,2);
     await badge(page,afterJump);
+    await page.locator('#firstLoad').waitFor({state:'hidden'});
     assert.ok(Math.abs(await offset(page,100)-saved)<3);
     assert.equal(await page.locator('#unreadJump').getAttribute('data-direction'),'down');
     await pane(page).evaluate(el=>el.scrollBy({top:4800,behavior:'smooth'}));

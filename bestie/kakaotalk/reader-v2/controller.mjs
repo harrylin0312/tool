@@ -53,7 +53,7 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
   function unreadState(){
     if(!reading||!visible)return {};
     const limit=BigInt(visible.watermark);
-    return {unread:(progress?.pending??[]).filter(([seq,id])=>BigInt(seq)<=limit&&eligible.has(id)).map(([,id])=>id).sort((a,b)=>eligible.get(a)-eligible.get(b)),
+    return {readPosition:progress?.position,unread:(progress?.pending??[]).filter(([seq,id])=>BigInt(seq)<=limit&&eligible.has(id)).map(([,id])=>id).sort((a,b)=>eligible.get(a)-eligible.get(b)),
       unreadUnknown:!progressValid||!progress||BigInt(progress.covered)<limit};
   }
   function updateProgress(snapshot,change,notify=false,resetInvalid=false){
@@ -169,7 +169,7 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
       return visible;
     }
   }
-  return {markRead(ids=null,digest=visible?.digest,{through=false}={}){
+  return {markRead(ids=null,digest=visible?.digest,{through=false,position}={}){
     if(reading){
       if(!visible||visible.digest!==digest)return;
       const seen=ids===null?null:new Set(ids);
@@ -181,7 +181,8 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
         for(const [seq,id] of current.pending){
           if(seen.has(id)&&BigInt(seq)<=BigInt(snapshot.watermark)&&BigInt(seq)>BigInt(boundary))boundary=seq;
         }
-        return readProgress(current,boundary);
+        const next=readProgress(current,boundary);
+        return next!==current&&/^message_[a-f0-9]{64}$/.test(position??'')?{...next,position}:next;
       },true,!seen).then(publishProgress);
     }
     if(!visible||cursor?.watermark===visible.watermark)return;

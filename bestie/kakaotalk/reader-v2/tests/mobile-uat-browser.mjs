@@ -42,7 +42,7 @@ export async function runMobileUat({browser,options,type,fixture,url,ready,state
     const page=await ctx.newPage();
     await page.goto(url('live'));await page.locator('#firstLoad').waitFor();
     assert.equal(await page.locator('#loadHeading').textContent(),'正在載入歷史訊息…');
-    assert.ok([null,'0'].includes(await page.locator('#loadProgress').getAttribute('value')));
+    assert.match(await page.locator('#loadPercent').textContent(),/^\d{1,2}%$/);
     unpause();setBlockGate(null);await ready(page,1);
     await page.locator('#firstLoad').waitFor({state:'hidden'});
     await registered(page);
