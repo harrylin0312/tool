@@ -32,6 +32,7 @@ export async function upload({base,token,plan,blobs,beforeRequest=()=>{},fetcher
       headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(30000),redirect:'error'});
     if(!r.ok){
       const error=Error('Upload '+path.split('/')[0]+' returned '+r.status);
+      error.status=r.status;
       if(r.status===429||r.status===503)error.retryMs=retryAfterMs(r.headers.get('Retry-After'));
       throw error;
     }
@@ -45,7 +46,7 @@ export async function upload({base,token,plan,blobs,beforeRequest=()=>{},fetcher
   const status=await (await send('status','POST','{}')).json();
   if(status.head?.digest!==plan.digest||status.head?.revision!==plan.revision)throw Error('Cloud head does not match receipt');
   return {revision:plan.revision,digest:plan.digest,requests,uploadBytes,filesUploaded:missing.length,
-    connections:status.connections,storageBytes:status.storageBytes};
+    connections:status.connections,storageBytes:status.storageBytes,storageWarning:status.storageWarning===true};
 }
 
 async function stage(state,spool,memo){
@@ -138,11 +139,35 @@ export async function uploadOnce(state,spool,origin,tokenFile,{minimumStageMs=0,
   };
   const blobs=staged?.blobs??new Map([['manifest.json',load(plan.digest)],...plan.files.map(([path,hash])=>[path,load(hash)])]);
   const pin=JSON.parse(readFileSync(join(state,'trust.json')));
-  const result=await upload({base:new URL('/'+pin.dataset+'/',target),token,plan,blobs,beforeRequest:requestBudget(spool)});
+  const base=new URL('/'+pin.dataset+'/',target);
+  const beforeRequest=requestBudget(spool);
+  async function reclaim(){
+    const receipt=join(spool,'gc-attempt.json');
+    const prior=existsSync(receipt)?JSON.parse(readFileSync(receipt)).at:0;
+    if(Date.now()-prior<3600000)return;
+    beforeRequest();
+    const temp=receipt+'.tmp';
+    writeFileSync(temp,JSON.stringify({at:Date.now()}),{mode:0o600});
+    renameSync(temp,receipt);
+    try{
+      const response=await fetch(new URL('ingest/gc',base),{method:'POST',body:'{}',
+        headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(90000)});
+      if(!response.ok)throw Error('Reclaim rejected');
+      const {before,storageBytes}=await response.json();
+      console.log(JSON.stringify({state:'storage-reclaimed',before,storageBytes}));
+    }catch{console.warn(JSON.stringify({state:'storage-reclaim-unconfirmed'}));}
+  }
+  let result;
+  try{result=await upload({base,token,plan,blobs,beforeRequest});}
+  catch(error){
+    if(error.status===507)await reclaim();
+    throw error;
+  }
   const written=join(spool,'confirmed.tmp');
   writeFileSync(written,JSON.stringify({...result,proofVersion:plan.proofVersion??1,confirmedAt:Date.now()}),{mode:0o600});
   renameSync(written,confirmed);
   rmSync(pending,{force:true,recursive:true});
+  if(result.storageWarning)await reclaim();
   return result;
 }
 

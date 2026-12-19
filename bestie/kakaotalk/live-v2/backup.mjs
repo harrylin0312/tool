@@ -35,7 +35,9 @@ export async function backup(root,config,secret,pin,command,target,{trigger='aut
   try{previous=JSON.parse(readFileSync(join(root,'backup-confirmed.json')));}
   catch(error){if(error.code!=='ENOENT')throw error;}
   if(command==='backup-confirm'){
-    const remote=httpsSource(target,fetchBytes,'https://invalid.example/');
+    const deadline=AbortSignal.timeout(90000);
+    const boundedFetch=(url,max,signal)=>fetchBytes(url,max,signal?AbortSignal.any([deadline,signal]):deadline);
+    const remote=httpsSource(target,boundedFetch,'https://invalid.example/');
     const envelope=await remote.manifest();
     const remoteDigest=await sha(envelope);
     // A slightly older exported revision is valid when live advanced during deployment.
