@@ -107,3 +107,11 @@
 [啟用順序、准入策略及回退](cloud-distribution/ART-RELEASE.md)。本分支包含可公開維護的 Reader、Mac 上傳協調及 Worker 程式。
 
 2026-12-17 已正式啟用動態素材。正式 Worker `9c54a487-86a8-4932-a888-ada6abef5647`，Reader `b82f95fa`。Worker 及 GitHub 實站最後驗簽正文 `8581`／水位 `20709`、Reaction `1132`。素材清冊第 `1` 版。詳見 [正式驗收與回退](cloud-distribution/ART-RELEASE.md#2026-12-17-正式啟用)。
+
+## 2026-12-19 閱讀水位與雙跳轉
+
+正式 Pages 1df53aa7，程式 d6c18d1245d49c9eaa7d27a4f9d03bc0f766add5。直接回退至 d32fab31-f3a6-46da-80fd-19b353bdf9f1。正式設定、publisher pin、素材下載、Worker 與 Mac 程序皆沿用現行版本。
+
+兩顆跳轉按鈕均使用不透明深灰。未讀使用青綠字及箭頭。新預設使用深色，已儲存選擇會保留。取消到達未讀索引後的第二次啟動定位，重載以原訊息 ID 與偏移恢復。視窗完成定位並穩定後依底緣提交單向水位。回看舊訊息不降低水位。iPhone 實機不在本輪驗收範圍。
+
+390 px Chromium 與 WebKit 回歸通過，包含冷開、重新整理、800 則未讀、單步捲動偏移、大幅跨越、媒體高度變化及雙按鈕。6 項閱讀／外觀單元測試通過。公網回讀核對正式及版本網址的 HTML 按鈕樣式、UI、controller、外觀、Service Worker 及解鎖設定。
