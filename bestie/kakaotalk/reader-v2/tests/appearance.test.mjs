@@ -4,7 +4,7 @@ import {analyzePixels,defaults,palette,readAppearance,ranges,solidSample} from '
 
 test('production defaults match the approved settings',()=>{
   assert.deepEqual(readAppearance(defaults),{
-    schemaVersion:1,rules:'background-palette-v1',adaptive:true,tone:'auto',protectContrast:false,
+    schemaVersion:1,rules:'background-palette-v1',adaptive:true,tone:'dark',protectContrast:false,
     blend:90,saturation:70,toolbar:90,bubble:90,reaction:70,thread:80,notice:50,floating:50,
     panel:99,shade:0,blur:0,wallpaperBlur:0,
   });
@@ -33,7 +33,7 @@ test('background sampling distinguishes tones and ignores fully transparent RGB 
   const settings={...defaults,tone:'light'};
   assert.equal(new Set(samples.map(sample=>palette(sample,settings,false).tokens.toolbar)).size,4);
   assert.equal(new Set(samples.map(sample=>palette(sample,{...settings,adaptive:false},false).tokens.toolbar)).size,1);
-  assert.equal(palette(solidSample('#eeeeee'),defaults,true).tone,'light');
+  assert.equal(palette(solidSample('#eeeeee'),{...defaults,tone:'auto'},true).tone,'light');
   assert.equal(palette(solidSample('#222222'),defaults,false).tone,'dark');
   assert.equal(palette(solidSample('#eeeeee'),{...defaults,shade:70},false).tone,'dark');
 });

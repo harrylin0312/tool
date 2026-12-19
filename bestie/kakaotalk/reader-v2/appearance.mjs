@@ -14,7 +14,7 @@ export const ranges=Object.freeze({
 });
 
 export const defaults=Object.freeze({
-  schemaVersion:1,rules:'background-palette-v1',adaptive:true,tone:'auto',protectContrast:false,
+  schemaVersion:1,rules:'background-palette-v1',adaptive:true,tone:'dark',protectContrast:false,
   ...Object.fromEntries(Object.entries(ranges).map(([key,[,,,initial]])=>[key,initial])),
 });
 

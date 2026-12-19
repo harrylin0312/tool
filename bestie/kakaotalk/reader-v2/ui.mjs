@@ -206,26 +206,23 @@ function toast(t){clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast')
 function renderMessage(m,cont=false){if(m.type==='system')return `<div class="system" id="m-${m.id}">${esc(m.o)}</div>`;const threadReply=!m.recalled&&!m.hasNativeReply&&m.thread?find(m.thread):null;const q=threadReply||(m.reply?find(m.reply):null);const quote=q?`<div class="quoteWrap"><button class="quote" data-jump="${q.id}" aria-label="跳轉至被回覆訊息"><div class="quoteTitle">${threadReply?'給 '+esc(name(q))+' 的留言':'↳ '+esc(m.replySource||'回覆')+' '+esc(name(q))}</div><div class="quoteOriginal">${esc(q.mediaRestricted?'原訊息暫不可用':m.replyPreview||q.o||labels[q.type]||'其他訊息')}</div>${q.t&&!q.recalled&&!q.mediaRestricted?`<div class="quoteTranslation">${q.translationSource?`<span class="muted">${esc(q.translationSource)} · </span>`:''}${esc(displayedTranslation(q.t))}</div>`:''}</button></div>`:'';const missingQuote=!q&&(m.replyNative||m.replyPreview)?`<div class="quoteWrap"><div class="quote"><div class="quoteTitle">↳ 原訊息暫不可用</div><div class="quoteOriginal">${esc(m.replyPreview||'')}</div></div></div>`:'';const content=m.recalled?`<div class="original muted">${esc(m.o)}</div>`:m.type==='text'?`<div class="original">${esc(m.o)}</div>${m.t?.trim()?`<div class="translation">${m.translationSource?`<span class="muted">${esc(m.translationSource)} · </span>`:''}${esc(displayedTranslation(m.t))}</div>`:''}`:`<div class="media${m.type==='sticker'?' stickerLabel':''}">${icon(labels[m.type]?m.type:'file')} ${esc(labels[m.type]||labels.unknown)}</div>${m.type==='image'||m.type==='video'?`<div class="nativeMedia" data-native-media="${m.id}"></div>`:''}`;const count=threadCounts.get(m.id)||0;return `<article class="msg${cont?' cont':''}" id="m-${m.id}">${cont?'<div class="avatarSpacer"></div>':avatar(m)}<div class="body">${cont?'':`<div class="author">${esc(name(m))}${m.historical?' <span class="muted">· 歷史紀錄</span>':''}</div>`}<div class="line"><div class="bubble${m.type==='sticker'&&!m.recalled&&!quote&&!missingQuote?' standaloneSticker':''}" data-message="${m.id}" tabindex="0" aria-label="${esc(name(m))} 的訊息，長按或按 Enter 開啟操作">${quote}${missingQuote}${content}<div class="nativeAssets" data-native-assets="${m.id}"></div></div><span class="time">${saved.has(m.id)?icon('saved'):''}${m.time}</span></div>${count&&!view?`<button class="thread" data-thread="${m.id}" aria-label="開啟討論串，${count} 則回覆">${icon('reply')} ${count}</button>`:''}<div class="reactionRow" data-native-assets="${m.id}"></div></div></article>`}
 const CHUNK=240, WINDOW_ROWS=3*CHUNK;
 let firstRow=0,lastRow=0,rows=[],rowPositions=new Map(),mainAnchor=null,currentDigest=null,currentGeneration=null;
-let unread=new Set(),unreadUnknown=false,divider=null,coldPosition=true,openingDigest=null;
-let lastScroll=0,readingDown=false,layoutAnchor=null;
+let unread=new Set(),unreadUnknown=false,divider=null;
+let lastScroll=0,layoutAnchor=null,readingTimer=0;
 const submittedRead=new Set();
 let submittedTail=null;
 function stopReading(){
-  readingDown=false;
+  clearTimeout(readingTimer);
   lastScroll=stream.scrollTop;
 }
-function readingGesture(){
-  coldPosition=false;
-  let first;
-  for(const id of unread){if(!submittedRead.has(id)){first=id;break;}}
-  // An explicit jump past the boundary cannot bridge the unread gap.
-  // Passive input may arrive after the compositor has already moved the stream.
-  const start=rowPositions.get(layoutAnchor?.id??anchor()?.id);
-  readingDown=readingDown||!first||(start!==undefined&&start<=rowPositions.get(first));
+function scheduleReading(){
+  clearTimeout(readingTimer);
+  // Let native scrolling, virtual window swaps and asynchronous size changes settle.
+  readingTimer=setTimeout(advanceReading,120);
 }
 function trackLayout(){
   layoutAnchor=anchor();
   lastScroll=stream.scrollTop;
+  scheduleReading();
   const date=view?null:find(layoutAnchor?.id)?.d;
   const inline=date?stream.querySelector(`.day[data-date="${date}"]`)?.getBoundingClientRect():null;
   const viewport=stream.getBoundingClientRect();
@@ -271,7 +268,7 @@ function previousViewport(){
   return null;
 }
 window.addEventListener('pagehide',rememberViewport);
-document.addEventListener('visibilitychange',stopReading);
+document.addEventListener('visibilitychange',scheduleReading);
 const signatures=new WeakMap();
 function refreshRows(){
   rows=messages.filter(m=>view?m.thread===view&&m.id!==view:m.main);
@@ -477,7 +474,6 @@ function placeUnread(){
 function showProgress(visible){
   unread=new Set(visible.unread);
   unreadUnknown=visible.unreadUnknown;
-  if(coldPosition&&visible.digest===openingDigest&&unread.size){coldPosition=false;placeUnread();}
   const mark=anchor();
   syncDivider();
   restoreAnchor(mark);
@@ -487,14 +483,14 @@ function showProgress(visible){
 function thread(id){
   cancelJump();
   if(!find(id))return;
-  coldPosition=false;stopReading();
+  stopReading();
   if(!view)mainAnchor={mark:anchor(),start:rows[firstRow]?.id,end:rows[lastRow-1]?.id};
   closePanel();view=String(id);$('#backThread').hidden=false;$('#title').textContent='討論串';
   $('#status').textContent=`${threadCounts.get(view)??0} 則回覆`;resetView();stream.scrollTop=0;trackLayout();updateLatest();
 }
 function returnMain(){
   cancelJump();
-  coldPosition=false;stopReading();
+  stopReading();
   view=null;$('#backThread').hidden=true;$('#title').textContent='안 고독한 유지방';
   $('#status').textContent=readerStatus;resetView(mainAnchor?.start??mainAnchor?.mark?.id,mainAnchor?.end);
   restoreAnchor(mainAnchor?.mark);trackLayout();updateLatest();
@@ -503,7 +499,7 @@ function jump(id){
   cancelJump();
   const m=find(id);
   if(!m)return;
-  coldPosition=false;stopReading();
+  stopReading();
   closeMenu();closePanel();
   if(m.thread&&!m.main&&view!==m.thread)thread(m.thread);
   else if(m.main&&view&&m.id!==view&&m.thread!==view)returnMain();
@@ -516,7 +512,8 @@ function jump(id){
   }
   const el=document.getElementById('m-'+m.id);
   if(el){
-    el.scrollIntoView({block:'center',behavior:reduced()});
+    stopScrollMotion();
+    el.scrollIntoView({block:'center',behavior:'instant'});
     trackLayout();
     el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),2200);
   }
@@ -644,13 +641,13 @@ function submitRead(ids=null){
   if(submittedTail===digest)return;
   if(ids===null)submittedTail=digest;
   else for(const id of ids)submittedRead.add(id);
-  Promise.resolve(reader.markRead(ids,digest)).catch(()=>{}).finally(()=>{
+  Promise.resolve(reader.markRead(ids,digest,{through:true})).catch(()=>{}).finally(()=>{
     if(ids===null){if(submittedTail===digest)submittedTail=null;}
     else for(const id of ids)submittedRead.delete(id);
   });
 }
 function advanceReading(){
-  if(!readingDown||view||active||ctx||document.hidden||document.querySelector('dialog[open]'))return;
+  if(!reader||!currentDigest||unreadUnknown||view||active||ctx||document.hidden||document.querySelector('dialog[open]'))return;
   if(atTrueBottom()&&unread.size){
     submitRead();
     return;
@@ -676,42 +673,9 @@ function advanceReading(){
   }
   if(seen.length)submitRead(seen);
 }
-function directionalReading(down){
-  if(!down){coldPosition=false;stopReading();return;}
-  readingGesture();
-  // A downward gesture at the true end may produce no scroll event.
-  if(atTrueBottom())advanceReading();
-}
-stream.addEventListener('wheel',e=>{
-  if(e.isTrusted&&!e.ctrlKey&&!e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX))directionalReading(e.deltaY>0);
-},{passive:true});
-let touchPoint=null;
-stream.addEventListener('touchstart',e=>{
-  if(!e.isTrusted)return;
-  stopReading();
-  touchPoint=e.touches.length===1?e.touches[0]:null;
-},{passive:true});
-stream.addEventListener('touchmove',e=>{
-  if(!e.isTrusted||!touchPoint||e.touches.length!==1)return;
-  const point=e.touches[0],dx=point.clientX-touchPoint.clientX,dy=touchPoint.clientY-point.clientY;
-  if(Math.max(Math.abs(dx),Math.abs(dy))<10)return;
-  touchPoint=point;
-  if(Math.abs(dy)>Math.abs(dx))directionalReading(dy>0);
-  else stopReading();
-},{passive:true});
-for(const type of ['touchend','touchcancel']){
-  stream.addEventListener(type,e=>{if(e.isTrusted)touchPoint=null;},{passive:true});
-}
-stream.addEventListener('keydown',e=>{
-  if(!e.isTrusted||e.target.closest('[data-message],button'))return;
-  if(['ArrowDown','PageDown','End',' '].includes(e.key)&&!e.shiftKey)directionalReading(true);
-  if(['ArrowUp','PageUp','Home'].includes(e.key)||e.key===' '&&e.shiftKey)directionalReading(false);
-});
 stream.addEventListener('scroll',()=>{
   cancelPress();
   if(!view){
-    const down=lastScroll>=0&&stream.scrollTop>lastScroll&&stream.scrollTop<=stream.scrollHeight-stream.clientHeight+1;
-    if(down)advanceReading();
     if(firstRow>0&&stream.scrollTop<120)loadEarlier(Math.max(0,firstRow-CHUNK));
     else if(lastRow<rows.length&&stream.scrollHeight-stream.scrollTop-stream.clientHeight<stream.clientHeight*2)loadLater();
   }
@@ -730,7 +694,6 @@ for(const button of [unreadJump,latest]){
 latest.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 7 7 7-7M5 12l7 7 7-7"/></svg>';
 function clickJump(toTail){
   cancelJump();
-  coldPosition=false;
   stopScrollMotion();
   if(toTail){
     goBottom();
@@ -811,8 +774,6 @@ function applyReaderState({phase,visible,recovery,percent,media,digest}){
   const switched=currentGeneration!==visible.generation;
   if(currentDigest===visible.digest&&messages===visible.model.messages){showProgress(visible);return}
   const first=currentDigest===null;
-  if(first)openingDigest=visible.digest;
-  else coldPosition=false;
   currentDigest=visible.digest;
   currentGeneration=visible.generation;
   if(switched){
@@ -860,17 +821,14 @@ function applyReaderState({phase,visible,recovery,percent,media,digest}){
   unreadUnknown=visible.unreadUnknown;
   if(first||switched)stopReading();
   if(first||(switched&&preserved<0&&anchorIndex<0)){
-    if(resume?.tail&&!view){
-      coldPosition=false;
-      resetView();
-      goBottom();
-    }else if(resume&&rows.some(row=>row.id===resume.mark.id)){
-      coldPosition=false;
+    if(resume&&positions.has(resume.mark.id)){
       resetView(resume.mark.id);
       restoreAnchor(resume.mark);
+      jumpTarget=resume.mark;
+      watchJump();
     }else{
-      resetView();
-      if(!view)goBottom();
+      if(!view&&unread.size)placeUnread();
+      else{resetView();if(!view)goBottom();}
     }
   }else{
     firstRow=view?0:preserved>=0?preserved:Math.max(0,anchorIndex<0?rows.length-CHUNK:anchorIndex-12);

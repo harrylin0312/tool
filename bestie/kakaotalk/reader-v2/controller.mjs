@@ -169,13 +169,20 @@ export function createReader({dataset,secret,specialAuthorId=null,cache=new Inde
       return visible;
     }
   }
-  return {markRead(ids=null,digest=visible?.digest){
+  return {markRead(ids=null,digest=visible?.digest,{through=false}={}){
     if(reading){
       if(!visible||visible.digest!==digest)return;
       const seen=ids===null?null:new Set(ids);
       const snapshot=visible;
       if(!seen){indexJob?.abort.abort();indexJob=null;nextIndex=null;}
-      return updateProgress(snapshot,current=>readProgress(current,snapshot.watermark,seen),true,!seen).then(publishProgress);
+      return updateProgress(snapshot,current=>{
+        if(!seen||!through)return readProgress(current,snapshot.watermark,seen);
+        let boundary=current.all;
+        for(const [seq,id] of current.pending){
+          if(seen.has(id)&&BigInt(seq)<=BigInt(snapshot.watermark)&&BigInt(seq)>BigInt(boundary))boundary=seq;
+        }
+        return readProgress(current,boundary);
+      },true,!seen).then(publishProgress);
     }
     if(!visible||cursor?.watermark===visible.watermark)return;
     cursor={generation:visible.generation,watermark:visible.watermark};
