@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 
 export async function exerciseReaderAnimations(browser,fixture){
-  const context=await browser.newContext({viewport:{width:390,height:480},serviceWorkers:'block'});
+  const context=await browser.newContext({viewport:{width:390,height:900},serviceWorkers:'block'});
   const front='https://reader.example',assets='https://assets.example',live='https://live.example';
   const stickerId='m-message_'+'9'.repeat(64);
   const reactionId='m-message_'+'4'.repeat(64);
@@ -13,6 +13,7 @@ export async function exerciseReaderAnimations(browser,fixture){
   const rows=JSON.parse(Buffer.from(assetConfig.manifest).toString('utf8'));
   const stickerHash=rows.find(([code])=>code==='4448071.emot_003')[2];
   let releaseSticker,assetRequests=0,revision=1,socket;
+  const mediaRequests=[];
   const gate=new Promise(resolve=>{releaseSticker=resolve;});
   const readFile=(path)=>readFileSync(join(fixture,path));
   const reactionPacket=()=>JSON.parse(readFile('reaction-ingest/'+revision+'.json'));
@@ -34,6 +35,15 @@ export async function exerciseReaderAnimations(browser,fixture){
       if(url.pathname.endsWith(stickerHash)){stickerRequested();await gate;}
       return route.fulfill({body:readFile('static-assets/site'+url.pathname),contentType:'application/octet-stream',
         headers:{'access-control-allow-origin':front}});
+    }
+    if(url.origin==='https://talk.kakaocdn.net'){
+      mediaRequests.push(url.pathname);
+      assert.ok(!url.pathname.endsWith('/movie'),'opening only loads posters');
+      const slow=url.pathname.endsWith("/entry-photo-29");
+      await delay(slow?5500:900);
+      if(slow)return route.abort().catch(()=>{});
+      return route.fulfill({contentType:'image/png',body:Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVQImWNgAAIAAAUAAdiqhZ0AAAAASUVORK5CYII=','base64')});
     }
     if(url.origin===live){
       const reaction=url.pathname.match(/\/reactions\/(latest|\d+)$/);
@@ -57,6 +67,14 @@ export async function exerciseReaderAnimations(browser,fixture){
     page.setDefaultTimeout(12000);
     await page.addInitScript(()=>{
       window.assetTrace=[];
+      window.progressTrace=[];
+      document.addEventListener('DOMContentLoaded',()=>{
+        new MutationObserver(()=>{
+          const bar=document.querySelector('#loadBar'),fill=document.querySelector('#loadFill');
+          window.progressTrace.push([Number(bar.getAttribute('aria-valuenow')),
+            Math.round(Number(fill.style.transform.match(/[0-9.]+/)?.[0])*100)]);
+        }).observe(document.querySelector('#loadBar'),{attributes:true,attributeFilter:['aria-valuenow']});
+      });
       for(const operation of ['createObjectURL','revokeObjectURL']){
         const original=URL[operation];
         URL[operation]=function(argument){
@@ -93,6 +111,9 @@ export async function exerciseReaderAnimations(browser,fixture){
     await Promise.race([requestSeen,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Reader did not request the visible sticker')),6000);})])
       .finally(()=>clearTimeout(timeout));
     assert.equal(await sticker.locator('.nativeAssets img').count(),0);
+    await page.waitForFunction(()=>document.querySelector('#loadBar').getAttribute('aria-valuenow')>20);
+    assert.equal(await page.locator('#firstLoad').isVisible(),true,'delayed visible media keeps the overlay up');
+    assert.notEqual(await page.locator('#loadPercent').textContent(),'100%');
     revision=2;
     if(socket)socket.send(JSON.stringify({digest:reactionPacket().anchor}));
     else await page.evaluate(()=>dispatchEvent(new Event('online')));
@@ -112,6 +133,16 @@ export async function exerciseReaderAnimations(browser,fixture){
           identity:slot.dataset.renderedAssets,rect:slot.parentElement.getBoundingClientRect().toJSON()}))});
       throw error;
     });
+    await page.locator('#firstLoad').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#loadPercent').textContent(),'100%');
+    const albumRequests=new Set(mediaRequests.filter(path=>path.includes('/entry-photo-')));
+    assert.ok(albumRequests.size>=6&&albumRequests.size<30,'startup album request count: '+albumRequests.size);
+    assert.ok(albumRequests.has('/p6-fixture/entry-photo-29'),'the nearby timed-out image was requested');
+    await page.getByText('暫時無法載入',{exact:true}).first().waitFor();
+    const progress=await page.evaluate(()=>window.progressTrace);
+    assert.ok(new Set(progress.filter(([n])=>n>20&&n<100).map(([n])=>n)).size>=12,'real stage targets animate through intermediate percentages');
+    assert.ok(progress.every(([n,fill],i)=>Math.abs(n-fill)<=1&&(!i||n>=progress[i-1][0])));
+    console.log('Startup: '+albumRequests.size+'/30 album images requested, delayed album bounded, progress synchronized');
     const after=await capture();
     if(before.tail)assert.equal(after.tail,true);
     else{

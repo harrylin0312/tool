@@ -82,6 +82,7 @@ async function release(target,n){
         }});
         const url=(path,expires=1900000000)=>'https://talk.kakaocdn.net/p6-fixture/'+path+
             '?credential=synthetic&expires='+expires+'&signature=synthetic';
+        const entryAlbum=process.env.KAKAO_TEST_ENTRY_MEDIA==='1'?Array.from({length:30},(_,i)=>url('entry-photo-'+i)):null;
         add(5,'0',JSON.stringify({feedType:4,members:[{nickName:'合成測試者'}]}));
         add(6,'2','');
         add(7,'27','');
@@ -89,7 +90,7 @@ async function release(target,n){
         add(9,'20','');
         for(const [id,kind,raw] of [
             [6,'image',{url:url('original'),thumbnailUrl:url('thumbnail')}],
-            [7,'image',{imageUrls:[url('album-a'),url('album-b',1700000000)],
+            [7,'image',entryAlbum?{imageUrls:entryAlbum,thumbnailUrls:entryAlbum,wl:entryAlbum.map(()=>120),hl:entryAlbum.map(()=>240)}:{imageUrls:[url('album-a'),url('album-b',1700000000)],
                 thumbnailUrls:[url('album-a-thumb'),url('album-b-thumb',1700000000)]}],
             [8,'video',{url:url('movie')}],
         ]){

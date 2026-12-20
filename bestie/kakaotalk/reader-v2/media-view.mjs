@@ -178,7 +178,7 @@ function pictureViewer(items,mountSource){
 }
 
 export function mountMedia(container,kind,items,{allow=()=>false,now=Date.now,
-    Observer=globalThis.IntersectionObserver}={}){
+    Observer=globalThis.IntersectionObserver,startupTask=()=>()=>{},rootMargin="0px"}={}){
   const active=new Map();
   const bubble=container.closest('.bubble');
   const album=kind==='image'&&items.length>1;
@@ -197,7 +197,7 @@ export function mountMedia(container,kind,items,{allow=()=>false,now=Date.now,
       schedule();
     },Math.min(2**31-1,Math.max(1,next-now())));
   }
-  function mountSource(element,url,status,recover=null){
+  function mountSource(element,url,status,recover=null,onRemove=()=>{}){
     const reference=cdnReference(url);
     if(blocked||!allow()||!reference||reference.expires<=now())return null;
     const remove=()=>{
@@ -207,6 +207,7 @@ export function mountMedia(container,kind,items,{allow=()=>false,now=Date.now,
       element.removeAttribute('src');
       if(element.tagName==='VIDEO')element.load();
       element.remove();
+      onRemove();
       schedule();
     };
     const fail=text=>{
@@ -229,7 +230,7 @@ export function mountMedia(container,kind,items,{allow=()=>false,now=Date.now,
       lazy.get(entry.target)?.();
       lazy.delete(entry.target);
     }
-  },{threshold:0.05}):null;
+  },{threshold:0.05,rootMargin,root:rootMargin==="0px"?null:container.closest("#stream")}):null;
   let galleryRow=null,slots=0;
   for(const [index,item] of items.entries()){
     const row=node('div','mediaTile');
@@ -267,8 +268,14 @@ export function mountMedia(container,kind,items,{allow=()=>false,now=Date.now,
       image.alt='';
       image.draggable=false;
       image.referrerPolicy='no-referrer';
-      const dispose=mountSource(image,url,status,recover);
-      if(!dispose)return null;
+      let dispose;
+      const settle=startupTask(row,()=>{
+        dispose?.();
+        if(!button.querySelector('img')&&!isVideo)status.textContent=unavailable;
+      });
+      image.addEventListener('load',settle,{once:true});
+      dispose=mountSource(image,url,status,recover,settle);
+      if(!dispose){settle();return null;}
       button.prepend(image);
       return {image,dispose};
     };

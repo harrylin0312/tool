@@ -27,6 +27,84 @@ const specialAvatar="data:image/webp;base64,UklGRioTAABXRUJQVlA4IB4TAADwUgCdASqI
 let threadCounts=new Map(),authors=Object.create(null),messages=[],messageIndex=new Map(),specialAuthor=null,reader=null,readerStatus='請使用完整解鎖連結';
 const find=id=>messageIndex.get(String(id));
 let mediaRecords=null,mediaDigest=null;
+let startup=null,entryTarget=0,entryShown=0,entryFrame=0;
+const startupFrozen=new Set();
+const startupMargin=200;
+function nearby(node){
+  const box=node.getBoundingClientRect(),viewport=stream.getBoundingClientRect();
+  return box.bottom>=viewport.top-startupMargin&&box.top<=viewport.bottom+startupMargin;
+}
+function progressTo(value){
+  entryTarget=Math.max(entryTarget,value);
+  if(value===100||matchMedia('(prefers-reduced-motion: reduce)').matches){
+    cancelAnimationFrame(entryFrame);entryFrame=0;
+    paintEntryProgress(entryTarget);return;
+  }
+  if(entryFrame)return;
+  const step=()=>{
+    entryFrame=0;
+    paintEntryProgress(Math.min(entryTarget,entryShown+Math.max(0.35,(entryTarget-entryShown)*0.14)));
+    if(entryShown<entryTarget)entryFrame=requestAnimationFrame(step);
+  };
+  entryFrame=requestAnimationFrame(step);
+}
+function paintEntryProgress(value){
+  entryShown=value;
+  $('#loadPercent').textContent=Math.floor(value)+'%';
+  $('#loadFill').style.transform='scaleX('+value/100+')';
+  $('#loadBar').setAttribute('aria-valuenow',String(Math.floor(value)));
+}
+function startupTask(target,cancel){
+  const batch=startup;
+  if(!batch||!nearby(target))return ()=>{};
+  batch.total++;
+  const done=()=>{
+    if(batch.tasks.delete(cancel))batch.completed++;
+  };
+  batch.tasks.add(cancel);
+  return done;
+}
+function startupResolved(name){startup?.prerequisites.delete(name);}
+const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+async function finishFirstScreen(loadingScreen){
+  const batch=startup;
+  const tail=!view&&atTrueBottom(),original=jumpTarget?.id?{...jumpTarget}:anchor();
+  const deadline=performance.now()+4200;
+  let quiet=0,lastLayout;
+  $('#loadStage').textContent='載入附近媒體';
+  progressTo(76);
+  do{
+    await nextFrame();
+    if(!batch)break;
+    const pending=batch.tasks.size+batch.prerequisites.size;
+    const layout=[stream.scrollHeight,...Array.from(stream.children).filter(nearby).map(row=>row.offsetHeight)].join(",");
+    quiet=!pending&&layout===lastLayout?quiet+1:0;
+    if(layout!==lastLayout){
+      if(tail)stream.scrollTop=stream.scrollHeight;
+      else restoreAnchor(original);
+    }
+    lastLayout=layout;
+    progressTo(78+Math.floor(17*batch.completed/Math.max(1,batch.total+pending)));
+  }while(quiet<3&&performance.now()<deadline);
+  if(batch&&(batch.tasks.size||batch.prerequisites.size)){
+    for(const row of stream.querySelectorAll('[id^="m-"]'))if(nearby(row))startupFrozen.add(row.id.slice(2));
+    for(const cancel of [...batch.tasks])cancel();
+  }
+  startup=null;
+  cancelJump();
+  if(tail)stream.scrollTop=stream.scrollHeight;
+  else restoreAnchor(original);
+  trackLayout();
+  updateLatest();
+  progressTo(100);
+  $('#loadStage').textContent='聊天室已就緒';
+  firstScreenReady=true;
+  scheduleReading();
+  requestAnimationFrame(()=>{
+    loadingScreen.classList.add('is-revealing');
+    setTimeout(()=>{loadingScreen.hidden=true;},220);
+  });
+}
 const mountedMedia=new Map();
 function syncMedia(){
   const valid=message=>message?.inputVersion!=null&&!message.recalled&&!message.mediaRestricted&&message.presence==='observed';
@@ -40,11 +118,11 @@ function syncMedia(){
   if(!mediaRecords||mediaDigest!==currentDigest||!navigator.onLine)return;
   for(const node of stream.querySelectorAll('[data-native-media]')){
     const message=find(node.dataset.nativeMedia);
-    if(!valid(message)||mountedMedia.has(node))continue;
+    if(!valid(message)||mountedMedia.has(node)||startupFrozen.has(message.id))continue;
     const items=mediaItemsFor(message,mediaRecords,{verifiedOnline:true});
     if(!items)continue;
     const reference=JSON.stringify(mediaRecords.get(message.id)),version=message.inputVersion;
-    const dispose=mountMedia(node,message.type,items,{allow:()=>
+    const dispose=mountMedia(node,message.type,items,{startupTask,rootMargin:startup?startupMargin+'px':'0px',allow:()=>
       navigator.onLine&&Boolean(mediaRecords)&&mediaDigest===currentDigest&&valid(find(message.id))});
     mountedMedia.set(node,{dispose,reference,version,kind:message.type});
   }
@@ -61,15 +139,19 @@ function mountKakaoReaction(artwork,code){
   const image=document.createElement('img');
   image.alt='';
   image.referrerPolicy='no-referrer';
+  let settle=()=>{};
   const observer=new IntersectionObserver(entries=>{
     if(!entries.some(entry=>entry.isIntersecting))return;
     observer.disconnect();
+    settle=startupTask(artwork,()=>{image.onload=null;image.onerror=null;image.removeAttribute('src');settle();});
     image.src='https://item.kakaocdn.net/dw/'+code.replace('_','.emoji_')+'.png';
-  });
-  image.onload=()=>artwork.replaceChildren(image);
+  },{rootMargin:startup?startupMargin+'px':'0px',root:startup?stream:null});
+  image.onload=()=>{artwork.replaceChildren(image);settle();};
+  image.onerror=()=>settle();
   observer.observe(artwork);
   return ()=>{
     observer.disconnect();
+    settle();
     image.onload=null;
     image.removeAttribute('src');
   };
@@ -96,6 +178,7 @@ function syncAssets(){
   for(const node of stream.querySelectorAll('[data-native-assets]')){
     const message=find(node.dataset.nativeAssets);
     const valid=message&&!message.recalled&&!message.mediaRestricted&&message.presence==='observed';
+    if(valid&&startupFrozen.has(message.id))continue;
     const isReactionRow=node.classList.contains('reactionRow');
     const sticker=valid&&!isReactionRow&&message.type==='sticker'?(stickerCodes[message.id]??dynamicArt?.sticker(message)):null;
     const counts=valid&&isReactionRow?reactionRows.get(message.id)??[]:[];
@@ -111,7 +194,7 @@ function syncAssets(){
     if(libraryFor(sticker)){
       const artwork=document.createElement('span');
       node.append(artwork);
-      cleanups.push(mountAsset(artwork,sticker,libraryFor(sticker),{alt:'貼圖',target:node.parentElement,
+      cleanups.push(mountAsset(artwork,sticker,libraryFor(sticker),{alt:'貼圖',target:node.parentElement,startupTask,rootMargin:startup?startupMargin+'px':'0px',
         allow:()=>node.isConnected,present:presentSticker}));
     }
     for(const [code,count] of counts){
@@ -127,7 +210,7 @@ function syncAssets(){
       const hasNativePng=kakaoReactionPngCodes.has(code);
       if(libraryFor(code)){
         let fallback=null;
-        cleanups.push(mountAsset(artwork,code,libraryFor(code),{allow:()=>node.isConnected,onUnavailable:()=>{
+        cleanups.push(mountAsset(artwork,code,libraryFor(code),{startupTask,rootMargin:startup?startupMargin+'px':'0px',allow:()=>node.isConnected,onUnavailable:()=>{
           if(hasNativePng)fallback=mountKakaoReaction(artwork,code);
         }}),()=>fallback?.());
       }else if(hasNativePng)cleanups.push(mountKakaoReaction(artwork,code));
@@ -208,7 +291,7 @@ const CHUNK=240, WINDOW_ROWS=3*CHUNK;
 let firstRow=0,lastRow=0,rows=[],rowPositions=new Map(),mainAnchor=null,currentDigest=null,currentGeneration=null;
 let unread=new Set(),unreadUnknown=false,divider=null;
 let lastScroll=0,layoutAnchor=null,readingTimer=0,readingFrame=0;
-let firstScreenReady=false,loadValue=0,openingMarker,openingMarkerNode;
+let firstScreenReady=false,openingMarker,openingMarkerNode,staticAssetsPending=false;
 let queuedRead=new Set(),queuedPosition=null,writingRead=false;
 const submittedRead=new Set();
 
@@ -718,7 +801,7 @@ stream.addEventListener('scroll',()=>{
 async function copy(t){try{await navigator.clipboard.writeText(t);toast('已複製')}catch{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch{}a.remove();toast(ok?'已複製':'此瀏覽器不允許剪貼簿操作')}}
 for(const b of document.querySelectorAll('[data-panel]')){b.innerHTML=icon(b.dataset.panel);b.setAttribute('aria-pressed','false');b.onclick=()=>active===b.dataset.panel?closePanel():openPanel(b.dataset.panel)}$('#backThread').innerHTML=icon('left');$('#backThread').onclick=returnMain;$('#panelClose').innerHTML=icon('close');$('#panelClose').onclick=closePanel;$('#panelBack').innerHTML=icon('left');$('#panelBack').onclick=()=>{person=null;searchResults()};$('#shade').onclick=closeMenu;
 for(const type of ['pointerdown','touchstart','wheel','keydown']){
-  stream.addEventListener(type,event=>{if(event.isTrusted)cancelJump();},{capture:true,passive:true});
+  stream.addEventListener(type,event=>{if(event.isTrusted){cancelJump();if(startupFrozen.size){startupFrozen.clear();syncMedia();syncAssets();}}},{capture:true,passive:true});
 }
 for(const button of [unreadJump,latest]){
   button.addEventListener('pointerdown',event=>{
@@ -775,7 +858,7 @@ $('#status').addEventListener('click',async()=>{
 });
 function applyReaderState({phase,visible,recovery,stage,percent,media,digest}){
   if(phase==='media'){
-    if(digest===currentDigest){mediaRecords=media;mediaDigest=digest;syncMedia();}
+    if(digest===currentDigest){mediaRecords=media;mediaDigest=digest;syncMedia();startupResolved('media');}
     return;
   }
   if(phase==='ready'&&visible?.generation!==currentGeneration)reactionRows=new Map();
@@ -788,13 +871,13 @@ function applyReaderState({phase,visible,recovery,stage,percent,media,digest}){
   if(!firstScreenReady){
     loadingScreen.hidden=false;
     $('#unlockPanel').hidden=true;
-    const phaseValue=stage==='prepare'?88:stage==='verify'?14:Number.isFinite(percent)?8+Math.floor(percent*0.62):4;
-    if(phase==='loading')loadValue=Math.max(loadValue,phaseValue);
+    const phaseValue=stage==='prepare'?74:stage==='verify'?14:Number.isFinite(percent)?8+Math.floor(percent*0.62):4;
+    if(phase==='loading'&&!startup)progressTo(phaseValue);
     $('#loadHeading').textContent=failed?'無法載入聊天紀錄':'正在載入歷史訊息…';
     $('#loadPercent').hidden=failed;
-    $('#loadPercent').textContent=loadValue+'%';
+    $('#loadBar').hidden=failed;
     $('#loadStage').textContent=failed?'請確認解鎖連結及網路後重試':
-      stage==='prepare'?'準備首屏':stage==='verify'?'驗證資料':'讀取聊天資料';
+      startup?'載入附近媒體':stage==='prepare'?'準備首屏':stage==='verify'?'驗證資料':'讀取聊天資料';
     $('#loadStage').hidden=false;
     $('#retryLoad').hidden=!failed;
   }
@@ -811,6 +894,9 @@ function applyReaderState({phase,visible,recovery,stage,percent,media,digest}){
   if(switched){queuedRead.clear();submittedRead.clear();}
   if(currentDigest===visible.digest&&messages===visible.model.messages){showProgress(visible);return}
   const first=currentDigest===null;
+  if(first)startup={tasks:new Set(),prerequisites:new Set(['media',
+    ...(navigator.onLine&&reader.refreshReactions?['reactions']:[]),...(navigator.onLine&&reader.refreshArt?['art']:[]),
+    ...(staticAssetsPending?['static']:[])]),total:0,completed:0};
   currentDigest=visible.digest;
   currentGeneration=visible.generation;
   if(switched){
@@ -888,18 +974,7 @@ function applyReaderState({phase,visible,recovery,stage,percent,media,digest}){
   if(active==='bookmark')bookmarks();else if(active==='calendar')calendar();else if(active==='search'){if(person&&!authors[person])person=null;searchResults();}
   showProgress(visible);
   performance.measure('reader-render','reader-render-start');
-  if(first)requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    trackLayout();
-    updateLatest();
-    $('#loadPercent').textContent='100%';
-    $('#loadStage').textContent='聊天室已就緒';
-    firstScreenReady=true;
-    scheduleReading();
-    requestAnimationFrame(()=>{
-      loadingScreen.classList.add('is-revealing');
-      setTimeout(()=>{loadingScreen.hidden=true;},220);
-    });
-  }));
+  if(first)void finishFirstScreen(loadingScreen);
 }
 const configuredPin=liveSettings?.pin;
 async function matchesPublisher(link){
@@ -911,6 +986,7 @@ function showUnlock(message){
   $('#loadHeading').textContent=message;
   $('#firstLoad').hidden=false;
   $('#loadPercent').hidden=true;
+  $('#loadBar').hidden=true;
   $('#loadStage').hidden=true;
   $('#unlockPanel').hidden=false;
 }
@@ -987,7 +1063,7 @@ if(unlock&&validPin){
         }else reactionRows=new Map(value.current.map(([id,,counts])=>[id,counts]));
         syncAssets();
       }catch{}
-      finally{pending=false;if(again){again=false;void reader.refreshReactions();}}
+      finally{startupResolved('reactions');pending=false;if(again){again=false;void reader.refreshReactions();}}
     };
   }
   if(pin&&liveSettings.demandArt===true&&liveSettings.eventsMode==='websocket'){
@@ -1009,9 +1085,11 @@ if(unlock&&validPin){
         const library=dynamicArt;
         if(await library.refresh(hint.hash)&&dynamicArt===library)syncAssets();
       }catch{/* Missing or untrusted artwork never blocks text. */}
+      finally{if(hint&&currentGeneration)startupResolved('art');}
     };
   }
   if(pin&&liveSettings.mediaAssets){
+    staticAssetsPending=true;
     const {origin,manifest,signature,expectedManifest,stickers}=liveSettings.mediaAssets;
     void (async()=>{
       try{
@@ -1021,7 +1099,7 @@ if(unlock&&validPin){
         assetLibrary=await openAssetLibrary({origin,manifest:Uint8Array.from(manifest),signature:Uint8Array.from(signature),
           expectedManifest,publisher,scope:dataset,secret});
         stickerCodes=stickers??Object.create(null);syncAssets();
-      }catch{}
+      }catch{}finally{staticAssetsPending=false;startupResolved('static');}
     })();
   }
   unlock=null;

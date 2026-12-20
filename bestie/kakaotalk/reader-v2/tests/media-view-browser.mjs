@@ -97,7 +97,7 @@ try{
   const readerFixture=join(fixtures,'reader-fixture');
   execFileSync(process.execPath,[join(product,'public-platform/package-fixture.mjs'),product,readerFixture,
     new URL(fixture).origin,'https://live.example','https://backup.example/data/'],
-    {env:{...process.env,KAKAO_TEST_LOCAL_ANIMATION_PLAN:plan,KAKAO_TEST_CLOUD_DATASET:scope,KAKAO_TEST_REACTIONS:'1'}});
+    {env:{...process.env,KAKAO_TEST_LOCAL_ANIMATION_PLAN:plan,KAKAO_TEST_CLOUD_DATASET:scope,KAKAO_TEST_REACTIONS:'1',KAKAO_TEST_ENTRY_MEDIA:'1'}});
   const engines={chromium,webkit};
   const selected=process.env.BROWSER_ENGINE?[process.env.BROWSER_ENGINE]:Object.keys(engines);
   for(const name of selected){

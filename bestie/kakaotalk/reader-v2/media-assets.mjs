@@ -149,8 +149,8 @@ function shareAssetUrl(blob){
 }
 
 export function mountAsset(placeholder,code,library,{allow=()=>false,alt,target=placeholder,onUnavailable=()=>{},
-    present=change=>change()}={}){
-  let lease=null,asset=null,image=null,disconnected=false;
+    present=change=>change(),startupTask=()=>()=>{},rootMargin="0px"}={}){
+  let lease=null,asset=null,image=null,disconnected=false,settle=()=>{};
   const permitted=()=>!disconnected&&placeholder.isConnected&&allow();
   const unavailable=()=>{if(permitted())onUnavailable();};
   const release=()=>{
@@ -167,30 +167,34 @@ export function mountAsset(placeholder,code,library,{allow=()=>false,alt,target=
   const observer=new IntersectionObserver(async entries=>{
     if(!entries.some(entry=>entry.isIntersecting)||!permitted())return;
     observer.disconnect();
+    settle=startupTask(target,()=>{disconnected=true;release();settle();});
     try{
       asset=library.retain(code);
-      if(!asset){unavailable();return;}
+      if(!asset){unavailable();settle();return;}
       const blob=await asset.blob;
-      if(!permitted()){release();return;}
+      if(!permitted()){release();settle();return;}
       image=document.createElement('img');
       image.alt=alt??placeholder.textContent.trim();
       lease=shareAssetUrl(blob);
       image.onload=()=>{
-        if(!permitted()){release();return;}
+        if(!permitted()){release();settle();return;}
         present(()=>placeholder.replaceChildren(image));
+        settle();
       };
       image.onerror=()=>{
         release();
         unavailable();
+        settle();
       };
       image.src=lease.url;
-    }catch{release();unavailable();}
-  });
+    }catch{release();unavailable();settle();}
+  },{rootMargin,root:rootMargin==="0px"?null:target.closest("#stream")});
   observer.observe(target);
   const label=placeholder.textContent;
   return ()=>{
     observer.disconnect();
     disconnected=true;
+    settle();
     release();
     placeholder.textContent=label;
   };
