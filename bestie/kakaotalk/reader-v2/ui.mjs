@@ -66,9 +66,9 @@ function startupTask(target,cancel){
 }
 function startupResolved(name){startup?.prerequisites.delete(name);}
 const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
-async function finishFirstScreen(loadingScreen){
+async function finishFirstScreen(loadingScreen,resumeMark){
   const batch=startup;
-  const tail=!view&&atTrueBottom(),original=jumpTarget?.id?{...jumpTarget}:anchor();
+  const tail=!resumeMark&&!view&&atTrueBottom(),original=resumeMark??anchor();
   const deadline=performance.now()+4200;
   let quiet=0,lastLayout;
   $('#loadStage').textContent='載入附近媒體';
@@ -332,28 +332,33 @@ document.fonts?.ready.then(()=>{
 let viewportSave=0;
 const viewportKey=namespace+'-viewport';
 function rememberViewport(){
-  if(currentDigest===null)return;
+  if(!firstScreenReady)return;
   const mark=anchor();
-  try{
-    sessionStorage.setItem(viewportKey,JSON.stringify({mark,thread:view,main:mainAnchor?.mark??null,tail:!view&&atTrueBottom()}));
-  }catch{}
+  if(!mark)return;
+  const data={mark,thread:view,main:mainAnchor?.mark??null,tail:!view&&atTrueBottom()};
+  save('-viewport',data);
+  try{sessionStorage.setItem(viewportKey,JSON.stringify(data));}catch{}
 }
 function queueViewportSave(){
-  if(!viewportSave)viewportSave=setTimeout(()=>{viewportSave=0;rememberViewport();},250);
+  if(firstScreenReady&&!viewportSave)viewportSave=setTimeout(()=>{viewportSave=0;rememberViewport();},250);
 }
 function previousViewport(){
-  try{
-    const data=JSON.parse(sessionStorage.getItem(viewportKey));
-    const valid=mark=>mark&&/^(message|history)_[a-f0-9]{64}$/.test(mark.id)&&
-      Number.isFinite(mark.offset)&&Math.abs(mark.offset)<=1e6;
+  let tab;
+  try{tab=JSON.parse(sessionStorage.getItem(viewportKey));}catch{}
+  const valid=mark=>mark&&/^(message|history)_[a-f0-9]{64}$/.test(mark.id)&&
+    Number.isFinite(mark.offset)&&Math.abs(mark.offset)<=1e6;
+  for(const data of [tab,load('-viewport',null)]){
     if(typeof data?.tail==='boolean'&&valid(data.mark)){
       return {mark:data.mark,tail:data.tail,thread:typeof data.thread==='string'?data.thread:null,main:valid(data.main)?data.main:null};
     }
-  }catch{}
+  }
   return null;
 }
 window.addEventListener('pagehide',rememberViewport);
-document.addEventListener('visibilitychange',scheduleReading);
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden')rememberViewport();
+  scheduleReading();
+});
 const signatures=new WeakMap();
 function refreshRows(){
   rows=messages.filter(m=>view?m.thread===view&&m.id!==view:m.main);
@@ -791,6 +796,7 @@ function advanceReading(){
   if(seen.length)submitRead(seen,rows[through]?.id);
 }
 stream.addEventListener('scroll',()=>{
+  if(!firstScreenReady)return;
   cancelPress();
   if(!view){
     if(firstRow>0&&stream.scrollTop<120)loadEarlier(Math.max(0,firstRow-CHUNK));
@@ -932,6 +938,7 @@ function applyReaderState({phase,visible,recovery,stage,percent,media,digest}){
   const preserved=loaded?rows.findIndex(m=>m.id===loaded):-1;
   let mark=prior;
   const positions=rowPositions;
+  const resumeMark=resume&&positions.has(resume.mark.id)?resume.mark:null;
   if(mark&&!positions.has(mark.id)){
     const index=previousRows.findIndex(m=>m.id===mark.id);
     for(let distance=1;index>=0&&distance<previousRows.length;distance++){
@@ -944,11 +951,9 @@ function applyReaderState({phase,visible,recovery,stage,percent,media,digest}){
   unreadUnknown=visible.unreadUnknown;
   if(first||switched)stopReading();
   if(first||(switched&&preserved<0&&anchorIndex<0)){
-    if(resume&&positions.has(resume.mark.id)){
-      resetView(resume.mark.id);
-      restoreAnchor(resume.mark);
-      jumpTarget=resume.mark;
-      watchJump();
+    if(resumeMark){
+      resetView(resumeMark.id);
+      restoreAnchor(resumeMark);
     }else{
       if(!view&&unread.size)placeUnread();
       else{resetView();if(!view)goBottom();}
@@ -974,7 +979,7 @@ function applyReaderState({phase,visible,recovery,stage,percent,media,digest}){
   if(active==='bookmark')bookmarks();else if(active==='calendar')calendar();else if(active==='search'){if(person&&!authors[person])person=null;searchResults();}
   showProgress(visible);
   performance.measure('reader-render','reader-render-start');
-  if(first)void finishFirstScreen(loadingScreen);
+  if(first)void finishFirstScreen(loadingScreen,resumeMark);
 }
 const configuredPin=liveSettings?.pin;
 async function matchesPublisher(link){

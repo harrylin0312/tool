@@ -158,6 +158,30 @@ export async function exerciseReaderAnimations(browser,fixture){
     assert.equal(await reaction.locator('img').getAttribute('src'),oldReaction);
     assert.ok(assetRequests>=1&&assetRequests<=2,'visible rows only download their distinct objects once');
     console.log('Reader UI: signed sticker and reaction, stable reading position, and verified live update during the pending download passed');
+    const baseline=await page.locator('#stream').evaluate(stream=>{
+      const tile=stream.querySelector('#m-message_'+'7'.repeat(64));
+      stream.scrollTop+=tile.getBoundingClientRect().top-stream.getBoundingClientRect().top+24;
+      return {id:tile.id,offset:tile.getBoundingClientRect().top-stream.getBoundingClientRect().top};
+    });
+    assert.ok(Math.abs(baseline.offset+24)<2);
+    await page.close();
+    const reopened=await context.newPage();
+    const requestsBefore=mediaRequests.length;
+    await reopened.goto(readFile('synthetic-unlock.txt').toString('utf8').trim());
+    await reopened.waitForFunction(()=>document.querySelector('#loadStage').textContent==='載入附近媒體');
+    assert.equal(await reopened.locator('#firstLoad').isVisible(),true);
+    const restored=await reopened.locator('#firstLoad').evaluate(async overlay=>{
+      await new Promise(resolve=>new MutationObserver((_,observer)=>{
+        if(overlay.hidden||overlay.classList.contains('is-revealing')){observer.disconnect();resolve();}
+      }).observe(overlay,{attributes:true}));
+      const stream=document.querySelector('#stream'),top=stream.getBoundingClientRect().top;
+      const row=Array.from(stream.querySelectorAll('.msg[id]')).find(row=>row.getBoundingClientRect().bottom>top);
+      return {id:row.id,offset:row.getBoundingClientRect().top-top};
+    });
+    assert.ok(mediaRequests.length>requestsBefore,'restored viewport requested nearby media');
+    assert.equal(restored.id,baseline.id);
+    assert.ok(Math.abs(restored.offset-baseline.offset)<3,JSON.stringify({baseline,restored}));
+    console.log('Slow-media reopen: same album message and '+baseline.offset+' → '+restored.offset+' px at reveal');
   }finally{
     releaseSticker();
     await context.close();

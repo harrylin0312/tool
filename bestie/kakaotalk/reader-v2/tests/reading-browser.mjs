@@ -28,7 +28,7 @@ export async function runReading({browser,options,type,fixture,url,ready,renew,i
   const ctx=await browser.newContext({...options,viewport:{width:390,height:812},hasTouch:true,isMobile:type==='chromium',colorScheme:'light'});
   try{
     publish(1);
-    const page=await ctx.newPage();
+    let page=await ctx.newPage();
     await page.goto(url('reading'));await ready(page,1);
     await page.locator('#firstLoad').waitFor({state:'hidden'});
     assert.equal(await page.locator('#loadPercent').textContent(),'100%');
@@ -81,6 +81,21 @@ export async function runReading({browser,options,type,fixture,url,ready,renew,i
     await page.locator('#firstLoad').waitFor({state:'hidden'});
     assert.ok(Math.abs(await offset(page,100)-saved)<3);
     assert.equal(await page.locator('#unreadJump').getAttribute('data-direction'),'down');
+    const capture=page=>pane(page).evaluate(el=>{
+      const top=el.getBoundingClientRect().top;
+      const row=Array.from(el.querySelectorAll('[id^="m-"]')).find(node=>node.getBoundingClientRect().bottom>top);
+      return {id:row.id,offset:row.getBoundingClientRect().top-top};
+    });
+    const beforeClose=await capture(page);
+    await page.close();
+    page=await ctx.newPage();
+    await page.goto(url('reading'));await ready(page,2);
+    await page.locator('#firstLoad').waitFor({state:'hidden'});
+    const reopened=await capture(page);
+    assert.equal(reopened.id,beforeClose.id,'fresh tab restores the last viewed historical message');
+    assert.ok(Math.abs(reopened.offset-beforeClose.offset)<3,JSON.stringify({beforeClose,reopened}));
+    await badge(page,afterJump);
+    report('VIEWPORT-REOPEN','PASS',{engine:type,before:beforeClose,after:reopened});
     await pane(page).evaluate(el=>el.scrollBy({top:4800,behavior:'smooth'}));
     await page.locator('#latest').click();
     assert.equal(await tail(page),true);
