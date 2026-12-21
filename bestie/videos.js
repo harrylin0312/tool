@@ -51,9 +51,15 @@ const events = [
     videos: [['8-i6Vmey2Ow', '節目側錄', null, '48:41']]
   },
   {
-    date: '2026-12-14', dateLabel: '上架', show: "it's Live", channel: "it's Live",
+    date: '2026-12-14', dateLabel: '上架', show: "it's Live", channel: "it's Live ／ MBCkpop",
     title: 'Love Options (연애의 조건)',
-    videos: [['5hd_7pI2cf4', '完整現場演唱 · 樂團版 4K', null, '4:17']]
+    videos: [
+      ['5hd_7pI2cf4', '完整現場演唱 · 樂團版 4K', null, '4:17'],
+      ['L7q0GBjRjfA', '成員直拍', members[0], '3:25'],
+      ['YGautMvl7bQ', '成員直拍', members[1], '3:26'],
+      ['PrbuHcA7lgA', '成員直拍', members[2], '3:29'],
+      ['N5mrhjiWgq4', '成員直拍', members[3], '3:24'],
+    ]
   },
   {
     date: '2026-12-14', dateLabel: '播出', show: 'ZEROBASEONE 的親密朋友 · 친한친구', channel: 'IDOL RADIO UNIVERSE',
@@ -246,6 +252,10 @@ const events = [
 
 // YouTube 公開日期。含時區的時間戳統一換算成台北日期。
 const uploadDates = {
+  'L7q0GBjRjfA': '2026-12-21',
+  'YGautMvl7bQ': '2026-12-21',
+  'PrbuHcA7lgA': '2026-12-21',
+  'N5mrhjiWgq4': '2026-12-21',
   'THJKxDbLYYw': '2026-12-18',
   'SngTX7ysIvY': '2026-12-19',
   '_35ZbNSqLck': '2026-12-19',
