@@ -63,7 +63,7 @@ const fixedHTML = html.replace('connect-src https:;', "connect-src 'self' " + li
 const worker = readFileSync(join(product, 'reader-v2/sw.js'), 'utf8');
 const versionExpression = /const VERSION='([^']+)';/;
 assert(versionExpression.test(worker));
-const indexAssets = ['reader-v2/reader-corgi-32.png','reader-v2/reader-corgi-180.png','reader-v2/reader-corgi-192.png','reader-v2/ui.mjs','reader-v2/appearance.mjs','reader-v2/appearance.css','reader-v2/media-reference.mjs','reader-v2/media-attachment.mjs','reader-v2/media-view.mjs','reader-v2/media-assets.mjs','reader-v2/demand-art.mjs','reader-v2/reaction-proof.mjs', 'reader-v2/deployment.mjs', 'reader-v2/controller.mjs',
+const indexAssets = ['reader-v2/reset.html','reader-v2/reset.mjs','reader-v2/reader-corgi-32.png','reader-v2/reader-corgi-180.png','reader-v2/reader-corgi-192.png','reader-v2/ui.mjs','reader-v2/appearance.mjs','reader-v2/appearance.css','reader-v2/media-reference.mjs','reader-v2/media-attachment.mjs','reader-v2/media-view.mjs','reader-v2/media-assets.mjs','reader-v2/demand-art.mjs','reader-v2/reaction-proof.mjs', 'reader-v2/deployment.mjs', 'reader-v2/controller.mjs',
     'reader-v2/adapter.mjs', 'reader-v2/history-attachment.mjs', 'reader-v2/history-loader.mjs', 'reader-v2/arrivals.mjs', 'reader-v2/reading.mjs', 'reader-v2/bookmarks.mjs',
     'reader-v2/cache.mjs', 'reader-v2/authenticity.mjs','reader-v2/release-index.mjs','reader-v2/publication-proof.mjs','reader-v2/arrival-chain.mjs', 'reader-v2/live-transport.mjs',
     'reader-v2/backgrounds/manifest.json', 'snapshot-v2/protocol.mjs'];
@@ -113,19 +113,35 @@ for (const file of indexAssets) {
     const path = join(output, mapPath(file));
     mkdirSync(dirname(path), {recursive: true});
     if(file===deploymentAsset)put(file,deployment);
+    else if(file==='reader-v2/ui.mjs')put(file,readFileSync(join(product,file),'utf8').replace("const RUNNING_VERSION='development';","const RUNNING_VERSION='"+version+"';"));
     else copyFileSync(join(product, file), path);
 }
-put('reader-v2/index.html', fixedHTML);
+put('reader-v2/index.html', fixedHTML.replace('src="./ui.mjs"','src="./ui.mjs?v='+version+'"'));
 put('reader-v2/live-settings.mjs', settings);
+put('reader-v2/reader-version.json', JSON.stringify({version})+'\n');
 put('reader-v2/sw.js', worker.replace(versionExpression, (_, previous) =>
-    "const VERSION='" + previous + '-' + version + "';"));
+    "const VERSION='" + previous + '-' + version + "';").replace("ENTRY_SCRIPT='ui.mjs'", "ENTRY_SCRIPT='ui.mjs?v="+version+"'"));
 put('_headers', `/*
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   X-Robots-Tag: noindex
+/${root?'': 'reader-v2/'}
+  Cache-Control: no-cache
+/${mapPath('reader-v2/index.html')}
+  Cache-Control: no-cache
+/${mapPath('reader-v2/reset')}
+  Cache-Control: no-store
+/${mapPath('reader-v2/reset.html')}
+  Cache-Control: no-store
+/${mapPath('reader-v2/reset.mjs')}
+  Cache-Control: no-store
+/${mapPath('reader-v2/reader-version.json')}
+  Cache-Control: no-store
+/${mapPath('reader-v2/ui.mjs')}
+  Cache-Control: no-cache
 /${mapPath('reader-v2/sw.js')}
   Cache-Control: no-cache
 /${mapPath('reader-v2/live-settings.mjs')}
   Cache-Control: no-cache
 `);
-console.log(JSON.stringify({built:true,assetCount:indexAssets.length+4,version}));
+console.log(JSON.stringify({built:true,assetCount:indexAssets.length+5,version}));

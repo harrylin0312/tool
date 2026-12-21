@@ -137,3 +137,9 @@ Mac 回退檔在 cloud-v3-production/recovery-20261219，含 uploader 及備援�
 隔離 Chromium 與 WebKit 驗收涵蓋 30 張合成相簿、900 ms 回應及單張 5.5 秒逾時。兩引擎各請求 12 張相簿照片，驗證遮罩等待、進度同步、逾時降級、動態素材及閱讀位置。390 px 閱讀回歸涵蓋冷開、重整、800 則未讀、媒體重新排版與跳轉按鈕。iPhone Safari 實機待驗。回退 Pages 版本為 dba537ea-5856-42ec-b47d-7d7b253613a3。
 
 正式 Pages e710eab8 已上線，程式 SHA `becb08b858f60a6ad26ab858daef9418bdb04e77`。已回讀正式與部署域名，比對進度條標記、媒體模組、Service Worker 和正式連線設定。
+
+## 2026-12-21 本機完整重置與版本資訊
+
+設定「連線與資料」顯示執行中的程式內嵌版本和即時查詢的正式版本。獨立重置頁須帶有設定確認後產生的本分頁授權。重置把其他活動 Reader 分頁導向暫停畫面，解除本儲存區的 Service Worker 註冊，清除 Web Storage、IndexedDB 和 CacheStorage，最後從帶有新查詢值的首頁重新解鎖。入口程式也使用發布版號網址。Safari 與主畫面 Web App 若由系統分配不同儲存區，須分別操作。回退 Pages 版本為 0b2656c3。
+
+隔離 Chromium 與 WebKit 均驗證了版本相同及不同、取消、無確認入口、跨分頁通知、舊 Service Worker 解除註冊、快取與資料庫清除、返回解鎖畫面。iPhone Safari 與主畫面實機待驗。

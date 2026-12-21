@@ -15,6 +15,37 @@ import {MAX_BOOKMARK_IMPORT_BYTES,migrateBookmarks,resolveBookmarkImport} from '
 import {httpsSource,fetchBytes} from './cache.mjs';
 import {DATA_BASE,SPECIAL_AUTHOR_IDS,LEGACY_BOOKMARK_SOURCES,REVIEWED_AVATARS} from './deployment.mjs';
 'use strict';
+const RUNNING_VERSION='development';
+function leaveForReset(hold=false){
+  const url=new URL('./reset.html',location.href);
+  const token=crypto.randomUUID();
+  if(!hold){
+    try{sessionStorage.setItem('kakao-reader-reset-intent',token);}
+    catch{toast('瀏覽器儲存不可用，無法安全啟動重置');return;}
+  }
+  url.searchParams.set(hold?'hold':'reset',token);
+  location.replace(url);
+}
+const resetChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('kakao-reader-reset'):null;
+resetChannel?.addEventListener('message',()=>leaveForReset(true));
+window.addEventListener('storage',event=>{
+  if(event.key==='kakao-reader-reset'&&event.newValue)leaveForReset(true);
+});
+async function showReaderVersion(latest,status){
+  try{
+    const url=new URL('./reader-version.json',location.href);
+    url.searchParams.set('_',crypto.randomUUID());
+    const response=await fetch(url,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(5000)});
+    if(!response.ok)throw Error('Version unavailable');
+    const {version}=await response.json();
+    if(typeof version!=='string'||!/^[a-f0-9]{16}$/.test(version))throw Error('Invalid version');
+    latest.textContent=version;
+    status.textContent=RUNNING_VERSION===version?'已是最新版本':'目前版本與正式版不同';
+  }catch{
+    latest.textContent='無法取得';
+    status.textContent='無法確認是否為最新版本';
+  }
+}
 const $=s=>document.querySelector(s),stream=$('#stream'),panel=$('#panel'),pb=$('#panelBody'),latest=$('#latest'),unreadJump=$('#unreadJump');
 const currentDate=$('#currentDate');
 for(const [id,{image}] of Object.entries(REVIEWED_AVATARS)){
@@ -676,7 +707,11 @@ function settings(){appearanceControls?.finishDrag();panel.classList.add('appear
   <div class="settingsGroup settingsBasics"><label class="setting">色調模式 <select class="field appearanceSelect" id="appearanceTone" name="tone"><option value="auto">自動</option><option value="light">淺色</option><option value="dark">深色</option></select></label><label class="setting">文字大小 <select class="field appearanceSelect" id="readerTextSize"><option value="small">小</option><option value="normal">標準</option><option value="large">大</option></select></label><label class="setting">使用中文暱稱 <input id="chineseNicknames" type="checkbox" ${chineseNicknames?"checked":""}></label></div>
   <section class="settingsGroup" aria-labelledby="wallpaperHeading"><h2 id="wallpaperHeading" class="settingsHeading">聊天室背景</h2><div class="settingsCaption">純色</div><div class="swatches">${['#161616','#354d5d','#4b3e4b','#3e4239'].map(c=>`<button data-bg="${c}" class="${!prefs.custom&&!prefs.preset&&prefs.color===c?'on':''}" style="background:${c}" aria-label="背景 ${c}"></button>`).join('')}</div><div class="settingsCaption">背景圖片</div><div class="preset-grid"><button type="button" id="custombg" class="custom-tile ${prefs.custom?'on':''}" aria-pressed="${Boolean(prefs.custom)}" aria-label="選擇自訂背景圖片"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg><span>自訂圖片</span>${prefs.custom?'<span class="tick">✓</span>':''}</button>${presets.map((p,i)=>`<button data-preset="${p.id}" class="${!prefs.custom&&prefs.preset===p.id?'on':''}" aria-pressed="${!prefs.custom&&prefs.preset===p.id}" aria-label="背景圖片 ${i+1}"><img src="${p.thumb}" alt="背景 ${i+1}" loading="lazy" decoding="async">${!prefs.custom&&prefs.preset===p.id?'<span class="tick">✓</span>':''}</button>`).join('')}</div><input type="file" id="wallfile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><button class="action" id="resetbg">恢復預設背景</button></section>
   <section class="appearanceSettings settingsGroup" id="appearanceSettings"></section>
-  <section class="settingsGroup" aria-labelledby="connectionHeading"><h2 id="connectionHeading" class="settingsHeading">連線與資料</h2><div class="setting"><span>資料來源</span><span class="muted">P3 加密快照</span></div><div class="setting"><span>P3 快照</span><span class="muted">${esc(readerStatus)}</span></div><div class="note">密文快取保存在本機，解密金鑰只保留於網址片段及頁面記憶體。瀏覽器可能將完整網址保留在歷史紀錄。</div><button class="action" id="refreshData">更新資料</button><div class="note">重新開啟網頁需要解鎖連結。</div>${location.hostname===oldReaderHost?'<button class="action" id="openNewReader">前往新版網址</button>':''}</section>`;
+  <section class="settingsGroup" aria-labelledby="connectionHeading"><h2 id="connectionHeading" class="settingsHeading">連線與資料</h2><div class="setting"><span>資料來源</span><span class="muted">P3 加密快照</span></div><div class="setting"><span>P3 快照</span><span class="muted">${esc(readerStatus)}</span></div><div class="note">密文快取保存在本機，解密金鑰只保留於網址片段及頁面記憶體。瀏覽器可能將完整網址保留在歷史紀錄。</div><button class="action" id="refreshData">更新資料</button><div class="setting"><span>目前版本</span><span class="muted" id="runningVersion">${RUNNING_VERSION}</span></div><div class="setting"><span>最新正式版本</span><span class="muted" id="latestVersion">查詢中…</span></div><div class="note" id="versionStatus" role="status"></div><button class="action" id="clearLocalData" type="button">清除所有本機資料</button><div class="note">重新開啟網頁需要解鎖連結。</div>${location.hostname===oldReaderHost?'<button class="action" id="openNewReader">前往新版網址</button>':''}</section>`;
+  void showReaderVersion($('#latestVersion'),$('#versionStatus'));
+  $('#clearLocalData').onclick=()=>{
+    if(window.confirm('要清除所有 Reader 本機資料嗎？收藏、已讀進度、觀看位置、外觀設定和離線快取都會刪除。完成後需要重新使用解鎖連結。'))leaveForReset();
+  };
   const textSizeField=$('#readerTextSize');
   textSizeField.value=textSize;
   textSizeField.onchange=()=>{
