@@ -20,6 +20,27 @@ function musicShow(date, show, channel, stage, angles, note = '打歌舞台') {
 // 截至 2026-12-10，原片為私人影片，未找到公開說明或重上架。
 const events = [
   {
+    date: '2026-12-18', dateLabel: '播出', show: 'KBS 歌謠大祝祭 · 가요대축제', channel: 'KBS Kpop',
+    title: 'Love Options (연애의 조건) feat. 全炫茂',
+    videos: [
+      ['THJKxDbLYYw', '播出舞台', null, '4:09'],
+      ['SngTX7ysIvY', '團體全景 · K-Choreo 8K', null, '4:31'],
+      ['_35ZbNSqLck', '直式直拍', members[0], '4:31'],
+      ['mrR1DUWdayo', '直式直拍', members[1], '4:31'],
+      ['IKIQzCH3sOs', '直式直拍', members[2], '4:31'],
+      ['bkNAZs2Erfw', '直式直拍', members[3], '4:31'],
+      ['4nF4suVV6pA', '臉部特寫 4K', members[0], '4:46'],
+      ['Y_L2cxWmFlY', '臉部特寫 4K', members[1], '4:59'],
+      ['fChrj9huy-o', '臉部特寫 4K', members[2], '5:18'],
+      ['SiQ1s8YxRhI', '臉部特寫 4K', members[3], '4:57']
+    ]
+  },
+  {
+    date: '2026-12-18', dateLabel: '上架', show: '新聞播放清單 · 뉴스플레이리스트', channel: 'Channel A News',
+    title: 'BESTie〈Love Options〉拿下出道首個音樂節目一位',
+    videos: [['3c0YNXPdODU', '新聞報導', null, '1:28']]
+  },
+  {
     date: '2026-12-15', dateLabel: '上架', show: 'Dahye 的 Vlog', channel: '다혜가다했다DAHYE',
     title: '回歸 BESTie 後的保養祕訣', guests: [members[2]],
     videos: [['DGZVSDPuNsU', '個人 Vlog', null, '26:47']]
@@ -225,6 +246,17 @@ const events = [
 
 // YouTube 公開日期。含時區的時間戳統一換算成台北日期。
 const uploadDates = {
+  'THJKxDbLYYw': '2026-12-18',
+  'SngTX7ysIvY': '2026-12-19',
+  '_35ZbNSqLck': '2026-12-19',
+  'mrR1DUWdayo': '2026-12-19',
+  'IKIQzCH3sOs': '2026-12-19',
+  'bkNAZs2Erfw': '2026-12-19',
+  '4nF4suVV6pA': '2026-12-19',
+  'Y_L2cxWmFlY': '2026-12-19',
+  'fChrj9huy-o': '2026-12-19',
+  'SiQ1s8YxRhI': '2026-12-19',
+  '3c0YNXPdODU': '2026-12-18',
   'DGZVSDPuNsU': '2026-12-15',
   '8-i6Vmey2Ow': '2026-12-15',
   '5hd_7pI2cf4': '2026-12-14',
