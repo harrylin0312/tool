@@ -1,9 +1,13 @@
 // This document never starts the Reader, so its own cleanup cannot race a Reader write.
 const status=document.querySelector('#status');
 const retry=document.querySelector('#retry');
-const landing=()=>{
+const landing=(credential=null)=>{
   const url=new URL('./',location.href);
   url.searchParams.set('reader-reset',crypto.randomUUID());
+  if(credential){
+    url.searchParams.set('dataset',credential[1]);
+    url.hash=credential[2];
+  }
   location.replace(url);
 };
 function removeDatabase(name){
@@ -37,7 +41,7 @@ async function erase(){
     sessionStorage.clear();
     localStorage.clear();
     channel?.close();
-    landing();
+    landing(credential);
   }catch{
     status.textContent='無法完成清除。請關閉其他 Reader 分頁及主畫面中的 Reader，再重試。';
     retry.hidden=false;
@@ -50,6 +54,8 @@ try{
   confirmed=Boolean(intent&&sessionStorage.getItem('kakao-reader-reset-intent')===intent);
   if(confirmed)sessionStorage.removeItem('kakao-reader-reset-intent');
 }catch{}
+// Only a reset confirmed in this tab may carry credentials back to the Reader.
+const credential=confirmed?location.hash.match(/^#([a-f0-9]{32})\.([a-f0-9]{64}(?:\.[a-f0-9]{64})?)$/):null;
 if(confirmed){
   retry.onclick=erase;
   void erase();
@@ -57,5 +63,5 @@ if(confirmed){
   status.textContent=params.has('hold')?'另一個分頁正在重置 Reader。完成後即可回到首頁。':'請從 Reader 設定確認清除本機資料。';
   retry.textContent='回到首頁';
   retry.hidden=false;
-  retry.onclick=landing;
+  retry.onclick=()=>landing();
 }

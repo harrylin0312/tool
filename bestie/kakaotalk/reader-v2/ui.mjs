@@ -20,6 +20,12 @@ function leaveForReset(hold=false){
   const url=new URL('./reset.html',location.href);
   const token=crypto.randomUUID();
   if(!hold){
+    let credential;
+    try{credential=readUnlockLink();}catch{}
+    if(credential){
+      // The reset document receives credentials in the fragment, just like the Reader.
+      url.hash=[credential.dataset,credential.secret,credential.publisherPin].filter(Boolean).join('.');
+    }
     try{sessionStorage.setItem('kakao-reader-reset-intent',token);}
     catch{toast('瀏覽器儲存不可用，無法安全啟動重置');return;}
   }
@@ -710,7 +716,7 @@ function settings(){appearanceControls?.finishDrag();panel.classList.add('appear
   <section class="settingsGroup" aria-labelledby="connectionHeading"><h2 id="connectionHeading" class="settingsHeading">連線與資料</h2><div class="setting"><span>資料來源</span><span class="muted">P3 加密快照</span></div><div class="setting"><span>P3 快照</span><span class="muted">${esc(readerStatus)}</span></div><div class="note">密文快取保存在本機，解密金鑰只保留於網址片段及頁面記憶體。瀏覽器可能將完整網址保留在歷史紀錄。</div><button class="action" id="refreshData">更新資料</button><div class="setting"><span>目前版本</span><span class="muted" id="runningVersion">${RUNNING_VERSION}</span></div><div class="setting"><span>最新正式版本</span><span class="muted" id="latestVersion">查詢中…</span></div><div class="note" id="versionStatus" role="status"></div><button class="action" id="clearLocalData" type="button">清除所有本機資料</button><div class="note">重新開啟網頁需要解鎖連結。</div>${location.hostname===oldReaderHost?'<button class="action" id="openNewReader">前往新版網址</button>':''}</section>`;
   void showReaderVersion($('#latestVersion'),$('#versionStatus'));
   $('#clearLocalData').onclick=()=>{
-    if(window.confirm('要清除所有 Reader 本機資料嗎？收藏、已讀進度、觀看位置、外觀設定和離線快取都會刪除。完成後需要重新使用解鎖連結。'))leaveForReset();
+    if(window.confirm('要清除所有 Reader 本機資料嗎？收藏、已讀進度、觀看位置、外觀設定和離線快取都會刪除。會保留目前的解鎖資訊，完成後自動返回 Reader。'))leaveForReset();
   };
   const textSizeField=$('#readerTextSize');
   textSizeField.value=textSize;

@@ -1,5 +1,5 @@
 // Shell only. Never cache snapshot data, navigation queries, keys or arbitrary requests.
-const VERSION='p6-local-reset-v1';
+const VERSION='p6-reset-keep-unlock-v1';
 const ENTRY_SCRIPT='ui.mjs';
 const SCOPE=new URL(self.registration.scope);
 const CACHE='kakao-reader-shell:'+SCOPE.pathname+':'+VERSION;

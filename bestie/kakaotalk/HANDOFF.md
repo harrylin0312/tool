@@ -143,3 +143,5 @@ Mac 回退檔在 cloud-v3-production/recovery-20261219，含 uploader 及備援�
 設定「連線與資料」顯示執行中的程式內嵌版本和即時查詢的正式版本。獨立重置頁須帶有設定確認後產生的本分頁授權。重置把其他活動 Reader 分頁導向暫停畫面，解除本儲存區的 Service Worker 註冊，清除 Web Storage、IndexedDB 和 CacheStorage，最後從帶有新查詢值的首頁重新解鎖。入口程式也使用發布版號網址。Safari 與主畫面 Web App 若由系統分配不同儲存區，須分別操作。回退 Pages 版本為 0b2656c3。
 
 隔離 Chromium 與 WebKit 均驗證了版本相同及不同、取消、無確認入口、跨分頁通知、舊 Service Worker 解除註冊、快取與資料庫清除、返回解鎖畫面。iPhone Safari 與主畫面實機待驗。
+
+完整重置已改為保留目前 Reader 的解鎖憑證及 publisher pin。重置頁與返回 Reader 均透過 URL Fragment 轉交，完成後依正常簽章與發布者驗證自動進入。完整清除的範圍不變。Chromium 和 WebKit 已用隔離簽署資料確認自動解鎖、清除舊設定及憑證不出現在請求、Referer 或 Web Storage。回退 Pages 版本為 50a7be2c。
