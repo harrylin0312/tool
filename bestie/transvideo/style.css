@@ -175,3 +175,6 @@ body #stage.fitted-video .viewer-top {
 }
 
 #stage #caption[hidden]{display:none}
+
+#lyric-line:not(:empty){font-size:.9em;color:#eadaff}
+.settings-grid label[hidden]{display:none}
