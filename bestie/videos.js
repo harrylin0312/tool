@@ -20,6 +20,17 @@ function musicShow(date, show, channel, stage, angles, note = '打歌舞台') {
 // 截至 2026-12-10，原片為私人影片，未找到公開說明或重上架。
 const events = [
   {
+    date: '2026-12-23', dateLabel: '上架', show: '酒桌 Live · 이슬라이브', channel: 'Dingo Music',
+    title: 'BESTie 聖誕特輯',
+    videos: [['FSBOeO6vKmI', 'Love Options／Thank U Very Much／Zzang Christmas', null, '21:21']]
+  },
+  // 第 448 集完整版在 YouTube 公開後，替換預告並更新上架日。
+  {
+    date: '2026-12-21', dateLabel: '上架', show: '驚人的星期六 · 第 448 集', channel: '놀라운 토요일 Amazing Saturday',
+    title: 'Hyeyeon、Dahye、Haeryung', guests: [members[0], members[2], members[3]],
+    videos: [['2EkLXkLpDm4', '預告（暫時）', null, '0:47']]
+  },
+  {
     date: '2026-12-18', dateLabel: '播出', show: 'KBS 歌謠大祝祭 · 가요대축제', channel: 'KBS Kpop',
     title: 'Love Options (연애의 조건) feat. 全炫茂',
     videos: [
@@ -252,6 +263,8 @@ const events = [
 
 // YouTube 公開日期。含時區的時間戳統一換算成台北日期。
 const uploadDates = {
+  'FSBOeO6vKmI': '2026-12-23',
+  '2EkLXkLpDm4': '2026-12-21',
   'L7q0GBjRjfA': '2026-12-21',
   'YGautMvl7bQ': '2026-12-21',
   'PrbuHcA7lgA': '2026-12-21',
