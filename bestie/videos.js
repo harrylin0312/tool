@@ -20,6 +20,11 @@ function musicShow(date, show, channel, stage, angles, note = '打歌舞台') {
 // 截至 2026-12-10，原片為私人影片，未找到公開說明或重上架。
 const events = [
   {
+    date: '2026-12-23', dateLabel: '上架', show: 'Dahye 的 Vlog', channel: '다혜가다했다DAHYE',
+    title: '東鎮經紀人的生日', guests: [members[2]],
+    videos: [['rF4PD-9Frrg', '個人 Vlog', null, '19:39']]
+  },
+  {
     date: '2026-12-23', dateLabel: '上架', show: '酒桌 Live · 이슬라이브', channel: 'Dingo Music',
     title: 'BESTie 聖誕特輯',
     videos: [['FSBOeO6vKmI', 'Love Options／Thank U Very Much／Zzang Christmas', null, '21:21']]
@@ -263,6 +268,7 @@ const events = [
 
 // YouTube 公開日期。含時區的時間戳統一換算成台北日期。
 const uploadDates = {
+  'rF4PD-9Frrg': '2026-12-23',
   'FSBOeO6vKmI': '2026-12-23',
   '2EkLXkLpDm4': '2026-12-21',
   'L7q0GBjRjfA': '2026-12-21',
