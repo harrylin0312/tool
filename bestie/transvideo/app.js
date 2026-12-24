@@ -23,7 +23,11 @@ const dingo={id:'FSBOeO6vKmI',duration:1281,language:'ko',label:'韓文',
  title:'BESTie｜Dingo Music 이슬라이브',edition:'DINGO MUSIC',
  subtitles:'dingo-dialogue.json',prefs:'bestie-dingo-local-prefs',download:'BESTie-Dingo',
  lyrics:true,note:'繁中對話字幕。歌詞選項顯示演唱曲名與繁中歌意摘要。'};
-const episodes=new Map([['radio',radio],['potluck',potluck],['dahye',dahye],['birthday',birthday],['comeback',comeback],['dingo',dingo]]);
+const managerBirthday={id:'rF4PD-9Frrg',duration:1179,language:'ko',label:'韓文',
+ title:'謝謝你出生，現在去工作吧｜東鎮經紀人生日 Vlog',edition:'다혜가다했다DAHYE · 2026.12.23',
+ subtitles:'dongjin-birthday-subtitles.json',prefs:'bestie-dongjin-birthday-prefs',download:'BESTie-Dongjin-Birthday',
+ note:'依原片一般韓文字幕重新翻成繁體中文，保留對話、字卡和原片時序。'};
+const episodes=new Map([['radio',radio],['potluck',potluck],['dahye',dahye],['birthday',birthday],['comeback',comeback],['dingo',dingo],['manager-birthday',managerBirthday]]);
 const requestedEpisode=new URLSearchParams(location.search).get('episode');
 const episodeKey=episodes.has(requestedEpisode)?requestedEpisode:'radio';
 const episode=episodes.get(episodeKey);
