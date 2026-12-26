@@ -60,14 +60,19 @@ const settings = 'export default ' + JSON.stringify({
 const html = readFileSync(join(product, 'reader-v2/index.html'), 'utf8');
 assert(html.includes('connect-src https:;'));
 const fixedHTML = html.replace('connect-src https:;', "connect-src 'self' " + live.origin + ' ' + backup.origin + (cloud?' '+events.origin:'') + assetOrigin + ';');
-const worker = readFileSync(join(product, 'reader-v2/sw.js'), 'utf8');
+import {replaceGallery,galleryFiles} from './reader-wallpapers.mjs';
+const productionGallery=front.hostname==='yujikakaotalk.pages.dev';
+const overrides=productionGallery?galleryFiles(readFileSync(join(product,'reader-v2/ui.mjs'),'utf8')):new Map();
+let worker = readFileSync(join(product, 'reader-v2/sw.js'), 'utf8');
+if(productionGallery)worker=replaceGallery(worker);
 const versionExpression = /const VERSION='([^']+)';/;
 assert(versionExpression.test(worker));
 const indexAssets = ['reader-v2/reset.html','reader-v2/reset.mjs','reader-v2/reader-corgi-32.png','reader-v2/reader-corgi-180.png','reader-v2/reader-corgi-192.png','reader-v2/ui.mjs','reader-v2/appearance.mjs','reader-v2/appearance.css','reader-v2/media-reference.mjs','reader-v2/media-attachment.mjs','reader-v2/media-view.mjs','reader-v2/media-assets.mjs','reader-v2/demand-art.mjs','reader-v2/reaction-proof.mjs', 'reader-v2/deployment.mjs', 'reader-v2/controller.mjs',
     'reader-v2/adapter.mjs', 'reader-v2/history-attachment.mjs', 'reader-v2/history-loader.mjs', 'reader-v2/arrivals.mjs', 'reader-v2/reading.mjs', 'reader-v2/bookmarks.mjs',
     'reader-v2/cache.mjs', 'reader-v2/authenticity.mjs','reader-v2/release-index.mjs','reader-v2/publication-proof.mjs','reader-v2/arrival-chain.mjs', 'reader-v2/live-transport.mjs',
     'reader-v2/backgrounds/manifest.json', 'snapshot-v2/protocol.mjs'];
-for (let i = 1; i <= 12; i++) {
+if(productionGallery)indexAssets.push(...[...overrides.keys()].filter(path=>path.endsWith('.webp')));
+else for (let i = 1; i <= 12; i++) {
     const prefix = 'reader-v2/backgrounds/bg-' + String(i).padStart(2, '0');
     indexAssets.push(prefix + '.webp', prefix + '-thumb.webp');
 }
@@ -100,7 +105,7 @@ if(avatarConfig){
 }
 const versionHash = createHash('sha256');
 for (const value of [fixedHTML, settings, worker]) versionHash.update(value);
-for (const file of indexAssets) versionHash.update(file===deploymentAsset?deployment:readFileSync(join(product, file)));
+for (const file of indexAssets) versionHash.update(file===deploymentAsset?deployment:overrides.get(file)??readFileSync(join(product, file)));
 versionHash.update(root?'root':'nested');
 const version = versionHash.digest('hex').slice(0, 16);
 mkdirSync(output, {mode: 0o700});
@@ -113,7 +118,8 @@ for (const file of indexAssets) {
     const path = join(output, mapPath(file));
     mkdirSync(dirname(path), {recursive: true});
     if(file===deploymentAsset)put(file,deployment);
-    else if(file==='reader-v2/ui.mjs')put(file,readFileSync(join(product,file),'utf8').replace("const RUNNING_VERSION='development';","const RUNNING_VERSION='"+version+"';"));
+    else if(file==='reader-v2/ui.mjs')put(file,(overrides.get(file)??readFileSync(join(product,file),'utf8')).replace("const RUNNING_VERSION='development';","const RUNNING_VERSION='"+version+"';"));
+    else if(overrides.has(file))put(file,overrides.get(file));
     else copyFileSync(join(product, file), path);
 }
 put('reader-v2/index.html', fixedHTML.replace('src="./ui.mjs"','src="./ui.mjs?v='+version+'"'));
