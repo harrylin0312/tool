@@ -74,39 +74,60 @@ const icons={
 const svg=name=>`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icons[name]}</svg>`;
 function iconButton(id,name,label){$(id).innerHTML=svg(name);$(id).setAttribute('aria-label',label);$(id).title=label}
 function syncPlaybackUI(){const playing=ready&&player.getPlayerState()===1;for(const id of ['viewer-play','viewer-center-play'])iconButton(id,playing?'pause':'play',playing?'暫停':'播放')}
-function syncFullscreenUI(){const full=fullscreenElement()===$('stage')||$('stage').classList.contains('theater');iconButton('fullscreen',full?'exit':'full',full?'離開全螢幕':'全螢幕');document.body.classList.toggle('theater-open',full);setChrome(true)}
+const viewportLandscape=matchMedia('(orientation: landscape)');
+const touchLandscape=matchMedia('(pointer: coarse) and (orientation: landscape)');
+const compactPlayer=matchMedia('(pointer: coarse), (max-width: 600px), (orientation: landscape) and (max-height: 600px) and (max-width: 1200px)');
+let wasTouchLandscape=false;
 function fullscreenElement(){return document.fullscreenElement||document.webkitFullscreenElement}
-async function exitPlayerFullscreen(){
- const el=$('stage');
- if(fullscreenElement()===el){
-  try{await (document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch{}
- }
- el.classList.remove('theater');
- syncFullscreenUI();
+function playerIsFullscreen(){
+ return fullscreenElement()===stage||stage.classList.contains('theater');
+}
+function portraitInline(){return compactPlayer.matches&&!viewportLandscape.matches}
+function syncFullscreenUI(){
+ const full=playerIsFullscreen(),inline=portraitInline()&&!full;
+ $('fullscreen').hidden=inline;
+ stage.classList.toggle('portrait-inline',inline);
+ iconButton('fullscreen',full?'exit':'full',full?'離開全螢幕':'全螢幕');
+ document.body.classList.toggle('theater-open',full);
+ setChrome(true);
  updateVideoLayout();
 }
-const viewportLandscape=matchMedia('(orientation: landscape)');
-viewportLandscape.addEventListener('change',event=>{
- if(!event.matches&&(fullscreenElement()===$('stage')||$('stage').classList.contains('theater')))void exitPlayerFullscreen();
-});
-$('fullscreen').onclick=async()=>{
- const el=$('stage'),startedLandscape=viewportLandscape.matches;
- if(fullscreenElement()===el||el.classList.contains('theater')){
-  await exitPlayerFullscreen();
-  return;
- }
- try{if(el.requestFullscreen)await el.requestFullscreen({navigationUI:'hide'});else if(el.webkitRequestFullscreen)await el.webkitRequestFullscreen();else throw new Error('fullscreen unavailable')}catch{el.classList.add('theater')}
- if(startedLandscape&&!viewportLandscape.matches){
-  await exitPlayerFullscreen();
-  return;
+async function exitPlayerFullscreen(){
+ stage.classList.remove('theater');
+ if(fullscreenElement()===stage){
+  try{await (document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch{}
  }
  syncFullscreenUI();
- updateVideoLayout();
+}
+function syncOrientation(){
+ const enteringTouchLandscape=touchLandscape.matches&&!wasTouchLandscape;
+ wasTouchLandscape=touchLandscape.matches;
+ // Rotation has no user activation; theater fills the viewport without the Fullscreen API.
+ if(enteringTouchLandscape&&!playerIsFullscreen())stage.classList.add('theater');
+ if(portraitInline()&&playerIsFullscreen())void exitPlayerFullscreen();
+ else syncFullscreenUI();
+}
+for(const query of [viewportLandscape,touchLandscape,compactPlayer])query.addEventListener('change',syncOrientation);
+$('fullscreen').onclick=async()=>{
+ if(playerIsFullscreen())return exitPlayerFullscreen();
+ if(portraitInline())return;
+
+ if(compactPlayer.matches){
+  // Use an in-page theater on touch/compact screens so subtitles stay over the video.
+  stage.classList.add('theater');
+ }else{
+  try{
+   if(stage.requestFullscreen)await stage.requestFullscreen({navigationUI:'hide'});
+   else if(stage.webkitRequestFullscreen)await stage.webkitRequestFullscreen();
+   else stage.classList.add('theater');
+  }catch{stage.classList.add('theater')}
+ }
+ syncOrientation();
 };
 for(const name of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(name,syncFullscreenUI);
 document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&stage.classList.contains('theater')){void exitPlayerFullscreen();return}
  if(nativeMode||e.target.closest('button,a,input,select,textarea,[contenteditable=true]'))return;
- if(e.key==='Escape'){$('stage').classList.remove('theater');syncFullscreenUI()}
  if(e.code==='Space'||e.key.toLowerCase()==='k'){e.preventDefault();$('play').click();setChrome(true)}
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();skipSeconds(e.key==='ArrowLeft'?-5:5)}
  if(e.key.toLowerCase()==='f'){e.preventDefault();$('fullscreen').click()}
@@ -149,10 +170,7 @@ chrome.addEventListener('click',e=>e.stopPropagation());
 chrome.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation()});
 stage.addEventListener('pointermove',e=>{if(!nativeMode&&e.pointerType==='mouse'&&e.target===$('viewer-surface'))setChrome(true)});
 chrome.addEventListener('focusin',()=>setChrome(true));
-const landscape=matchMedia('(orientation: landscape) and (max-height: 600px)');
-function updateFocusView(){document.body.classList.toggle('focus-view',landscape.matches);setChrome(true)}
-landscape.addEventListener('change',updateFocusView);updateFocusView();
-iconButton('viewer-settings','gear','字幕設定');iconButton('viewer-back','back','倒退五秒');iconButton('viewer-forward','forward','快轉五秒');syncPlaybackUI();syncFullscreenUI();
+iconButton('viewer-settings','gear','字幕設定');iconButton('viewer-back','back','倒退五秒');iconButton('viewer-forward','forward','快轉五秒');syncPlaybackUI();syncOrientation();
 
 function hideNativeCaptions(){try{if(player&&player.getOptions().includes('captions')){player.unloadModule('captions');nativeCaptionsInitialized=true}}catch{}}
 function applyInputMode(){
@@ -209,15 +227,16 @@ function updateVideoLayout(){
  for(const [key,value] of Object.entries({left:viewport?.offsetLeft||0,top:viewport?.offsetTop||0,width:viewport?.width||innerWidth,height:viewport?.height||innerHeight}))root.style.setProperty('--viewport-'+key,value+'px');
  const fullscreen=fullscreenElement()===stage;
  stage.classList.toggle('browser-fullscreen',fullscreen);
- const fitted=fullscreen||document.body.classList.contains('focus-view')||stage.classList.contains('theater')||nativeMode;
+ const fitted=fullscreen||stage.classList.contains('theater')||nativeMode;
  stage.classList.toggle('fitted-video',fitted);
- if(!fitted)return;
- const rect=fitVideo(stage.clientWidth,stage.clientHeight,nativeMode?42:0);
+ const rect=fitted?fitVideo(stage.clientWidth,stage.clientHeight,nativeMode?42:0):null;
+ stage.style.setProperty('--viewer-height',(rect?.height??stage.clientHeight)+'px');
+ stage.style.setProperty('--viewer-width',(rect?.width??stage.clientWidth)+'px');
+ if(!rect)return;
  for(const [key,value] of Object.entries(rect))stage.style.setProperty('--video-'+key,value+'px');
  stage.style.setProperty('--video-bottom',Math.max(0,stage.clientHeight-rect.top-rect.height)+'px');
 }
 new ResizeObserver(updateVideoLayout).observe(stage);
 for(const event of ['resize','orientationchange'])window.addEventListener(event,updateVideoLayout);
 for(const event of ['resize','scroll'])window.visualViewport?.addEventListener(event,updateVideoLayout);
-for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,updateVideoLayout);
 updateVideoLayout();
