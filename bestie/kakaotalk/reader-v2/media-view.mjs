@@ -50,6 +50,22 @@ function pictureViewer(items,mountSource){
   let selected=0,zoom=1,x=0,y=0,image=null,release=null,trigger=null,originTop=0,scrollport=null;
   let dragging=null,pinching=null,lastTap=null,lastTouchUp=-Infinity;
   const pointers=new Map();
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  let slideOffset=0,slideMotion=null;
+  function moveSlide(offset){
+    slideMotion?.cancel();
+    slideOffset=offset;
+    picture.style.transform=offset?`translateX(${offset}px)`:'';
+  }
+  function settleSlide(offset){
+    moveSlide(0);
+    if(offset&&!reducedMotion.matches){
+      slideMotion=picture.animate(
+        [{transform:`translateX(${offset}px)`},{transform:'none'}],
+        {duration:155,easing:'cubic-bezier(.2,.8,.25,1)'}
+      );
+    }
+  }
   const transform=()=>{
     if(!image)return;
     const limitX=Math.max(0,(image.clientWidth*zoom-surface.clientWidth)/2);
@@ -69,8 +85,9 @@ function pictureViewer(items,mountSource){
     const rect=surface.getBoundingClientRect();
     return {x:e.clientX-rect.left,y:e.clientY-rect.top};
   };
-  function show(index){
+  function show(index,direction=0){
     if(index<0||index>=items.length)return;
+    moveSlide(0);
     release?.();
     selected=index;
     zoom=1;x=0;y=0;lastTap=null;
@@ -83,23 +100,32 @@ function pictureViewer(items,mountSource){
     image.alt=`第 ${index+1} 張照片`;
     image.draggable=false;
     image.referrerPolicy='no-referrer';
-    image.addEventListener('load',transform);
+    const shownImage=image;
+    image.addEventListener('load',()=>{
+      if(image!==shownImage||!shownImage.isConnected)return;
+      transform();
+      if(direction&&!pointers.size&&zoom===1)settleSlide(direction*Math.min(48,surface.clientWidth*.12));
+    });
     release=mountSource(image,item.original??item.thumbnail,status);
     if(release)picture.prepend(image);
     else if(!status.textContent)status.textContent=unavailable;
   }
   const toggleZoom=(point)=>focusZoom(zoom>1?1:2.5,point.x,point.y);
   close.onclick=()=>dialog.close();
-  previous.onclick=()=>show(selected-1);
-  next.onclick=()=>show(selected+1);
+  previous.onclick=()=>show(selected-1,-1);
+  next.onclick=()=>show(selected+1,1);
   surface.addEventListener('dblclick',event=>{if(performance.now()-lastTouchUp>450)toggleZoom(local(event));});
   surface.addEventListener('pointerdown',event=>{
     if(event.button!==0)return;
     const p=local(event);
     pointers.set(event.pointerId,p);
     surface.setPointerCapture(event.pointerId);
-    if(pointers.size===1)dragging={start:p,last:p,pinched:false};
+    if(pointers.size===1){
+      moveSlide(0);
+      dragging={start:p,last:p,pinched:false};
+    }
     if(pointers.size===2){
+      moveSlide(0);
       const [a,b]=pointers.values();
       pinching={distance:Math.max(1,Math.hypot(b.x-a.x,b.y-a.y)),scale:zoom};
       dragging.pinched=true;
@@ -116,15 +142,26 @@ function pictureViewer(items,mountSource){
       x+=p.x-dragging.last.x;y+=p.y-dragging.last.y;
       transform();
       dragging.last=p;
+    }else if(pointers.size===1&&dragging&&!dragging.pinched&&items.length>1){
+      const dx=p.x-dragging.start.x,dy=p.y-dragging.start.y;
+      const edge=dx<0?selected===items.length-1:selected===0;
+      const limit=surface.clientWidth*.55;
+      moveSlide(Math.abs(dx)>Math.abs(dy)*1.25?clamp(dx*(edge ? .22 : 1),-limit,limit):0);
     }
   });
   function end(event){
     if(event.pointerType==='touch')lastTouchUp=performance.now();
     if(!pointers.delete(event.pointerId)||pointers.size||!dragging)return;
     const p=local(event),dx=p.x-dragging.start.x,dy=p.y-dragging.start.y;
+    let changed=false;
     if(event.type==='pointerup'&&!dragging.pinched){
       if(zoom===1&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.25){
-        show(selected+(dx<0?1:-1));
+        const direction=dx<0?1:-1;
+        const index=selected+direction;
+        if(index>=0&&index<items.length){
+          changed=true;
+          show(index,direction);
+        }
       }else if(event.pointerType!=='mouse'&&Math.hypot(dx,dy)<12){
         const now=performance.now();
         if(lastTap&&now-lastTap.time<300&&Math.hypot(p.x-lastTap.x,p.y-lastTap.y)<28){
@@ -132,6 +169,7 @@ function pictureViewer(items,mountSource){
         }else lastTap={...p,time:now};
       }
     }
+    if(!changed)settleSlide(slideOffset);
     dragging=null;pinching=null;
   }
   surface.addEventListener('pointerup',end);
@@ -143,7 +181,8 @@ function pictureViewer(items,mountSource){
     else if(key==='-')focusZoom(zoom-0.5);
     else if(key==='0')focusZoom(1);
     else if(key==='ArrowLeft'||key==='ArrowRight'){
-      if(zoom===1)show(selected+(key==='ArrowLeft'?-1:1));
+      const direction=key==='ArrowLeft'?-1:1;
+      if(zoom===1)show(selected+direction,direction);
       else{x+=(key==='ArrowLeft'?1:-1)*60;transform();}
     }else return;
     event.preventDefault();
@@ -152,6 +191,7 @@ function pictureViewer(items,mountSource){
   const resize=new ResizeObserver(transform);
   dialog.addEventListener('close',()=>{
     resize.disconnect();
+    moveSlide(0);
     pointers.clear();
     dragging=null;pinching=null;
     release?.(); release=null;

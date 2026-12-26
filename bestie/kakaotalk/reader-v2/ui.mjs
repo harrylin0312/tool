@@ -325,6 +325,7 @@ const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':
 function toast(t){clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,2200)}
 function renderMessage(m,cont=false){if(m.type==='system')return `<div class="system" id="m-${m.id}">${esc(m.o)}</div>`;const threadReply=!m.recalled&&!m.hasNativeReply&&m.thread?find(m.thread):null;const q=threadReply||(m.reply?find(m.reply):null);const quote=q?`<div class="quoteWrap"><button class="quote" data-jump="${q.id}" aria-label="跳轉至被回覆訊息"><div class="quoteTitle">${threadReply?'給 '+esc(name(q))+' 的留言':'↳ '+esc(m.replySource||'回覆')+' '+esc(name(q))}</div><div class="quoteOriginal">${esc(q.mediaRestricted?'原訊息暫不可用':m.replyPreview||q.o||labels[q.type]||'其他訊息')}</div>${q.t&&!q.recalled&&!q.mediaRestricted?`<div class="quoteTranslation">${q.translationSource?`<span class="muted">${esc(q.translationSource)} · </span>`:''}${esc(displayedTranslation(q.t))}</div>`:''}</button></div>`:'';const missingQuote=!q&&(m.replyNative||m.replyPreview)?`<div class="quoteWrap"><div class="quote"><div class="quoteTitle">↳ 原訊息暫不可用</div><div class="quoteOriginal">${esc(m.replyPreview||'')}</div></div></div>`:'';const content=m.recalled?`<div class="original muted">${esc(m.o)}</div>`:m.type==='text'?`<div class="original">${esc(m.o)}</div>${m.t?.trim()?`<div class="translation">${m.translationSource?`<span class="muted">${esc(m.translationSource)} · </span>`:''}${esc(displayedTranslation(m.t))}</div>`:''}`:`<div class="media${m.type==='sticker'?' stickerLabel':''}">${icon(labels[m.type]?m.type:'file')} ${esc(labels[m.type]||labels.unknown)}</div>${m.type==='image'||m.type==='video'?`<div class="nativeMedia" data-native-media="${m.id}"></div>`:''}`;const count=threadCounts.get(m.id)||0;return `<article class="msg${cont?' cont':''}" id="m-${m.id}">${cont?'<div class="avatarSpacer"></div>':avatar(m)}<div class="body">${cont?'':`<div class="author">${esc(name(m))}${m.historical?' <span class="muted">· 歷史紀錄</span>':''}</div>`}<div class="line"><div class="bubble${m.type==='sticker'&&!m.recalled&&!quote&&!missingQuote?' standaloneSticker':''}" data-message="${m.id}" tabindex="0" aria-label="${esc(name(m))} 的訊息，長按或按 Enter 開啟操作">${quote}${missingQuote}${content}<div class="nativeAssets" data-native-assets="${m.id}"></div></div><span class="time">${saved.has(m.id)?icon('saved'):''}${m.time}</span></div>${count&&!view?`<button class="thread" data-thread="${m.id}" aria-label="開啟討論串，${count} 則回覆">${icon('reply')} ${count}</button>`:''}<div class="reactionRow" data-native-assets="${m.id}"></div></div></article>`}
 const CHUNK=240, WINDOW_ROWS=3*CHUNK;
+const HISTORY_BATCH=48;
 let firstRow=0,lastRow=0,rows=[],rowPositions=new Map(),mainAnchor=null,currentDigest=null,currentGeneration=null;
 let unread=new Set(),unreadUnknown=false,divider=null;
 let lastScroll=0,layoutAnchor=null,readingTimer=0,readingFrame=0;
@@ -638,6 +639,7 @@ function returnMain(){
   $('#status').textContent=readerStatus;resetView(mainAnchor?.start??mainAnchor?.mark?.id,mainAnchor?.end);
   restoreAnchor(mainAnchor?.mark);trackLayout();updateLatest();
 }
+const jumpHighlights=new WeakMap();
 function jump(id){
   cancelJump();
   const m=find(id);
@@ -658,7 +660,23 @@ function jump(id){
     stopScrollMotion();
     el.scrollIntoView({block:'center',behavior:'instant'});
     trackLayout();
-    el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),2200);
+    el.classList.remove('flash');
+    const highlight=el.querySelector('.bubble')??el;
+    const previous=jumpHighlights.get(highlight);
+    previous?.cancel();
+    el.classList.add('flash');
+    if(reducedMotion.matches){
+      const timer=setTimeout(()=>el.classList.remove('flash'),650);
+      jumpHighlights.set(highlight,{cancel:()=>clearTimeout(timer)});
+    }else{
+      const style=getComputedStyle(highlight);
+      const animation=highlight.animate([
+        {outlineColor:style.outlineColor,boxShadow:style.boxShadow},
+        {outlineColor:'transparent',boxShadow:'none'}
+      ],{duration:650,easing:'ease-out'});
+      animation.onfinish=()=>el.classList.remove('flash');
+      jumpHighlights.set(highlight,animation);
+    }
   }
 }
 function toggle(id){
@@ -674,8 +692,38 @@ function clearAppearanceControls(){
   appearanceControls=null;
   panel.classList.remove('appearanceControlsPanel');
 }
-function closePanel(){active='';panel.hidden=true;clearAppearanceControls();document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed','false'))}
-function openPanel(p){stopReading();resultLimit=120;closeMenu();active=p;panel.hidden=false;clearAppearanceControls();document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.panel===p)));$('#panelBack').hidden=true;$('#panelTitle').textContent={search:'搜尋',bookmark:'書籤',calendar:'日期跳轉',settings:'設定'}[p];if(p==='search'){person=null;pb.innerHTML=`<input class="field" id="query" type="search" aria-label="搜尋用戶或訊息" placeholder="搜尋用戶或訊息" value="${esc(query)}"><div id="results"></div>`;searchResults();$('#query').addEventListener('input',e=>{query=e.target.value;resultLimit=120;searchResults()})}else if(p==='bookmark')bookmarks();else if(p==='calendar')calendar();else settings()}
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let panelMotion;
+function showPanel(visible){
+  const wasHidden=panel.hidden;
+  if(!visible&&wasHidden)return;
+  const opacity=wasHidden?'0':getComputedStyle(panel).opacity;
+  const transform=wasHidden?'translateY(8px)':getComputedStyle(panel).transform;
+  panelMotion?.cancel();
+  panel.inert=!visible;
+  if(reducedMotion.matches){panel.hidden=!visible;return;}
+  panel.hidden=false;
+  const animation=panel.animate([
+    {opacity,transform},
+    {opacity:visible?1:0,transform:visible?'none':'translateY(8px)'}
+  ],{duration:visible?160:110,easing:'ease-out'});
+  panelMotion=animation;
+  animation.onfinish=()=>{
+    if(panelMotion!==animation)return;
+    panel.hidden=!visible;
+    panelMotion=null;
+  };
+}
+function closePanel(){
+  const returnFocus=panel.contains(document.activeElement);
+  const previousPanel=active;
+  active='';
+  clearAppearanceControls();
+  if(returnFocus&&previousPanel)document.querySelector('[data-panel="'+previousPanel+'"]')?.focus({preventScroll:true});
+  showPanel(false);
+  document.querySelectorAll('[data-panel]').forEach(button=>button.setAttribute('aria-pressed','false'));
+}
+function openPanel(p){stopReading();resultLimit=120;closeMenu();active=p;clearAppearanceControls();showPanel(true);document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.panel===p)));$('#panelBack').hidden=true;$('#panelTitle').textContent={search:'搜尋',bookmark:'書籤',calendar:'日期跳轉',settings:'設定'}[p];if(p==='search'){person=null;pb.innerHTML=`<input class="field" id="query" type="search" aria-label="搜尋用戶或訊息" placeholder="搜尋用戶或訊息" value="${esc(query)}"><div id="results"></div>`;searchResults();$('#query').addEventListener('input',e=>{query=e.target.value;resultLimit=120;searchResults()})}else if(p==='bookmark')bookmarks();else if(p==='calendar')calendar();else settings()}
 let resultLimit=120;
 function moreRows(count){return count>resultLimit?'<button class="action" data-more-results>顯示更多</button>':''}
 function searchResults(){const q=query.trim().normalize('NFKC').toLocaleLowerCase();const match=s=>String(s).normalize('NFKC').toLocaleLowerCase().includes(q);const people=q?Object.entries(authors).filter(([id,a])=>match(a.n)):[];const rows=messages.filter(m=>m.type!=='system'&&(person?m.a===person:q&&(match(m.o)||match(m.t)||match(localizedTranslation(m.t))))).sort(sort).reverse();$('#panelBack').hidden=!person;$('#panelTitle').textContent=person?authors[person].n:'搜尋';$('#query').hidden=!!person;$('#results').innerHTML=(!person&&people.length?`<div class="section">用戶 · ${people.length}</div>`+people.map(([id,a])=>`<div class="result">${avatar({a:id})}<button class="content" data-person="${id}">${esc(a.n)}<div class="sub">查看所有發言</div></button><button class="arrow" data-person="${id}" aria-label="查看發言">${icon('right')}</button></div>`).join(''):'')+`<div class="section">${person?'所有發言':'訊息'} · ${rows.length}</div>`+(rows.length?rows.slice(0,resultLimit).map(m=>result(m)).join('')+moreRows(rows.length):`<div class="empty">${q?'沒有符合的訊息':'輸入人名或原文／翻譯關鍵字'}</div>`)}
@@ -776,7 +824,40 @@ async function imageStore(mode,blob){
 }
 function setBlob(blob){if(bgUrl)URL.revokeObjectURL(bgUrl);bgUrl=blob?URL.createObjectURL(blob):null;applyBg()}
 async function processImage(f){if(f.size>20*1024*1024||!['image/jpeg','image/png','image/webp','image/gif'].includes(f.type))throw Error('請選擇 20 MB 以下的 JPEG、PNG、WebP 或 GIF');let bmp=await createImageBitmap(f);try{const scale=Math.min(1,1920/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*scale));c.height=Math.max(1,Math.round(bmp.height*scale));c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);const blob=await new Promise(r=>c.toBlob(r,'image/webp',.85));if(!blob)throw Error('圖片轉換失敗');return blob}finally{bmp.close()}}
-function closeMenu(){ctx=null;$('#menu').hidden=true;$('#shade').hidden=true}function showMenu(id,x,y){if(!find(id))return;ctx=id;const menu=$('#menu');menu.innerHTML=`<button role="menuitem" data-menu="save">${icon(saved.has(id)?'saved':'bookmark')}${saved.has(id)?'取消收藏':'加入書籤'}</button>${find(id).type==='text'?['原文','翻譯','雙語'].map((s,i)=>`<button role="menuitem" data-menu="${['original','translated','both'][i]}">${icon('copy')}複製${s}</button>`).join(''):''}`;menu.hidden=false;$('#shade').hidden=false;const r=$('.viewport').getBoundingClientRect();menu.style.left=Math.max(8,Math.min(x-r.left,r.width-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(y-r.top,r.height-menu.offsetHeight-8))+'px'}function cancelPress(){clearTimeout(timer);timer=null;press=null}
+function closeMenu(){
+  ctx=null;
+  $('#menu').hidden=true;
+  $('#shade').hidden=true;
+}
+function showMenu(id,x,y){
+  const message=find(id);
+  if(!message)return;
+  ctx=id;
+  const menu=$('#menu');
+  const bookmark=saved.has(id);
+  menu.innerHTML=`<button role="menuitem" data-menu="save">${icon(bookmark?'saved':'bookmark')}${bookmark?'取消收藏':'加入書籤'}</button>`;
+  if(message.type==='text'){
+    menu.insertAdjacentHTML('beforeend',['原文','翻譯','雙語'].map((label,index)=>
+      `<button role="menuitem" data-menu="${['original','translated','both'][index]}">${icon('copy')}複製${label}</button>`
+    ).join(''));
+  }
+  menu.hidden=false;
+  $('#shade').hidden=false;
+  const viewport=$('.viewport').getBoundingClientRect();
+  const width=menu.offsetWidth,height=menu.offsetHeight;
+  const left=Math.max(8,Math.min(x-viewport.left,viewport.width-width-8));
+  const top=Math.max(8,Math.min(y-viewport.top,viewport.height-height-8));
+  menu.style.left=left+'px';
+  menu.style.top=top+'px';
+  if(!reducedMotion.matches){
+    menu.getAnimations().forEach(animation=>animation.cancel());
+    const originX=Math.min(width,Math.max(0,x-viewport.left-left));
+    const originY=Math.min(height,Math.max(0,y-viewport.top-top));
+    menu.style.transformOrigin=`${originX}px ${originY}px`;
+    menu.animate([{opacity:0,transform:'scale(.97)'},{opacity:1,transform:'none'}],{duration:120,easing:'ease-out'});
+  }
+}
+function cancelPress(){clearTimeout(timer);timer=null;press=null}
 let holdPointer=null,suppressRelease=0;
 document.addEventListener('pointerdown',()=>{suppressRelease=0},{capture:true});
 document.addEventListener('pointerup',e=>{if(holdPointer===e.pointerId){holdPointer=null;suppressRelease=performance.now()+400}},{capture:true});
@@ -840,7 +921,7 @@ stream.addEventListener('scroll',()=>{
   if(!firstScreenReady)return;
   cancelPress();
   if(!view){
-    if(firstRow>0&&stream.scrollTop<120)loadEarlier(Math.max(0,firstRow-CHUNK));
+    if(firstRow>0&&stream.scrollTop<Math.max(120,stream.clientHeight*.75))loadEarlier(Math.max(0,firstRow-HISTORY_BATCH));
     else if(lastRow<rows.length&&stream.scrollHeight-stream.scrollTop-stream.clientHeight<stream.clientHeight*2)loadLater();
   }
   trackLayout();updateLatest();queueViewportSave();
