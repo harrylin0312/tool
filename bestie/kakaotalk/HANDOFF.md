@@ -6,6 +6,8 @@
 
 ## 目前正式部署
 
+2026-12-26 閱讀操作更新已部署至 [正式 Pages `a7d82caa`](https://a7d82caa.yujikakaotalk.pages.dev/)，Reader 版本 `769dfe03d2b01dfb`，程式基準 `0db3c877b4b873ab03b2112952f0894272fa4db9`（`codex/kakao-art-release`）。歷史補載、相簿手勢與面板動效通過 Chromium／WebKit 手機尺寸回歸，正式入口、相簿模組、Service Worker 及版本檔已讀回。可回退至 `1f80aed5-fb1d-4bd0-82b2-eb79433b0e6c`。下表的前端版本保留作歷史紀錄。
+
 | 元件 | 實際狀態 |
 | --- | --- |
 | [正式 Reader](https://yujikakaotalk.pages.dev/) | Pages `b82f95fa` 已啟用動態素材，直接回退點 `168ce3c1`。閱讀修復 `b40402aecb332ea4571418a9d55dd72c059867b8`，閱讀修復直接回退點為 `900125e3`。媒體介面基準 `689510d983e2fd165e67c0f8a9dfc5b220a23cad`，前端回退至 `439d1db4`。凍結的外觀與設定頁基準為 Pages `d3b1fee1`、Git `837f48f718278dcbee4c0f533fa53c774adb8748`。沿用原解鎖連結、資料集與 pin。 |
