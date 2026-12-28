@@ -20,6 +20,41 @@ function musicShow(date, show, channel, stage, angles, note = '打歌舞台') {
 // 截至 2026-12-10，原片為私人影片，未找到公開說明或重上架。
 const events = [
   {
+    date: '2026-12-27', dateLabel: '演出', show: '澳門粉絲見面會 · LOVE OPTIONS', channel: '오늘의강혜연 ／ 0CCE ／ K-아카이브',
+    title: 'BESTie 澳門見面會',
+    videos: [
+      ['Tr8Epu6UivM', '團體直拍 · Love Options 開場', null, '3:11'],
+      ['yzonNLY4I3Y', '團體直拍 · Hot Baby', null, '3:20'],
+      ['8GwA56CyFww', '團體直拍 · I Need You', null, '3:28'],
+      ['CRFPx1ZZmos', '團體直拍 · Thank U Very Much', null, '3:21'],
+      ['VBxJicHlj1k', '團體直拍 · Like a Star', null, '4:36'],
+      ['chRuGCShjV8', '團體直拍 · Love Options 安可', null, '3:21'],
+      ['Dy3JDm0Wo6A', '與粉絲聊天', null, '8:15'],
+      ['ZUP1a5mUja8', '全員合照', null, '3:15'],
+      ['VxZDOXBMAE0', '彩排直拍 · 談話＋Like a Star', members[0], '7:20'],
+      ['9xsRQzfvqds', '彩排直拍 · Thank U Very Much', null, '3:38'],
+    ]
+  },
+  {
+    date: '2026-12-26', dateLabel: '播出', show: '驚人的星期六 · 第 448 集', channel: '놀라운 토요일 Amazing Saturday ／ tvN D ENT',
+    title: 'Hyeyeon、Dahye、Haeryung', guests: [members[0], members[2], members[3]],
+    videos: [
+      ['jJuHcdFkDf4', '重組與找回音源的幕後', null, '19:00'],
+      ['0mLcl9uvlM8', '點心遊戲精華', null, '18:48'],
+      ['FkrXroyvtdw', 'Dahye 猜《換乘戀愛》OST', null, '9:41'],
+      ['HXxWMyNblaY', 'Hyeyeon 唱〈옆집누나〉', null, '9:30'],
+      ['zIJhGUVJqxs', '三人互動與 Haeryung 掀帽', null, '8:27'],
+      ['mmUppLiBWf4', 'Dahye 跳 SISTAR〈Loving U〉', null, '3:57'],
+    ]
+  },
+  {
+    date: '2024-10-27', dateLabel: '播出', show: '蒙面歌王 · 복면가왕', channel: 'MBC WORLD',
+    title: 'Dahye 的《蒙面歌王》舞台', guests: [members[2]], archive: true,
+    videos: [
+      ['PPyqzQ9cd3A', '演唱回顧', members[2], '13:59'],
+    ]
+  },
+  {
     date: '2026-12-23', dateLabel: '上架', show: 'Dahye 的 Vlog', channel: '다혜가다했다DAHYE',
     title: '東鎮經紀人的生日', guests: [members[2]],
     videos: [['rF4PD-9Frrg', '個人 Vlog', null, '19:39']]
@@ -28,12 +63,6 @@ const events = [
     date: '2026-12-23', dateLabel: '上架', show: '酒桌 Live · 이슬라이브', channel: 'Dingo Music',
     title: 'BESTie 聖誕特輯',
     videos: [['FSBOeO6vKmI', 'Love Options／Thank U Very Much／Zzang Christmas', null, '21:21']]
-  },
-  // 第 448 集完整版在 YouTube 公開後，替換預告並更新上架日。
-  {
-    date: '2026-12-21', dateLabel: '上架', show: '驚人的星期六 · 第 448 集', channel: '놀라운 토요일 Amazing Saturday',
-    title: 'Hyeyeon、Dahye、Haeryung', guests: [members[0], members[2], members[3]],
-    videos: [['2EkLXkLpDm4', '預告（暫時）', null, '0:47']]
   },
   {
     date: '2026-12-18', dateLabel: '播出', show: 'KBS 歌謠大祝祭 · 가요대축제', channel: 'KBS Kpop',
@@ -268,9 +297,25 @@ const events = [
 
 // YouTube 公開日期。含時區的時間戳統一換算成台北日期。
 const uploadDates = {
+  'Tr8Epu6UivM': '2026-12-27',
+  'yzonNLY4I3Y': '2026-12-27',
+  '8GwA56CyFww': '2026-12-27',
+  'CRFPx1ZZmos': '2026-12-27',
+  'VBxJicHlj1k': '2026-12-27',
+  'chRuGCShjV8': '2026-12-27',
+  'Dy3JDm0Wo6A': '2026-12-28',
+  'ZUP1a5mUja8': '2026-12-27',
+  'VxZDOXBMAE0': '2026-12-27',
+  '9xsRQzfvqds': '2026-12-27',
+  'jJuHcdFkDf4': '2026-12-28',
+  '0mLcl9uvlM8': '2026-12-26',
+  'FkrXroyvtdw': '2026-12-26',
+  'HXxWMyNblaY': '2026-12-26',
+  'zIJhGUVJqxs': '2026-12-26',
+  'mmUppLiBWf4': '2026-12-25',
+  'PPyqzQ9cd3A': '2026-12-27',
   'rF4PD-9Frrg': '2026-12-23',
   'FSBOeO6vKmI': '2026-12-23',
-  '2EkLXkLpDm4': '2026-12-21',
   'L7q0GBjRjfA': '2026-12-21',
   'YGautMvl7bQ': '2026-12-21',
   'PrbuHcA7lgA': '2026-12-21',
