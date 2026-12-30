@@ -20,6 +20,19 @@ function musicShow(date, show, channel, stage, angles, note = '打歌舞台') {
 // 截至 2026-12-10，原片為私人影片，未找到公開說明或重上架。
 const events = [
   {
+    date: '2026-12-29', dateLabel: '播出', show: 'MBC 演藝大賞 · 방송연예대상', channel: 'MBC ／ PICKCON',
+    title: 'Hyeyeon、Dahye 擔任頒獎人', guests: [members[0], members[2]],
+    videos: [
+      ['NVNTuLE_tKo', '官方逆襲明星合輯 · 含 BESTie', null, '22:24'],
+      ['25UrDCYeVQA', '紅毯合照與訪問', null, '2:03'],
+    ]
+  },
+  {
+    date: '2026-12-28', dateLabel: '預錄', show: 'MBC 歌謠大祭典 · 가요대제전', channel: '아티스트 도우미',
+    title: 'U.Ji 預錄後與粉絲聊天', guests: [members[1]],
+    videos: [['U4qt6AfLK6k', '下班路花絮', null, '6:29']]
+  },
+  {
     date: '2026-12-27', dateLabel: '演出', show: '澳門粉絲見面會 · LOVE OPTIONS', channel: '오늘의강혜연 ／ 0CCE ／ K-아카이브',
     title: 'BESTie 澳門見面會',
     videos: [
@@ -29,6 +42,7 @@ const events = [
       ['CRFPx1ZZmos', '團體直拍 · Thank U Very Much', null, '3:21'],
       ['VBxJicHlj1k', '團體直拍 · Like a Star', null, '4:36'],
       ['chRuGCShjV8', '團體直拍 · Love Options 安可', null, '3:21'],
+      ['ZjTDlQrdU2o', '直拍 · 清唱 Let It Go', members[1], '0:25'],
       ['Dy3JDm0Wo6A', '與粉絲聊天', null, '8:15'],
       ['ZUP1a5mUja8', '全員合照', null, '3:15'],
       ['VxZDOXBMAE0', '彩排直拍 · 談話＋Like a Star', members[0], '7:20'],
@@ -297,6 +311,10 @@ const events = [
 
 // YouTube 公開日期。含時區的時間戳統一換算成台北日期。
 const uploadDates = {
+  'NVNTuLE_tKo': '2026-12-30',
+  '25UrDCYeVQA': '2026-12-29',
+  'ZjTDlQrdU2o': '2026-12-29',
+  'U4qt6AfLK6k': '2026-12-29',
   'Tr8Epu6UivM': '2026-12-27',
   'yzonNLY4I3Y': '2026-12-27',
   '8GwA56CyFww': '2026-12-27',
