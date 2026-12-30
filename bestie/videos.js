@@ -20,6 +20,11 @@ function musicShow(date, show, channel, stage, angles, note = '打歌舞台') {
 // 截至 2026-12-10，原片為私人影片，未找到公開說明或重上架。
 const events = [
   {
+    date: '2026-12-30', dateLabel: '播出', show: 'SBS 演藝大賞 · 연예대상', channel: 'SBS Entertainment',
+    title: 'Love Options (연애의 조건)', note: '祝賀舞台',
+    videos: [['FFYEXthwB94', '播出舞台', null, '3:19']]
+  },
+  {
     date: '2026-12-29', dateLabel: '播出', show: 'MBC 演藝大賞 · 방송연예대상', channel: 'MBC ／ PICKCON',
     title: 'Hyeyeon、Dahye 擔任頒獎人', guests: [members[0], members[2]],
     videos: [
@@ -311,6 +316,7 @@ const events = [
 
 // YouTube 公開日期。含時區的時間戳統一換算成台北日期。
 const uploadDates = {
+  'FFYEXthwB94': '2026-12-30',
   'NVNTuLE_tKo': '2026-12-30',
   '25UrDCYeVQA': '2026-12-29',
   'ZjTDlQrdU2o': '2026-12-29',
