@@ -79,14 +79,20 @@ const svg=name=>`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">$
 function iconButton(id,name,label){$(id).innerHTML=svg(name);$(id).setAttribute('aria-label',label);$(id).title=label}
 function syncPlaybackUI(){const playing=ready&&player.getPlayerState()===1;for(const id of ['viewer-play','viewer-center-play'])iconButton(id,playing?'pause':'play',playing?'暫停':'播放')}
 const viewportLandscape=matchMedia('(orientation: landscape)');
-const touchLandscape=matchMedia('(pointer: coarse) and (orientation: landscape)');
-const compactPlayer=matchMedia('(pointer: coarse), (max-width: 600px), (orientation: landscape) and (max-height: 600px) and (max-width: 1200px)');
-let wasTouchLandscape=false;
+const touchPlayer=matchMedia('(pointer: coarse)');
+const narrowViewport=matchMedia('(max-width: 600px)');
+let wasPhoneLandscape=false;
 function fullscreenElement(){return document.fullscreenElement||document.webkitFullscreenElement}
 function playerIsFullscreen(){
  return fullscreenElement()===stage||stage.classList.contains('theater');
 }
-function portraitInline(){return compactPlayer.matches&&!viewportLandscape.matches}
+function isPhone(){
+ // Use the screen's short side so a split-screen tablet keeps its own behavior.
+ return touchPlayer.matches&&Math.min(screen.width,screen.height)<=600;
+}
+function portraitInline(){
+ return !viewportLandscape.matches&&(touchPlayer.matches?isPhone():narrowViewport.matches);
+}
 function syncFullscreenUI(){
  const full=playerIsFullscreen(),inline=portraitInline()&&!full;
  $('fullscreen').hidden=inline;
@@ -104,19 +110,20 @@ async function exitPlayerFullscreen(){
  syncFullscreenUI();
 }
 function syncOrientation(){
- const enteringTouchLandscape=touchLandscape.matches&&!wasTouchLandscape;
- wasTouchLandscape=touchLandscape.matches;
+ const phoneLandscape=isPhone()&&viewportLandscape.matches;
+ const enteringPhoneLandscape=phoneLandscape&&!wasPhoneLandscape;
+ wasPhoneLandscape=phoneLandscape;
  // Rotation has no user activation; theater fills the viewport without the Fullscreen API.
- if(enteringTouchLandscape&&!playerIsFullscreen())stage.classList.add('theater');
+ if(enteringPhoneLandscape&&!playerIsFullscreen())stage.classList.add('theater');
  if(portraitInline()&&playerIsFullscreen())void exitPlayerFullscreen();
  else syncFullscreenUI();
 }
-for(const query of [viewportLandscape,touchLandscape,compactPlayer])query.addEventListener('change',syncOrientation);
+for(const query of [viewportLandscape,touchPlayer,narrowViewport])query.addEventListener('change',syncOrientation);
 $('fullscreen').onclick=async()=>{
  if(playerIsFullscreen())return exitPlayerFullscreen();
  if(portraitInline())return;
 
- if(compactPlayer.matches){
+ if(touchPlayer.matches||narrowViewport.matches){
   // Use an in-page theater on touch/compact screens so subtitles stay over the video.
   stage.classList.add('theater');
  }else{
