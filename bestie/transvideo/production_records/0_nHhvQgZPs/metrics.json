@@ -1,0 +1,21 @@
+{
+  "video_id": "0_nHhvQgZPs",
+  "duration_seconds": 1690,
+  "source": "YouTube standard Korean captions",
+  "source_cues": 372,
+  "asr_used": false,
+  "status": "release_ready",
+  "cues": 282,
+  "source_ids_covered": 372,
+  "excluded_source_ids": 0,
+  "overlaps": 0,
+  "cli_batches": 6,
+  "cli_seconds": 369.57,
+  "cli_usage": {
+    "input_tokens": 123648,
+    "cached_input_tokens": 15872,
+    "output_tokens": 17146
+  },
+  "source_sha256": "9c43b0ff4c6e2e7e5c15809c276d4d354f1a6e4a4c21ab07534c14a9da1adcde",
+  "subtitle_sha256": "33a862cca6ab17ad62669ee4b21bd2dd5d61c3edccedbda009b3edd766eb4f43"
+}
