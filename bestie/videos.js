@@ -20,6 +20,11 @@ function musicShow(date, show, channel, stage, angles, note = '打歌舞台') {
 // 截至 2026-12-10，原片為私人影片，未找到公開說明或重上架。
 const events = [
   {
+    date: '2026-12-31', dateLabel: '播出', show: 'MBC 歌謠大祭典 · 가요대제전', channel: 'MBCkpop',
+    title: 'Love Options (연애의 조건)',
+    videos: [['aCNOjgjXITc', '播出舞台', null, '4:16']]
+  },
+  {
     date: '2026-12-30', dateLabel: '播出', show: 'SBS 演藝大賞 · 연예대상', channel: 'SBS Entertainment',
     title: 'Love Options (연애의 조건)', note: '祝賀舞台',
     videos: [['FFYEXthwB94', '播出舞台', null, '3:19']]
@@ -316,6 +321,7 @@ const events = [
 
 // YouTube 公開日期。含時區的時間戳統一換算成台北日期。
 const uploadDates = {
+  'aCNOjgjXITc': '2026-12-31',
   'FFYEXthwB94': '2026-12-30',
   'NVNTuLE_tKo': '2026-12-30',
   '25UrDCYeVQA': '2026-12-29',
