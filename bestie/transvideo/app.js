@@ -95,19 +95,24 @@ function portraitInline(){
 }
 function syncFullscreenUI(){
  const full=playerIsFullscreen(),inline=portraitInline()&&!full;
- $('fullscreen').hidden=inline;
+ $('fullscreen').hidden=inline||full;
+ $('fullscreen-exit').hidden=!full;
  stage.classList.toggle('portrait-inline',inline);
- iconButton('fullscreen',full?'exit':'full',full?'離開全螢幕':'全螢幕');
- document.body.classList.toggle('theater-open',full);
+ document.documentElement.classList.toggle('theater-open',full);
  setChrome(true);
  updateVideoLayout();
 }
 async function exitPlayerFullscreen(){
+ const restoreFocus=document.activeElement===$('fullscreen-exit');
  stage.classList.remove('theater');
  if(fullscreenElement()===stage){
   try{await (document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch{}
  }
  syncFullscreenUI();
+ if(restoreFocus&&!playerIsFullscreen()){
+  const target=nativeMode?'close-native':$('fullscreen').hidden?'viewer-surface':'fullscreen';
+  $(target).focus({preventScroll:true});
+ }
 }
 function syncOrientation(){
  const phoneLandscape=isPhone()&&viewportLandscape.matches;
@@ -119,6 +124,7 @@ function syncOrientation(){
  else syncFullscreenUI();
 }
 for(const query of [viewportLandscape,touchPlayer,narrowViewport])query.addEventListener('change',syncOrientation);
+$('fullscreen-exit').onclick=exitPlayerFullscreen;
 $('fullscreen').onclick=async()=>{
  if(playerIsFullscreen())return exitPlayerFullscreen();
  if(portraitInline())return;
@@ -181,7 +187,7 @@ chrome.addEventListener('click',e=>e.stopPropagation());
 chrome.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation()});
 stage.addEventListener('pointermove',e=>{if(!nativeMode&&e.pointerType==='mouse'&&e.target===$('viewer-surface'))setChrome(true)});
 chrome.addEventListener('focusin',()=>setChrome(true));
-iconButton('viewer-settings','gear','字幕設定');iconButton('viewer-back','back','倒退五秒');iconButton('viewer-forward','forward','快轉五秒');syncPlaybackUI();syncOrientation();
+iconButton('viewer-settings','gear','字幕設定');iconButton('viewer-back','back','倒退五秒');iconButton('viewer-forward','forward','快轉五秒');iconButton('fullscreen','full','全螢幕');iconButton('fullscreen-exit','exit','離開全螢幕');syncPlaybackUI();syncOrientation();
 
 function hideNativeCaptions(){try{if(player&&player.getOptions().includes('captions')){player.unloadModule('captions');nativeCaptionsInitialized=true}}catch{}}
 function applyInputMode(){
@@ -234,8 +240,6 @@ window.onYouTubeIframeAPIReady=()=>initPlayer({time:readProgress()});
 fetch(episode.subtitles).then(r=>{if(!r.ok)throw new Error('字幕載入失敗');return r.json()}).then(data=>{cues=data;render();update(true)}).catch(()=>{if(episode.legacyGapHint)$('zh').textContent='字幕載入失敗，請重新整理頁面。';$('status').textContent='無法載入字幕檔案。'});const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>{$('status').textContent='YouTube 播放器載入失敗，請檢查網路或使用原片連結。'};document.head.append(script);
 
 function updateVideoLayout(){
- const viewport=window.visualViewport,root=document.documentElement;
- for(const [key,value] of Object.entries({left:viewport?.offsetLeft||0,top:viewport?.offsetTop||0,width:viewport?.width||innerWidth,height:viewport?.height||innerHeight}))root.style.setProperty('--viewport-'+key,value+'px');
  const fullscreen=fullscreenElement()===stage;
  stage.classList.toggle('browser-fullscreen',fullscreen);
  const fitted=fullscreen||stage.classList.contains('theater')||nativeMode;
@@ -249,5 +253,5 @@ function updateVideoLayout(){
 }
 new ResizeObserver(updateVideoLayout).observe(stage);
 for(const event of ['resize','orientationchange'])window.addEventListener(event,updateVideoLayout);
-for(const event of ['resize','scroll'])window.visualViewport?.addEventListener(event,updateVideoLayout);
+window.visualViewport?.addEventListener('resize',updateVideoLayout);
 updateVideoLayout();

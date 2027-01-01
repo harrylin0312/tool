@@ -77,7 +77,7 @@
 #seek-feedback.flash{animation:seek-pulse .75s ease-out forwards}
 @keyframes seek-pulse{0%{opacity:0}15%,65%{opacity:1}100%{opacity:0}}
 #stage.controls-visible #caption{bottom:80px}
-body.theater-open{overflow:hidden}
+html.theater-open,html.theater-open body{overflow:hidden;overscroll-behavior:none}
 @media(max-width:420px){.viewer-buttons button,#viewer-settings{min-width:36px;width:36px;padding:6px}.viewer-top{--settings-gap:38px}#clock{font-size:11px;padding-left:3px}#viewer-center-play{width:58px;height:58px;padding:13px}}
 @media(prefers-reduced-motion:reduce){#seek-feedback.flash{animation:none;opacity:1}}
 /* Custom and native inputs are mutually exclusive, including focus and touch. */
@@ -94,8 +94,8 @@ body.theater-open{overflow:hidden}
 #stage.native-mode #caption{bottom:60px!important;max-width:82%;pointer-events:none!important}
 #stage.native-mode{min-height:260px}
 #stage.native-mode:not(:fullscreen):not(.theater){aspect-ratio:16/10}
-/* Keep the source at 16:9 inside the actual visible Safari viewport. */
-#stage.theater{inset:auto!important;left:var(--viewport-left,0px);top:var(--viewport-top,0px);width:var(--viewport-width,100vw);height:var(--viewport-height,100dvh)}
+/* The theater canvas follows the window rather than the page's scroll offset. */
+#stage.theater{inset:0 auto auto 0;min-height:0;height:100vh;height:100dvh}
 #stage.fitted-video .video-wrap{position:absolute!important;inset:auto!important;left:var(--video-left)!important;top:var(--video-top)!important;width:var(--video-width)!important;height:var(--video-height)!important;max-height:none!important;aspect-ratio:16/9!important;transform:none!important}
 
 /* Align the controls with the fitted image and keep both sides notch-safe. */
@@ -162,6 +162,18 @@ body #stage.fitted-video .viewer-top {
 #lyric-line:not(:empty){font-size:.9em;color:#eadaff}
 .settings-grid label[hidden]{display:none}
 
-#fullscreen[hidden]{display:none}
-#stage.portrait-inline .viewer-top{--settings-gap:0px}
+#fullscreen[hidden],#fullscreen-exit[hidden]{display:none}
+#stage:is(.portrait-inline,.browser-fullscreen,.theater) .viewer-top{--settings-gap:0px}
+#fullscreen-exit{
+ position:absolute;z-index:6;
+ top:max(8px,env(safe-area-inset-top));
+ left:max(8px,env(safe-area-inset-left));
+ width:44px;height:44px;min-height:44px;padding:10px;
+ display:grid;place-items:center;border:1px solid #ffffff55;border-radius:50%;
+ background:#161616e6;color:#fff;touch-action:manipulation;
+}
+#fullscreen-exit svg{display:block;width:24px;height:24px;fill:currentColor;pointer-events:none}
+#stage:is(.browser-fullscreen,.theater) #native-bar{
+ padding-left:calc(max(8px,env(safe-area-inset-left)) + 52px)
+}
 #stage:not(.theater):not(.browser-fullscreen) #viewer-surface{touch-action:pan-y pinch-zoom}
