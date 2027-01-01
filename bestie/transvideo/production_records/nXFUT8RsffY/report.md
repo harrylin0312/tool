@@ -1,5 +1,16 @@
 # nXFUT8RsffY 製作紀錄
 
+> 歷史紀錄 · Large V3 ＋一般韓文軌，最終版見[修正版](#修正版) · [數據](metrics.json) · [影片索引](../../README.md) · [現行流程](../../WORKFLOW.md)
+
+## 單片現況與待查項
+
+- [原片](https://www.youtube.com/watch?v=nXFUT8RsffY) · [觀看頁](https://harrylin0312.github.io/tool/bestie/transvideo/?episode=comeback) · [字幕](../../dahye-comeback-subtitles.json)，709 段。
+- 以修訂版 709 段為準。一般軌 510 筆全對應，586 筆語音來源中 81 筆未映射，與修訂排除數相符。
+- 複查以 revision 為準，勿套用初版 205 筆排除。若再修訂，優先核對 02:41、08:06、13:19–13:22 和同時出現的字卡與對話。
+- 本次僅核對現有資料（基準 `945c2300`），未重新聽校。空窗長度不能證明有漏句。
+
+## 既有紀錄
+
 - 2026-12-08T18:49:36.218478+08:00 確認字幕專用連結工作樹乾淨並快轉至正式遠端 main（fa2eb1e），保留直式全螢幕修正。重讀現行規範並更新空窗及分批規則。
 - 原片 https://www.youtube.com/watch?v=nXFUT8RsffY
 - 已發布至 GitHub Pages，線上驗收完成。

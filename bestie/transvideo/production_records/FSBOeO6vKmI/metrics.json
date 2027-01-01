@@ -1,0 +1,15 @@
+{
+  "video_id": "FSBOeO6vKmI",
+  "record_type": "retrospective_snapshot",
+  "cues": 215,
+  "subtitle_sha256": "80cea3ac9d49d316c0f58944dce0c4b79e8c467ae3dac98209b1d60ba3d9dc67",
+  "elapsed_seconds": null,
+  "cli_usage": null,
+  "semantic_review": null,
+  "local_draft": {
+    "cues": 361,
+    "source_ids": 387,
+    "excluded": 1,
+    "cli_batches": 5
+  }
+}

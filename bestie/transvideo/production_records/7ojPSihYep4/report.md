@@ -1,5 +1,16 @@
 # 7ojPSihYep4 製作紀錄
 
+> 歷史紀錄 · Large V3 ＋一般韓文軌 · [數據](metrics.json) · [影片索引](../../README.md) · [現行流程](../../WORKFLOW.md)
+
+## 單片現況與待查項
+
+- [原片](https://www.youtube.com/watch?v=7ojPSihYep4) · [觀看頁](https://harrylin0312.github.io/tool/bestie/transvideo/?episode=birthday) · [字幕](../../haeryung-birthday-subtitles.json)，566 段。
+- Large V3 565 筆、一般軌 689 筆。1,236 個 ID 映射，原紀錄排除 18 筆。
+- 16:09.969–16:25.351 準備蛋糕段與 22:51 片尾招呼沿用待確認狀態。已有局部查核，未確認有漏句。
+- 本次僅核對現有資料（基準 `945c2300`），未重新聽校。空窗長度不能證明有漏句。
+
+## 既有紀錄
+
 - 2026-12-07T18:06:57+08:00 建立紀錄並重讀新版規範。沿用未提交的批次工具，正式工作樹以 origin/main 為基底。
 - [YouTube 原片](https://www.youtube.com/watch?v=7ojPSihYep4)
 - 2026-12-07T18:07:49+08:00 完成下載，用時 4 秒。影片為《해령이 생일 파티에 베스티 언니들을 몰래 불러봤습니다🤫》，별소리남 於 2026-12-07 發布。原片約 23:03，原音檔 1382.481 秒。YouTube 一般韓文軌有 689 個文字事件，軌道參數為 lang=ko，未帶 kind=asr 或 tlang。只下載此字幕軌。

@@ -1,5 +1,16 @@
 # 東鎮經紀人生日 Vlog
 
+> 歷史紀錄 · 僅一般韓文軌，未辨識音訊 · [數據](metrics.json) · [影片索引](../../README.md) · [現行流程](../../WORKFLOW.md)
+
+## 單片現況與待查項
+
+- [原片](https://www.youtube.com/watch?v=rF4PD-9Frrg) · [觀看頁](https://harrylin0312.github.io/tool/bestie/transvideo/?episode=manager-birthday) · [字幕](../../dongjin-birthday-subtitles.json)，481 段。
+- 一般韓文軌 619 個 ID 均對應。未做全片 ASR，無法由字幕軌證明語音完整。
+- 05:10.9 有辨識疑義。若要修正，先核對該處原音與上下句，勿以錯位的繁中軌直接替換。
+- 本次僅核對現有資料（基準 `945c2300`），未重新聽校。空窗長度不能證明有漏句。
+
+## 既有紀錄
+
 - YouTube 影片 ID 為 `rF4PD-9Frrg`，片長 19:39，由多惠的頻道發布。
 - 原片一般韓文軌共 619 筆，包含對話及後製字卡。另抽查原片一般繁中軌，發現錯位及人名誤譯，成品以韓文軌逐批重譯。製作使用原片文字與時間戳，音訊未納入本次流程。
 - 原始來源與模型批次紀錄保存在本機 `production-rF4PD-9Frrg/`。

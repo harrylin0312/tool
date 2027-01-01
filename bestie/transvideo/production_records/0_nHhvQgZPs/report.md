@@ -1,5 +1,16 @@
 # BESTie 首場粉絲見面會 Vlog
 
+> 歷史紀錄 · 僅一般韓文軌，未辨識音訊 · [數據](metrics.json) · [影片索引](../../README.md) · [現行流程](../../WORKFLOW.md)
+
+## 單片現況與待查項
+
+- [原片](https://www.youtube.com/watch?v=0_nHhvQgZPs) · [觀看頁](https://harrylin0312.github.io/tool/bestie/transvideo/?episode=fanmeeting) · [字幕](../../bestie-first-fanmeeting-subtitles.json)，282 段。
+- 一般韓文軌 372 個 ID 均對應。未做全片 ASR，字幕軌以外的語音未核對。
+- 先查片頭 00:00–00:42.743、16:04.330–16:52.144、17:37.323–19:59.231 是否有對話。08:24.4、22:48.5 有辨識疑義。
+- 本次僅核對現有資料（基準 `945c2300`），未重新聽校。空窗長度不能證明有漏句。
+
+## 既有紀錄
+
 - 原片 ID 為 `0_nHhvQgZPs`，片長 28:10，由多惠的頻道上傳。
 - 原片一般韓文字幕共 372 筆，包含對話和字卡。本版從韓文字幕翻譯，未另行辨識音軌。
 - 原始資料、翻譯紀錄及 SRT 存於本機 `production-0_nHhvQgZPs/`。
