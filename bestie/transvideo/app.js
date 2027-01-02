@@ -29,8 +29,8 @@ const managerBirthday={id:'rF4PD-9Frrg',duration:1179,language:'ko',label:'韓�
  note:'依原片一般韓文字幕重新翻成繁體中文，保留對話、字卡和原片時序。'};
 const fanMeeting={id:'0_nHhvQgZPs',duration:1690,language:'ko',label:'韓文',
  title:'BESTie 首場粉絲見面會｜《驚人的星期六》幕後與日常',edition:'다혜가다했다DAHYE · 2027.01.01',
- subtitles:'bestie-first-fanmeeting-subtitles.json',prefs:'bestie-first-fanmeeting-prefs',download:'BESTie-First-Fanmeeting',
- note:'依原片一般韓文字幕翻成繁體中文，保留對話、字卡和原片時序。'};
+ subtitles:'bestie-first-fanmeeting-subtitles.json?v=2',prefs:'bestie-first-fanmeeting-prefs',download:'BESTie-First-Fanmeeting',
+ note:'依 Whisper Large V3 韓語原音辨識與 YouTube 一般韓文字幕校訂，保留對話及字卡，疑義處已標記。'};
 const episodes=new Map([['radio',radio],['potluck',potluck],['dahye',dahye],['birthday',birthday],['comeback',comeback],['dingo',dingo],['manager-birthday',managerBirthday],['fanmeeting',fanMeeting]]);
 const requestedEpisode=new URLSearchParams(location.search).get('episode');
 const episodeKey=episodes.has(requestedEpisode)?requestedEpisode:'radio';

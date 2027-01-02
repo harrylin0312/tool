@@ -17,5 +17,234 @@
     "output_tokens": 17146
   },
   "source_sha256": "9c43b0ff4c6e2e7e5c15809c276d4d354f1a6e4a4c21ab07534c14a9da1adcde",
-  "subtitle_sha256": "33a862cca6ab17ad62669ee4b21bd2dd5d61c3edccedbda009b3edd766eb4f43"
+  "subtitle_sha256": "33a862cca6ab17ad62669ee4b21bd2dd5d61c3edccedbda009b3edd766eb4f43",
+  "remake": {
+    "status": "release",
+    "started_at": "2027-01-02T08:27:57+08:00",
+    "duration_seconds": 1690,
+    "standard_korean_cues": 372,
+    "asr_model": "whisper-large-v3",
+    "outer_tool_calls": null,
+    "outer_usage": null,
+    "download_seconds": 4.34,
+    "download_tool": "yt-dlp 2026.12.12",
+    "download_attempts": 2,
+    "codex_cli": "0.180.0-alpha.5.1",
+    "nominal_batch_seconds": 300,
+    "decoded_duration": 1689.76,
+    "asr_seconds": 1340.0,
+    "asr_valid_cues": 670,
+    "asr_invalid_cues": 36,
+    "asr_sha256": "97636c9a1141d88ade25da9ae75f69f9e11d6cc45b6d61a7ab39258f30f0fc94",
+    "inputs_sha256": "0deb8fcca09849e2d91bfbeb4e695848d43667d707fe8ec638753f9892d1c95c",
+    "batches": [
+      {
+        "batch": 1,
+        "window": [
+          0.0,
+          1690.0
+        ],
+        "sources": 223,
+        "checkpoint": "attempt-1798851092775662000",
+        "attempts": [
+          {
+            "seconds": 143.876,
+            "exit": 0,
+            "usage": [
+              {
+                "input_tokens": 26589,
+                "cached_input_tokens": 0,
+                "cache_write_input_tokens": 0,
+                "output_tokens": 6824,
+                "reasoning_output_tokens": 44
+              }
+            ],
+            "tool_calls": 0,
+            "attempt": "attempt-1798851092775662000"
+          }
+        ]
+      },
+      {
+        "batch": 2,
+        "window": [
+          0.0,
+          1690.0
+        ],
+        "sources": 191,
+        "checkpoint": "attempt-1798851236707680000",
+        "attempts": [
+          {
+            "seconds": 117.681,
+            "exit": 0,
+            "usage": [
+              {
+                "input_tokens": 26262,
+                "cached_input_tokens": 0,
+                "cache_write_input_tokens": 0,
+                "output_tokens": 5634,
+                "reasoning_output_tokens": 0
+              }
+            ],
+            "tool_calls": 0,
+            "attempt": "attempt-1798851236707680000"
+          }
+        ]
+      },
+      {
+        "batch": 3,
+        "window": [
+          0.0,
+          1690.0
+        ],
+        "sources": 190,
+        "checkpoint": "attempt-1798851354447483000",
+        "attempts": [
+          {
+            "seconds": 128.708,
+            "exit": 0,
+            "usage": [
+              {
+                "input_tokens": 27040,
+                "cached_input_tokens": 0,
+                "cache_write_input_tokens": 0,
+                "output_tokens": 6099,
+                "reasoning_output_tokens": 48
+              }
+            ],
+            "tool_calls": 0,
+            "attempt": "attempt-1798851354447483000"
+          }
+        ]
+      },
+      {
+        "batch": 4,
+        "window": [
+          0.0,
+          1690.0
+        ],
+        "sources": 131,
+        "checkpoint": "attempt-1798851483209804000",
+        "attempts": [
+          {
+            "seconds": 96.467,
+            "exit": 0,
+            "usage": [
+              {
+                "input_tokens": 23436,
+                "cached_input_tokens": 0,
+                "cache_write_input_tokens": 0,
+                "output_tokens": 4483,
+                "reasoning_output_tokens": 0
+              }
+            ],
+            "tool_calls": 0,
+            "attempt": "attempt-1798851483209804000"
+          }
+        ]
+      },
+      {
+        "batch": 5,
+        "window": [
+          0.0,
+          1690.0
+        ],
+        "sources": 208,
+        "checkpoint": "attempt-1798851579734177000",
+        "attempts": [
+          {
+            "seconds": 137.274,
+            "exit": 0,
+            "usage": [
+              {
+                "input_tokens": 26384,
+                "cached_input_tokens": 0,
+                "cache_write_input_tokens": 0,
+                "output_tokens": 6436,
+                "reasoning_output_tokens": 0
+              }
+            ],
+            "tool_calls": 0,
+            "attempt": "attempt-1798851579734177000"
+          }
+        ]
+      },
+      {
+        "batch": 6,
+        "window": [
+          0.0,
+          1690.0
+        ],
+        "sources": 99,
+        "checkpoint": "attempt-1798851717056261000",
+        "attempts": [
+          {
+            "seconds": 68.965,
+            "exit": 0,
+            "usage": [
+              {
+                "input_tokens": 22919,
+                "cached_input_tokens": 0,
+                "cache_write_input_tokens": 0,
+                "output_tokens": 3067,
+                "reasoning_output_tokens": 0
+              }
+            ],
+            "tool_calls": 0,
+            "attempt": "attempt-1798851717056261000"
+          }
+        ]
+      }
+    ],
+    "finished_at": "2027-01-02T09:05:09+08:00",
+    "wall_seconds": 2233,
+    "gpt_cli_configured_model": "gpt-6.3-astra",
+    "gpt_cli_model_source": "local default; resolved model not emitted in CLI events",
+    "reasoning_effort": "medium",
+    "mlx_whisper_version": "0.4.3",
+    "mlx_version": "0.33.0",
+    "asr_elapsed_measured_seconds": 1340.02,
+    "cli_sessions": 6,
+    "cli_completed_turns": 6,
+    "cli_retries": 0,
+    "api_requests": null,
+    "cli_tool_calls": 0,
+    "cli_seconds": 692.971,
+    "cli_usage": {
+      "input_tokens": 152630,
+      "cached_input_tokens": 0,
+      "output_tokens": 32543
+    },
+    "final_cues": 622,
+    "mapped_standard_korean": 372,
+    "mapped_whisper": 622,
+    "mapped_spot": 3,
+    "excluded_whisper": 48,
+    "exclusions_by_reason": {
+      "whisper_repetition_or_loop": 48
+    },
+    "coverage_warnings": 22,
+    "structure_errors": 0,
+    "overlaps": 0,
+    "placeholder_matches": 0,
+    "uncertain_cues": 49,
+    "spot": {
+      "start": 1138,
+      "end": 1178,
+      "seconds": 19.5,
+      "added_cues": 3
+    },
+    "frames_reviewed": 0,
+    "download_sha256": "b83c8d12df5734007c0d446d94e078f4bfcc650f4bfbe4589b7c62483aa60dc4",
+    "standard_korean_sha256": "9c43b0ff4c6e2e7e5c15809c276d4d354f1a6e4a4c21ab07534c14a9da1adcde",
+    "subtitle_sha256": "00285f3771b6f7f67d377a4a59381c25384973218d7ff6d48a0c7f2a509ebed1",
+    "srt_sha256": "f81310f3a4fbbe976008105add6d5176ff686ed388b4a79782f679a227602479",
+    "browser_check": [
+      "load 622 cues",
+      "search ear-ring line",
+      "seek 17:39 with matching caption",
+      "Korean toggle",
+      "SRT button visible"
+    ],
+    "release_target": "GitHub Pages"
+  }
 }

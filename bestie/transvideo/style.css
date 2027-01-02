@@ -163,17 +163,18 @@ body #stage.fitted-video .viewer-top {
 .settings-grid label[hidden]{display:none}
 
 #fullscreen[hidden],#fullscreen-exit[hidden]{display:none}
-#stage:is(.portrait-inline,.browser-fullscreen,.theater) .viewer-top{--settings-gap:0px}
+#stage.portrait-inline .viewer-top{--settings-gap:0px}
+#stage:is(.browser-fullscreen,.theater) .viewer-top{--settings-gap:48px}
 #fullscreen-exit{
  position:absolute;z-index:6;
- top:max(8px,env(safe-area-inset-top));
- left:max(8px,env(safe-area-inset-left));
+ right:max(calc(var(--video-left, 0px) + 12px), env(safe-area-inset-right));
+ bottom:max(calc(var(--video-bottom, 0px) + 6px), env(safe-area-inset-bottom));
  width:44px;height:44px;min-height:44px;padding:10px;
  display:grid;place-items:center;border:1px solid #ffffff55;border-radius:50%;
  background:#161616e6;color:#fff;touch-action:manipulation;
 }
 #fullscreen-exit svg{display:block;width:24px;height:24px;fill:currentColor;pointer-events:none}
-#stage:is(.browser-fullscreen,.theater) #native-bar{
- padding-left:calc(max(8px,env(safe-area-inset-left)) + 52px)
+#stage.native-mode #fullscreen-exit{
+ bottom:calc(max(var(--video-bottom, 0px), env(safe-area-inset-bottom)) + 52px);
 }
 #stage:not(.theater):not(.browser-fullscreen) #viewer-surface{touch-action:pan-y pinch-zoom}

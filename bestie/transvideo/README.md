@@ -16,13 +16,13 @@
 | 多惠末放 Vlog（2026-12-08） | [comeback](https://harrylin0312.github.io/tool/bestie/transvideo/?episode=comeback) | https://www.youtube.com/watch?v=nXFUT8RsffY | dahye-comeback-subtitles.json | 709 | Large V3 與一般韓文字幕，[繁中 SRT](dahye-comeback.zh-Hant.srt)及[製作紀錄](production_records/nXFUT8RsffY/report.md) |
 | Dingo Live | [dingo](https://harrylin0312.github.io/tool/bestie/transvideo/?episode=dingo) | https://www.youtube.com/watch?v=FSBOeO6vKmI | dingo-dialogue.json | 215 | 對話段數，演唱另有獨立選項，[單片紀錄](production_records/FSBOeO6vKmI/report.md) |
 | 東鎮經紀人生日 | [manager-birthday](https://harrylin0312.github.io/tool/bestie/transvideo/?episode=manager-birthday) | https://www.youtube.com/watch?v=rF4PD-9Frrg | dongjin-birthday-subtitles.json | 481 | 僅一般韓文軌，[製作紀錄](production_records/rF4PD-9Frrg/report.md) |
-| 首場粉絲見面會 | [fanmeeting](https://harrylin0312.github.io/tool/bestie/transvideo/?episode=fanmeeting) | https://www.youtube.com/watch?v=0_nHhvQgZPs | bestie-first-fanmeeting-subtitles.json | 282 | 僅一般韓文軌，[製作紀錄](production_records/0_nHhvQgZPs/report.md) |
+| 首場粉絲見面會 | [fanmeeting](https://harrylin0312.github.io/tool/bestie/transvideo/?episode=fanmeeting) | https://www.youtube.com/watch?v=0_nHhvQgZPs | bestie-first-fanmeeting-subtitles.json | 622 | Large V3 與一般韓文軌，[繁中 SRT](bestie-first-fanmeeting.zh-Hant.srt)，[製作紀錄](production_records/0_nHhvQgZPs/report.md) |
 
 ## 觀看操作
 
 點畫面切換控制列，左右雙擊跳轉 5 秒。可搜尋逐字稿、點句跳轉、下載繁中 SRT。每片獨立保存進度與顯示偏好。自訂控制下空白鍵或 K 播放／暫停，左右鍵跳轉，F 切換全螢幕。
 
-手機直式頁內觀看，轉橫自動滿版。觸控平板直橫皆可手動切換。滿版時從左上退出，YouTube 畫質設定另有「返回自訂控制」。詳見[全螢幕判斷樹](#全螢幕判斷樹)。
+手機直式頁內觀看，轉橫自動滿版。觸控平板直橫皆可手動切換。滿版時從右下退出，YouTube 畫質設定另有「返回自訂控制」。詳見[全螢幕判斷樹](#全螢幕判斷樹)。
 
 ## 新增影片
 
@@ -43,7 +43,7 @@
 ├─ 主指標粗且短邊 >600 → 平板，兩方向都保留當前狀態，手動切換
 └─ 其他 → 窄視窗（寬 ≤600）直式限頁內，其餘手動切換
 手動切換
-├─ 已滿版 → 左上角退出，恢復頁內捲動
+├─ 已滿版 → 右下角退出，恢復頁內捲動
 ├─ 限頁內 → 不進入
 ├─ 粗指標或窄視窗 → CSS theater 頁內滿版
 └─ 其他 → 瀏覽器全螢幕，失敗時退回 theater
@@ -55,7 +55,7 @@
 |---|---|
 | 平板直式進入 → 橫 → 直，橫式進入 → 直 → 橫 | 各方向都要另做一次中途退出。返回逐字稿、可捲動、可再進入 |
 | 平板頁面先捲到底再進入，左右橫向互換、分割視窗縮放、瀏覽器工具列展收 | 畫面不下移、不裁切，進度和字幕同步，按鍵在可視安全區 |
-| 播放中等控制列消失、暫停、開設定、YouTube 畫質模式下各轉向 | 每種狀態實際點左上退出，不能只看按鈕存在。畫質模式另驗返回自訂控制 |
+| 播放中等控制列消失、暫停、開設定、YouTube 畫質模式下各轉向 | 每種狀態實際點右下退出，不能只看按鈕存在。畫質模式另驗返回自訂控制 |
 | 手機直 → 橫 → 手動退出 → 直 → 橫，另測橫向初載 | 直式無入口，轉橫自動滿版，手動退出不反彈 |
 | 桌面一般與窄視窗，瀏覽器允許及拒絕全螢幕 | 驗證原生與備援、退出鍵、Esc、焦點和進度 |
 
